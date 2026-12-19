@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test('live run autoplay, advance controls and workspace state', async ({ page }) => {
+test('live run autoplay, lagging recovery, reconnect and workspace state', async ({ page }) => {
 	const errors: string[] = [];
 	let allowMissingRuns = true;
 	page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
@@ -19,13 +19,39 @@ test('live run autoplay, advance controls and workspace state', async ({ page })
 		if (!expectedMissing) errors.push(`http ${response.status()} ${response.url()}`);
 	});
 
+	await page.addInitScript(() => {
+		const Native = window.WebSocket;
+		const sockets: WebSocket[] = [];
+		function TrackingWebSocket(url: string | URL, protocols?: string | string[]) {
+			const socket = new Native(url, protocols);
+			sockets.push(socket);
+			return socket;
+		}
+		const win = window as unknown as {
+			WebSocket: typeof WebSocket;
+			__closeAllSockets?: () => void;
+		};
+		win.WebSocket = TrackingWebSocket as unknown as typeof WebSocket;
+		win.__closeAllSockets = () => {
+			for (const socket of sockets) {
+				try {
+					socket.close();
+				} catch {
+					// already closed
+				}
+			}
+		};
+	});
+
 	const quote = page.locator('.dialogue-card blockquote');
 	const prepare = page.locator('.state-panel .primary-btn');
 	const playToggle = page.locator('.advance-btn.play-toggle');
+	const eventToggle = page.locator('.advance-btn.event-toggle');
 	const advanceTick = page.locator('.advance-btn').filter({ hasText: 'Avançar tick' });
 	const advanceEnd = page.locator('.advance-btn').filter({ hasText: 'Até o fim' });
 	const digestLabel = page.locator('.digest-box .side-label');
 	const legendCount = page.locator('.timeline-panel .panel-legend .muted');
+	const engineTicks = page.locator('.engine-cell .engine-tick');
 
 	await page.goto('/lab');
 	await expect(prepare.or(quote)).toBeVisible();
@@ -37,6 +63,7 @@ test('live run autoplay, advance controls and workspace state', async ({ page })
 
 	// Baseline runs are complete: advancing is disabled until a live pair exists.
 	await expect(playToggle).toBeDisabled();
+	await expect(eventToggle).toBeDisabled();
 	await expect(advanceTick).toBeDisabled();
 	await expect(advanceEnd).toBeDisabled();
 
@@ -46,24 +73,35 @@ test('live run autoplay, advance controls and workspace state', async ({ page })
 	await expect(page.locator('.ws-chip .ws-text')).toHaveText('WebSocket conectado');
 	await expect(page.locator('.run.selected .run-text em')).toHaveText(/^live-receipt-py-/);
 	await expect(page.locator('.runs-list .run')).toHaveCount(6);
-	await expect(digestLabel).toContainText('tick 0');
+	await expect(digestLabel).toHaveText(/tick 0$/);
 	await expect(legendCount).toContainText('1 checkpoint');
 	await expect(playToggle).toBeEnabled();
-	await expect(advanceTick).toBeEnabled();
+	await expect(eventToggle).toBeEnabled();
 	await expect(advanceEnd).toBeEnabled();
+	await expect(engineTicks).toHaveCount(2);
+	await expect(engineTicks.nth(0)).toHaveText('t0');
+	await expect(engineTicks.nth(1)).toHaveText('t0');
 
 	const liveRunId = (await page.locator('.run.selected .run-text em').textContent())?.trim();
 	if (!liveRunId) throw new Error('missing live run id');
 
-	// Autoplay at 4x advances both engines to tick 10 and stops at the end.
+	// Stop-at-event autoplay at 4x pauses on tick 1 (the lend event).
 	await page.locator('.speed-btn[aria-label="Velocidade 4×"]').click();
-	await expect(page.locator('.speed-btn[aria-label="Velocidade 4×"]')).toHaveAttribute(
-		'aria-pressed',
-		'true'
-	);
+	await eventToggle.click();
+	await expect(eventToggle).toHaveAttribute('aria-pressed', 'true');
 	await playToggle.click();
 	await expect(playToggle).toHaveAttribute('aria-pressed', 'true');
-	await expect(digestLabel).toContainText('tick 10', { timeout: 45_000 });
+	await expect(digestLabel).toHaveText(/tick 1$/, { timeout: 30_000 });
+	await expect(playToggle).toHaveAttribute('aria-pressed', 'false');
+	await expect(legendCount).toContainText('2 checkpoints');
+	await expect(page.locator('.feed')).toContainText('evento');
+	await expect(page.locator('.feed')).toContainText('carlos → joao');
+
+	// Disabling stop-at-event lets autoplay reach tick 10 and stop at completion.
+	await eventToggle.click();
+	await expect(eventToggle).toHaveAttribute('aria-pressed', 'false');
+	await playToggle.click();
+	await expect(digestLabel).toHaveText(/tick 10$/, { timeout: 45_000 });
 	await expect(quote).toContainText('joao has repaid me');
 	await expect(page.locator('.head-side .ok-chip')).toContainText('0 divergências');
 	await expect(page.locator('.ws-chip .ws-text')).toHaveText('WebSocket conectado');
@@ -84,26 +122,58 @@ test('live run autoplay, advance controls and workspace state', async ({ page })
 	await expect(page.locator('.runs-list .run')).toHaveCount(6);
 	await expect(page.locator('.head-side .ok-chip')).toContainText('0 divergências');
 
-	// A second live pair replaces the active pair, then manual advance and pause work.
+	// A second live pair replaces the active pair; WebSocket reconnects after drop.
 	await page.locator('.topbar .primary-btn').click();
 	await expect(page.locator('.run.selected .run-text em')).not.toHaveText(liveRunId);
 	await expect(page.locator('.run.selected .run-text em')).toHaveText(/^live-receipt-py-/);
-	await expect(digestLabel).toContainText('tick 0');
+	await expect(digestLabel).toHaveText(/tick 0$/);
 	await expect(legendCount).toContainText('1 checkpoint');
 	await expect(page.locator('.runs-list .run')).toHaveCount(6);
 	await expect(page.locator('.ws-chip .ws-text')).toHaveText('WebSocket conectado');
 
-	await advanceTick.click();
-	await expect(digestLabel).toContainText('tick 1');
-	await expect(legendCount).toContainText('2 checkpoints');
-	await expect(page.locator('.advance-btn').filter({ hasText: 'Avançar tick' })).toBeEnabled();
+	await page.evaluate(() => {
+		(window as unknown as { __closeAllSockets?: () => void }).__closeAllSockets?.();
+	});
+	await expect(page.locator('.ws-chip')).not.toHaveClass(/on/, { timeout: 5_000 });
+	await expect(page.locator('.ws-chip')).toHaveClass(/on/, { timeout: 15_000 });
+	await expect(page.locator('.ws-chip .ws-text')).toHaveText('WebSocket conectado');
 
+	// Forced Rust advance failure advances only Python; UI reports Rust behind.
+	const rustAdvanceRoute = '**/api/engine/rust/runs/*/advance';
+	let failRustAdvance = true;
+	await page.route(rustAdvanceRoute, async (route) => {
+		if (failRustAdvance) {
+			failRustAdvance = false;
+			await route.abort();
+			return;
+		}
+		await route.continue();
+	});
+	await advanceTick.click();
+	await expect(page.locator('.alert')).toContainText('Falha ao avançar');
+	await expect(digestLabel).toHaveText(/tick 1$/);
+	await expect(engineTicks.nth(0)).toHaveText('t1');
+	await expect(engineTicks.nth(1)).toHaveText('t0');
+	await expect(page.locator('.head-side .ok-chip')).toContainText('Rust atrasado · tick 0');
+	const syncRust = page.locator('.advance-btn').filter({ hasText: 'Avançar Rust' });
+	await expect(syncRust).toBeEnabled();
+	await syncRust.click();
+	await expect(engineTicks.nth(1)).toHaveText('t1', { timeout: 20_000 });
+	await expect(engineTicks.nth(0)).toHaveText('t1');
+	await expect(page.locator('.head-side .ok-chip')).toContainText('0 divergências');
+	await expect(page.locator('.digest-box .digest-status')).toContainText(
+		'idêntico nos dois motores'
+	);
+	await expect(page.locator('.alert')).toHaveCount(0);
+	await page.unroute(rustAdvanceRoute);
+
+	// Manual pause at 1x leaves the tick unchanged.
 	await page.locator('.speed-btn[aria-label="Velocidade 1×"]').click();
 	await playToggle.click();
 	await expect(playToggle).toHaveAttribute('aria-pressed', 'true');
 	await playToggle.click();
 	await expect(playToggle).toHaveAttribute('aria-pressed', 'false');
-	await expect(digestLabel).toContainText('tick 1');
+	await expect(digestLabel).toHaveText(/tick 1$/);
 
 	expect(errors).toEqual([]);
 });

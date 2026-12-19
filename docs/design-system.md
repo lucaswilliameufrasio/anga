@@ -358,6 +358,36 @@ hard-coded palette values in route components.
     `lab-390x844.png`, `lab-live-tick0-1440x900.png`,
     `lab-live-1440x900.png`, `lab-live-390x844.png`.
 
+### Slice 5 — lagging engine, stop at event, reconnect E2E (2026-12-19)
+
+- **Pair desync**: each timeline lane shows its engine's current tick badge
+  (`t0`, `t1`, …); when one live-pair engine is ahead, the header chip reports
+  `{{engine}} atrasado · tick N`, the main advance button becomes
+  `Avançar {{engine}}` and advances only the lagging engine; `Até o fim`
+  remains available and settles both engines to the last tick. Only ticks
+  already reached by a lane draw event dots. Checkpoint parity chip shows
+  `aguardando par` until both lanes have the selected checkpoint.
+- **Stop at event**: new `Parar no evento` toggle (`aria-pressed`) in the
+  playback group. During autoplay, arriving at a tick that contains a run
+  event (lend, observation, overdue, message, repay or dialogue) stops
+  autoplay after that tick, keeping the selection on it.
+- **Advance failure isolation**: `advanceBy` now uses `Promise.allSettled`, so
+  a failed engine request does not cancel the other engine; it surfaces the
+  error alert, reloads partial state and stops autoplay, making the lagging
+  engine explicit for recovery.
+- **E2E coverage** (`apps/web/e2e/live.spec.ts`): adds stop-at-event autoplay
+  to tick 1, full 4× completion, WebSocket close-and-reconnect via an injected
+  socket tracker, forced Rust advance failure (route abort) → `Rust atrasado`
+  → `Avançar Rust` → `0 divergências`/digest identical/alert cleared, manual
+  pause, and Jandaia round trip. Playwright still asserts zero unexpected
+  console/page/HTTP errors.
+- **Validation**: `DOCKER_CONTEXT=rootless make web-e2e` **PASS** (1 test,
+  ~8.7 s) with disposable engines/containers cleaned; `npm run check` / `lint`
+  / `build` clean; `japu verify /` and `/lab` **PASS exit 0** at
+  1440/768/390 (contrast indeterminate reported separately); screenshots
+  refreshed. CI run for prior commit `76d850a` completed **success** (both
+  jobs); this slice triggers a new CI run on push.
+
 ### Local checks — 2026-12-19
 
 Engines ran locally with `DOCKER_CONTEXT=rootless make local` and disposable
@@ -391,11 +421,10 @@ state digests on Python and Rust (`9895224d…`).
 
 ## Remaining work
 
-1. Clearer indication when a live pair is ahead of the other engine and an
-   option to advance only the lagging engine; optional stop-at-event behavior.
+1. Fork/branch switching UI using `POST /runs/{id}/fork` (choose fork tick,
+   compare `receipt` × `rumor`) and a non-spatial Lab empty view.
 2. Remote/shared deployment wiring: configure public WS URLs behind a
    same-origin WS proxy, and enforce OIDC/participant restricted states (local
    mode has no auth).
-3. Fork/branch switching UI, non-spatial Lab empty views, keyboard/reduced
-   motion hardening; consider folding the Playwright E2E target into a single
-   CI workflow cache optimization.
+3. Keyboard/reduced-motion and touch-target (≥ 44 px) hardening; optional CI
+   cache optimization to avoid duplicate web/rust setup between jobs.

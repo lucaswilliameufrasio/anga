@@ -81,6 +81,7 @@
 	let advancing = $state(false);
 	let autoplaying = $state(false);
 	let autoplaySpeed = $state<1 | 2 | 4>(1);
+	let stopAtNextEvent = $state(false);
 	let actionError = $state('');
 	const speeds: Array<1 | 2 | 4> = [1, 2, 4];
 
@@ -200,26 +201,47 @@
 		const scoped = tickCells.slice(0, current + 1);
 		return scoped.length > 0 && scoped.every((cell) => cell.py && cell.rs);
 	});
-	const advanceTargets = $derived.by(() => {
+	const livePairRuns = $derived.by(() => {
 		const live = parseLiveRunId(selectedSpec.runId);
-		const incomplete = (run: RunLoad, state: NonNullable<RunLoad['state']>) =>
-			state.current_tick < state.last_tick;
-		if (live) {
-			return runs.filter((run): run is RunLoad & { state: NonNullable<RunLoad['state']> } => {
-				const parsed = parseLiveRunId(run.spec.runId);
-				return Boolean(
-					parsed &&
-					parsed.branch === live.branch &&
-					parsed.suffix === live.suffix &&
-					run.state &&
-					incomplete(run, run.state)
-				);
-			});
-		}
-		return selectedLoad?.state && incomplete(selectedLoad, selectedLoad.state)
-			? [selectedLoad]
-			: [];
+		if (!live) return [];
+		return runs.filter((run): run is RunLoad & { state: NonNullable<RunLoad['state']> } => {
+			const parsed = parseLiveRunId(run.spec.runId);
+			return Boolean(
+				parsed && parsed.branch === live.branch && parsed.suffix === live.suffix && run.state
+			);
+		});
 	});
+	const liveLeaderTick = $derived(
+		livePairRuns.length > 0 ? Math.max(...livePairRuns.map((run) => run.state.current_tick)) : 0
+	);
+	const laggingRuns = $derived(
+		livePairRuns.filter(
+			(run) =>
+				run.state.current_tick < liveLeaderTick && run.state.current_tick < run.state.last_tick
+		)
+	);
+	const isDesynced = $derived(laggingRuns.length > 0);
+	const laggingEngine = $derived(laggingRuns[0]?.spec.engine ?? null);
+	const laggingTick = $derived(laggingRuns[0]?.state.current_tick ?? 0);
+	const allIncompleteTargets = $derived.by(() => {
+		if (livePairRuns.length > 0) {
+			return livePairRuns.filter((run) => run.state.current_tick < run.state.last_tick);
+		}
+		if (selectedLoad?.state && selectedLoad.state.current_tick < selectedLoad.state.last_tick) {
+			return [selectedLoad];
+		}
+		return [];
+	});
+	const advanceTargets = $derived(
+		livePairRuns.length > 0 && isDesynced ? laggingRuns : allIncompleteTargets
+	);
+	const advanceTickLabel = $derived(
+		isDesynced && laggingEngine
+			? t('advanceEngine', { engine: engineLabel(laggingEngine) })
+			: advancing && !autoplaying
+				? t('advancing')
+				: t('advanceTick')
+	);
 
 	const runRows = $derived.by(() => {
 		return runs
@@ -511,38 +533,50 @@
 
 	async function advanceBy(toEnd: boolean) {
 		if (advancing) return;
-		const targets = advanceTargets;
+		const targets = toEnd ? allIncompleteTargets : advanceTargets;
 		if (targets.length === 0) return;
+		const previousTick = tick;
 		advancing = true;
 		actionError = '';
 		mode = 'live';
 		try {
-			await Promise.all(
+			const results = await Promise.allSettled(
 				targets.map(async (target) => {
-					if (!target.state) return;
+					const state = target.state;
+					if (!state) return;
 					const untilTick = toEnd
-						? target.state.last_tick
-						: Math.min(target.state.current_tick + 1, target.state.last_tick);
+						? state.last_tick
+						: Math.min(state.current_tick + 1, state.last_tick);
 					await apiPost(
 						target.spec.engine,
 						`runs/${encodeURIComponent(target.spec.runId)}/advance`,
-						{
-							version: 1,
-							run_id: target.spec.runId,
-							until_tick: untilTick
-						}
+						{ version: 1, run_id: target.spec.runId, until_tick: untilTick }
 					);
 				})
 			);
-		} catch (error) {
-			const message = error instanceof EngineError ? error.message : String(error);
-			actionError = t('advanceError', { message });
-			autoplaying = false;
+			const failed = results.find((result) => result.status === 'rejected');
+			if (failed?.status === 'rejected') {
+				const reason: unknown = failed.reason;
+				const message = reason instanceof EngineError ? reason.message : String(reason);
+				actionError = t('advanceError', { message });
+				autoplaying = false;
+			}
 		} finally {
 			await load({ silent: true, followLatest: true });
 			advancing = false;
-			if (autoplaying && advanceTargets.length === 0) {
-				autoplaying = false;
+			if (autoplaying) {
+				if (advanceTargets.length === 0) {
+					autoplaying = false;
+				} else if (stopAtNextEvent && !toEnd) {
+					const current = selectedState?.current_tick ?? null;
+					if (
+						current !== null &&
+						current !== previousTick &&
+						fullEvents.some((event) => event.tick === current)
+					) {
+						autoplaying = false;
+					}
+				}
 			}
 		}
 	}
@@ -887,7 +921,7 @@
 								title={advanceTargets.length === 0 ? t('runCompleteHint') : undefined}
 								onclick={() => void advanceBy(false)}
 							>
-								{advancing ? t('advancing') : t('advanceTick')}
+								{advanceTickLabel}
 							</button>
 							<button
 								class="advance-btn"
@@ -912,8 +946,22 @@
 									</button>
 								{/each}
 							</div>
+							<button
+								class={`advance-btn event-toggle${stopAtNextEvent ? ' active' : ''}`}
+								type="button"
+								disabled={advanceTargets.length === 0}
+								title={t('stopAtEventTitle')}
+								aria-pressed={stopAtNextEvent}
+								onclick={() => (stopAtNextEvent = !stopAtNextEvent)}
+							>
+								{t('stopAtEvent')}
+							</button>
 						</div>
-						{#if divergenceCount > 0}
+						{#if isDesynced && laggingEngine}
+							<div class="ok-chip warn">
+								{t('pairLagging', { engine: engineLabel(laggingEngine), tick: laggingTick })}
+							</div>
+						{:else if divergenceCount > 0}
 							<div class="ok-chip warn">
 								{t(divergenceCount === 1 ? 'divergenceOne' : 'divergenceMany', {
 									count: divergenceCount
@@ -974,6 +1022,9 @@
 										<i class={`dot-${lane.engine === 'python' ? 'p' : 'r'}`}></i>
 										{engineLabel(lane.engine)}
 										<em>{lane.engine === 'python' ? 'LangGraph' : 'Rig'}</em>
+										{#if lane.run?.state}
+											<span class="engine-tick">t{lane.run.state.current_tick}</span>
+										{/if}
 									</div>
 									<div class="lane">
 										{#each tickCells as cell (cell.tick)}
@@ -986,7 +1037,7 @@
 												onclick={() => selectTick(cell.tick)}
 											>
 												<i class="chk"></i>
-												{#if cell.eventLabel && lane.run?.state}
+												{#if cell.eventLabel && lane.run?.state && cell.tick <= lane.run.state.current_tick}
 													<i
 														class={`ev ${lane.engine === 'python' ? 'p' : 'r'}${cell.tick === 10 ? ' last' : ''}`}
 													></i>
@@ -1827,6 +1878,12 @@
 		color: var(--accent-ink);
 	}
 
+	.advance-btn.event-toggle.active {
+		background: var(--accent-soft);
+		border-color: var(--accent);
+		color: var(--text);
+	}
+
 	.speed-group {
 		display: flex;
 		align-items: center;
@@ -1978,17 +2035,26 @@
 	.engine-cell {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 6px;
 		font: 600 13px/1 var(--font-ui);
 		color: var(--text);
 		padding-left: 2px;
 	}
 
 	.engine-cell em {
-		font: 500 11px/1 var(--font-mono);
+		font: 500 10.5px/1 var(--font-mono);
 		font-style: normal;
 		color: var(--muted);
 		margin-left: 1px;
+	}
+
+	.engine-tick {
+		margin-left: 2px;
+		padding: 2px 4px;
+		border: 1px solid var(--border);
+		border-radius: 4px;
+		font: 500 10px/1 var(--font-mono);
+		color: var(--muted);
 	}
 
 	.lane {
@@ -2846,6 +2912,11 @@
 		.head-side {
 			justify-content: flex-start;
 			padding-bottom: 0;
+		}
+
+		.advance-group {
+			flex-wrap: wrap;
+			gap: 5px;
 		}
 
 		.timeline-panel {
