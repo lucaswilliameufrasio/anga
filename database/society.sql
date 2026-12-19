@@ -1,4 +1,4 @@
--- Phase 13/14: jobs, property ownership and participant slots.
+-- Phase 13/14: jobs, property, rent, market, participant slots and interventions.
 -- Run after runtime.sql.
 
 ALTER TABLE runs ADD COLUMN IF NOT EXISTS intervention_id text;
@@ -27,8 +27,25 @@ CREATE TABLE IF NOT EXISTS run_properties (
     property_id text NOT NULL,
     title text NOT NULL,
     owner_id text NOT NULL,
+    rent integer NOT NULL DEFAULT 0 CHECK (rent >= 0),
+    rent_every integer NOT NULL DEFAULT 1 CHECK (rent_every > 0),
+    rent_started_tick integer NOT NULL DEFAULT 1 CHECK (rent_started_tick >= 0),
+    tenant_id text,
     PRIMARY KEY (run_id, property_id),
-    FOREIGN KEY (run_id, owner_id) REFERENCES run_agents (run_id, agent_id) ON DELETE CASCADE
+    FOREIGN KEY (run_id, owner_id) REFERENCES run_agents (run_id, agent_id) ON DELETE CASCADE,
+    FOREIGN KEY (run_id, tenant_id) REFERENCES run_agents (run_id, agent_id) ON DELETE CASCADE
+);
+
+ALTER TABLE run_properties ADD COLUMN IF NOT EXISTS rent integer NOT NULL DEFAULT 0;
+ALTER TABLE run_properties ADD COLUMN IF NOT EXISTS rent_every integer NOT NULL DEFAULT 1;
+ALTER TABLE run_properties ADD COLUMN IF NOT EXISTS rent_started_tick integer NOT NULL DEFAULT 1;
+ALTER TABLE run_properties ADD COLUMN IF NOT EXISTS tenant_id text;
+
+CREATE TABLE IF NOT EXISTS run_market (
+    run_id text NOT NULL REFERENCES runs (run_id) ON DELETE CASCADE,
+    good_id text NOT NULL,
+    price integer NOT NULL CHECK (price >= 0),
+    PRIMARY KEY (run_id, good_id)
 );
 
 CREATE TABLE IF NOT EXISTS run_slots (

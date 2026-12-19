@@ -197,11 +197,14 @@ Exact scenario semantics, wage scheduling, snapshot fields and edge cases are
 in [runtime.md](runtime.md).
 
 - Scenario files may add `jobs` (`id`, `employer`, `employee`, `wage`,
-  `pay_every`, `start_tick`, `end_tick`) and `properties` (`id`, `title`,
-  `owner`). Events add `hire`, `fire`, `wage` and `sell_property`; tick
-  processing applies scenario/intervention events first, then automatic wage
-  events (`wage_<job_id>_<tick>`), then maintenance/checkpoint. Both engines
-  validate jobs/properties at creation (`422`).
+  `pay_every`, `start_tick`, `end_tick`), `properties` (`id`, `title`,
+  `owner`, `rent`, `rent_every`, `rent_started_tick`, `tenant`) and `market`
+  (`id`, `price`). Events add `hire`, `fire`, `wage`, `sell_property`,
+  `lease`, `rent`, `price` and `trade`. Tick processing applies scenario and
+  intervention events first, then automatic rent events
+  (`rent_<property_id>_<tick>`), then automatic wage events
+  (`wage_<job_id>_<tick>`), then maintenance/checkpoint. Both engines
+  validate jobs/properties/market at creation (`422`).
 - `POST /runs/{run_id}/slots/claim` and `POST /runs/{run_id}/slots/release`
   take `{version,run_id,agent_id,controller}`. Claim requires a non-completed
   run, is idempotent for the same controller, fails `409` for another
@@ -210,21 +213,32 @@ in [runtime.md](runtime.md).
   allowed on completed runs. Both append slot events/stream entries,
   rewrite the current checkpoint/digest and return
   `{version,run_id,agent_id,controller,status,tick,event_id?}`.
+  `POST /runs/{run_id}/commands` accepts optional `controller`; if the target
+  resident has an active slot, a missing/mismatched controller returns `403`
+  before mutation (idempotent retries keep returning their original response).
 - `POST /runs/{run_id}/interventions` takes
-  `{version,run_id,intervention_id,fork_run_id,tick,actor,origin,event,branch?}`.
-  It creates a fork from the parent checkpoint at `tick`, marks it with the
-  intervention (`run view intervention: {id,actor,origin,event}`), validates
-  `event` (known kind/agents, `event.tick` in `tick+1..last_tick`, new event
-  ID), augments the stored event with `actor`/`origin`/`intervention_id`/
-  `source: "intervention"`, and never mutates the parent. Same
-  `fork_run_id` retries are idempotent, conflicting payloads `409`, invalid
-  events/fields `422`.
+  `{version,run_id,intervention_id,fork_run_id,tick,actor,origin,event|events,branch?}`
+  with exactly one of `event` or `events` (1..20 events). It creates a fork
+  from the parent checkpoint at `tick`, marks it with
+  `intervention: {id,actor,origin,events,event}`, validates every event
+  (known kind/agents, ticks in `tick+1..last_tick`, unique new IDs), sorts by
+  tick/input order, augments stored events with `actor`/`origin`/
+  `intervention_id`/`source: "intervention"`, and never mutates the parent.
+  Same `fork_run_id` retries are idempotent, conflicting payloads `409`,
+  invalid events/fields `422`.
+- `POST /runs/{run_id}/benchmark` (`{version,run_id}`) returns an eligible
+  run summary (`eligible`, `excluded_reason`, `final_digest`,
+  `total_balance`, `balances`, `event_count`, `stream_entries`, scenario and
+  tick metadata) or `409` for intervention runs. `scripts/benchmark_pairs.py`
+  runs fresh paired comparisons or explicit pairs and reports intervention
+  runs as excluded.
 - BFF (server mode): participants may call only `state`,
   `checkpoints/query`, `stream`, `commands`, `slots/claim` and
-  `slots/release` for allowed runs; slot requests have `controller` replaced
-  by the authenticated `sub` and reject another `agent_id` with `403`.
-  `POST /api/participant/hand-back` `{engine,run_id}` best-effort releases the
-  bound slot and removes the run from the participant membership allow-list.
+  `slots/release` for allowed runs; command and slot requests have
+  `controller` replaced by the authenticated `sub` and reject another
+  `agent_id` with `403`. `POST /api/participant/hand-back`
+  `{engine,run_id}` best-effort releases the bound slot and removes the run
+  from the participant membership allow-list.
 
 ### Phase 7: model providers, structured responses and cassettes
 

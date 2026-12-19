@@ -22,9 +22,11 @@
     }
   ],
   "initial_trust": [{ "from": "ines", "to": "tomas", "value": 0.6 }],
+  "market": [{ "id": "bread", "price": 30 }],
   "properties": [
-    { "id": "bakery", "title": "Padaria do Porto", "owner": "ines" },
-    { "id": "cart", "title": "Carrinho de rua", "owner": "ines" }
+    { "id": "bakery", "title": "Padaria do Porto", "owner": "ines", "rent": 0, "rent_every": 1 },
+    { "id": "cart", "title": "Carrinho de rua", "owner": "ines", "rent": 0, "rent_every": 1 },
+    { "id": "stall", "title": "Banca da praça", "owner": "ines", "rent": 50, "rent_every": 2 }
   ],
   "jobs": [
     {
@@ -51,6 +53,15 @@
     },
     {
       "tick": 2,
+      "id": "lease_stall",
+      "kind": "lease",
+      "property_id": "stall",
+      "from": "ines",
+      "to": "tomas",
+      "visible_to": ["ines", "tomas"]
+    },
+    {
+      "tick": 2,
       "id": "cart_offer",
       "kind": "message",
       "speaker": "ines",
@@ -69,11 +80,28 @@
     },
     {
       "tick": 4,
+      "id": "market_update",
+      "kind": "price",
+      "good_id": "bread",
+      "price": 40
+    },
+    {
+      "tick": 4,
       "id": "lia_question",
       "kind": "message",
       "speaker": "lia",
       "text": "Will the bakery keep both of us after the season?",
       "visible_to": ["lia", "tomas"]
+    },
+    {
+      "tick": 5,
+      "id": "bread_sale",
+      "kind": "trade",
+      "buyer": "lia",
+      "seller": "ines",
+      "good_id": "bread",
+      "quantity": 3,
+      "visible_to": ["lia", "ines"]
     }
   ],
   "branches": {

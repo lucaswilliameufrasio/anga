@@ -2206,7 +2206,9 @@ def fork_payload(run_id, fork_run_id, tick, branch=None):
     return payload
 
 
-def command_payload(run_id, command_id, agent_id, to, kind, text=None, amount=None):
+def command_payload(
+    run_id, command_id, agent_id, to, kind, text=None, amount=None, controller=None
+):
     payload = {
         "version": 1,
         "run_id": run_id,
@@ -2219,6 +2221,8 @@ def command_payload(run_id, command_id, agent_id, to, kind, text=None, amount=No
         payload["text"] = text
     if amount is not None:
         payload["amount"] = amount
+    if controller is not None:
+        payload["controller"] = controller
     return payload
 
 
@@ -3086,6 +3090,16 @@ def post_intervention(url, payload, expected=200):
     return post_json(url, f"/runs/{payload['run_id']}/interventions", payload, expected)
 
 
+def benchmark_payload(run_id):
+    return {"version": 1, "run_id": run_id}
+
+
+def post_benchmark(url, run_id, expected=200):
+    return post_json(
+        url, f"/runs/{run_id}/benchmark", benchmark_payload(run_id), expected
+    )
+
+
 def society_persisted_snapshot(url):
     return {
         "hw_steady_cp8": post_checkpoint_query(
@@ -3107,6 +3121,10 @@ def society_persisted_snapshot(url):
             url, checkpoint_query_payload("hw-iv-child", 8)
         ),
         "hw_iv_stream": post_stream(url, stream_payload("hw-iv", 0, 100)),
+        "hw_iv_multi_state": post_run_state(url, "hw-iv-multi"),
+        "hw_iv_multi_cp8": post_checkpoint_query(
+            url, checkpoint_query_payload("hw-iv-multi", 8)
+        ),
     }
 
 
@@ -3148,9 +3166,35 @@ def verify_society(url):
         ]
         or snap0["properties"]
         != [
-            {"property_id": "bakery", "title": "Padaria do Porto", "owner_id": "ines"},
-            {"property_id": "cart", "title": "Carrinho de rua", "owner_id": "ines"},
+            {
+                "property_id": "bakery",
+                "title": "Padaria do Porto",
+                "owner_id": "ines",
+                "rent": 0,
+                "rent_every": 1,
+                "rent_started_tick": 1,
+                "tenant_id": None,
+            },
+            {
+                "property_id": "cart",
+                "title": "Carrinho de rua",
+                "owner_id": "ines",
+                "rent": 0,
+                "rent_every": 1,
+                "rent_started_tick": 1,
+                "tenant_id": None,
+            },
+            {
+                "property_id": "stall",
+                "title": "Banca da praça",
+                "owner_id": "ines",
+                "rent": 50,
+                "rent_every": 2,
+                "rent_started_tick": 1,
+                "tenant_id": None,
+            },
         ]
+        or snap0["market"] != [{"good_id": "bread", "price": 30}]
         or snap0["slots"] != []
     ):
         raise AssertionError(f"harbor-works initial society snapshot wrong: {snap0!r}")
@@ -3158,8 +3202,8 @@ def verify_society(url):
 
     state4 = post_advance(url, "hw-steady", 4)
     if {item["agent_id"]: item["balance"] for item in state4["agents"]} != {
-        "ines": 5600,
-        "tomas": 500,
+        "ines": 5700,
+        "tomas": 400,
         "lia": 1000,
     }:
         raise AssertionError(f"harbor-works tick4 balances wrong: {state4!r}")
@@ -3173,13 +3217,25 @@ def verify_society(url):
         or jobs4["clerk"]["started_tick"] != 1
         or jobs4["clerk"]["wage"] != 150
         or props4["cart"]["owner_id"] != "tomas"
+        or props4["cart"]["tenant_id"] is not None
         or props4["bakery"]["owner_id"] != "ines"
+        or props4["stall"]["tenant_id"] != "tomas"
+        or props4["stall"]["rent"] != 50
+        or props4["stall"]["rent_every"] != 2
+        or props4["stall"]["rent_started_tick"] != 2
+        or snap4["market"] != [{"good_id": "bread", "price": 40}]
     ):
-        raise AssertionError(f"harbor-works tick4 jobs/properties wrong: {snap4!r}")
+        raise AssertionError(
+            f"harbor-works tick4 jobs/properties/market wrong: {snap4!r}"
+        )
     memory_texts = {item["memory_id"]: item for item in snap4["memories"]}
     if (
         memory_texts["hire_clerk_lia"]["text"]
         != "I now work for ines at 150 units every 2 tick(s) (clerk)."
+        or memory_texts["lease_stall_tomas"]["text"]
+        != "I leased stall from ines at 50 units every 2 tick(s)."
+        or memory_texts["rent_stall_2_tomas"]["text"]
+        != "I paid 50 units rent to ines for stall."
         or memory_texts["cart_sale_tomas"]["text"]
         != "I bought cart from ines for 300 units."
         or memory_texts["wage_baker_1_tomas"]["text"]
@@ -3191,29 +3247,55 @@ def verify_society(url):
     event_ids = [item["event_id"] for item in snap4["events"]]
     if not {
         "hire_clerk",
+        "lease_stall",
         "cart_sale",
+        "market_update",
         "wage_baker_1",
         "wage_clerk_1",
+        "rent_stall_2",
         "wage_baker_3",
         "wage_clerk_3",
+        "rent_stall_4",
     } <= set(event_ids):
         raise AssertionError(f"harbor-works tick event ids missing: {event_ids!r}")
     parity["steady_cp4"] = cp4
 
     state8 = post_advance(url, "hw-steady", 8)
     if {item["agent_id"]: item["balance"] for item in state8["agents"]} != {
-        "ines": 4900,
-        "tomas": 900,
-        "lia": 1300,
+        "ines": 5220,
+        "tomas": 700,
+        "lia": 1180,
     }:
         raise AssertionError(f"harbor-works steady final balances wrong: {state8!r}")
     cp8 = post_checkpoint_query(url, checkpoint_query_payload("hw-steady", 8))
-    if {item["job_id"]: item["status"] for item in cp8["snapshot"]["jobs"]} != {
-        "baker": "active",
-        "clerk": "active",
-    }:
-        raise AssertionError("harbor-works steady jobs wrong")
+    steady_snap = cp8["snapshot"]
+    steady_mem = {item["memory_id"]: item for item in steady_snap["memories"]}
+    if (
+        {item["job_id"]: item["status"] for item in steady_snap["jobs"]}
+        != {"baker": "active", "clerk": "active"}
+        or steady_snap["market"] != [{"good_id": "bread", "price": 40}]
+        or steady_mem["bread_sale_lia"]["text"]
+        != "I bought 3 bread from ines at 40 each."
+        or steady_mem["bread_sale_ines"]["text"] != "I sold 3 bread to lia at 40 each."
+        or not any(item["event_id"] == "rent_stall_8" for item in steady_snap["events"])
+        or sum(item["balance"] for item in state8["agents"]) != 7100
+    ):
+        raise AssertionError("harbor-works steady final state wrong")
     parity["steady_cp8"] = cp8
+    benchmark = post_benchmark(url, "hw-steady")
+    if (
+        benchmark["eligible"] is not True
+        or benchmark["excluded_reason"] is not None
+        or benchmark["final_digest"] != cp8["state_digest"]
+        or benchmark["total_balance"] != 7100
+        or benchmark["completed"] is not True
+        or benchmark["scenario"] != "harbor-works"
+        or benchmark["event_count"] <= 0
+        or benchmark["stream_entries"] <= 0
+    ):
+        raise AssertionError(f"baseline benchmark wrong: {benchmark!r}")
+    parity["steady_benchmark"] = benchmark
+    expect_status(url, "/runs/missing/benchmark", benchmark_payload("missing"), 404)
 
     layoff = post_run_create(
         url, run_create_payload("hw-layoff", "layoff", "harbor-works")
@@ -3223,9 +3305,9 @@ def verify_society(url):
     post_advance(url, "hw-layoff", 8)
     layoff_state = post_run_state(url, "hw-layoff")
     if {item["agent_id"]: item["balance"] for item in layoff_state["agents"]} != {
-        "ines": 5050,
-        "tomas": 900,
-        "lia": 1150,
+        "ines": 5370,
+        "tomas": 700,
+        "lia": 1030,
     }:
         raise AssertionError(f"harbor-works layoff balances wrong: {layoff_state!r}")
     layoff_cp8 = post_checkpoint_query(url, checkpoint_query_payload("hw-layoff", 8))
@@ -3234,6 +3316,10 @@ def verify_society(url):
         layoff_jobs["clerk"]["status"] != "ended"
         or layoff_jobs["clerk"]["ended_tick"] != 6
         or layoff_jobs["baker"]["status"] != "active"
+        or {item["property_id"]: item for item in layoff_cp8["snapshot"]["properties"]}[
+            "stall"
+        ]["tenant_id"]
+        != "tomas"
         or not any(
             item["memory_id"] == "fire_clerk_lia"
             and item["text"] == "My job with ines ended (clerk)."
@@ -3243,11 +3329,12 @@ def verify_society(url):
             item["event_id"] == "wage_clerk_7"
             for item in layoff_cp8["snapshot"]["events"]
         )
+        or sum(item["balance"] for item in layoff_state["agents"]) != 7100
     ):
         raise AssertionError("harbor-works layoff state wrong")
     parity["layoff_cp8"] = layoff_cp8
 
-    # Participant slots: claim/release, conflicts, fork restore.
+    # Participant slots: claim/release, conflicts, command gating and fork restore.
     post_run_create(url, run_create_payload("hw-slots", "steady", "harbor-works"))
     post_advance(url, "hw-slots", 2)
     cp2_before = post_checkpoint_query(url, checkpoint_query_payload("hw-slots", 2))
@@ -3277,6 +3364,44 @@ def verify_society(url):
     ]:
         raise AssertionError("slot claim snapshot/digest wrong")
     parity["slot_cp2_claimed"] = cp2_claimed
+    expect_status(
+        url,
+        "/runs/hw-slots/commands",
+        command_payload("hw-slots", "slot-say-none", "tomas", "ines", "say", text="hi"),
+        403,
+    )
+    expect_status(
+        url,
+        "/runs/hw-slots/commands",
+        command_payload(
+            "hw-slots",
+            "slot-say-wrong",
+            "tomas",
+            "ines",
+            "say",
+            text="hi",
+            controller="part-2",
+        ),
+        403,
+    )
+    gated_command = command_payload(
+        "hw-slots",
+        "slot-say-ok",
+        "tomas",
+        "ines",
+        "say",
+        text="Slot-controlled hello.",
+        controller="part-1",
+    )
+    gated_response = post_command(url, gated_command)
+    if gated_response["accepted"] is not True or gated_response["tick"] != 2:
+        raise AssertionError(f"slot-controlled command wrong: {gated_response!r}")
+    if post_command(url, gated_command) != gated_response:
+        raise AssertionError("slot-controlled command retry not idempotent")
+    parity["slot_command"] = gated_response
+    cp2_gated = post_checkpoint_query(url, checkpoint_query_payload("hw-slots", 2))
+    if cp2_gated["state_digest"] == cp2_claimed["state_digest"]:
+        raise AssertionError("slot-controlled command did not update checkpoint")
     post_slot(url, "release", slot_payload("hw-slots", "tomas", "part-2"), 409)
     released = post_slot(url, "release", slot_payload("hw-slots", "tomas", "part-1"))
     if released["status"] != "released" or released["tick"] != 2:
@@ -3336,6 +3461,7 @@ def verify_society(url):
         or iv["intervention"]["id"] != "iv-hire-1"
         or iv["intervention"]["actor"] != "admin@example.test"
         or iv["intervention"]["origin"] != "lab-ui"
+        or len(iv["intervention"]["events"]) != 1
         or iv["intervention"]["event"]["tick"] != 6
         or iv["intervention"]["event"]["source"] != "intervention"
     ):
@@ -3411,9 +3537,9 @@ def verify_society(url):
     post_advance(url, "hw-iv", 8)
     iv_state = post_run_state(url, "hw-iv")
     if {item["agent_id"]: item["balance"] for item in iv_state["agents"]} != {
-        "ines": 4600,
-        "tomas": 1200,
-        "lia": 1300,
+        "ines": 4920,
+        "tomas": 1000,
+        "lia": 1180,
     }:
         raise AssertionError(f"intervention balances wrong: {iv_state!r}")
     iv_cp8 = post_checkpoint_query(url, checkpoint_query_payload("hw-iv", 8))
@@ -3457,6 +3583,7 @@ def verify_society(url):
     ):
         raise AssertionError("intervention stream entry wrong")
     parity["iv_stream"] = iv_stream
+    expect_status(url, "/runs/hw-iv/benchmark", benchmark_payload("hw-iv"), 409)
     steady_cp5_after = post_checkpoint_query(
         url, checkpoint_query_payload("hw-steady", 5)
     )
@@ -3479,6 +3606,108 @@ def verify_society(url):
     if child_cp8["state_digest"] != iv_cp8["state_digest"]:
         raise AssertionError("intervention fork child digest differs from parent")
     parity["iv_child_cp8"] = child_cp8
+
+    # One intervention fork may inject several events; sorted by tick.
+    multi_payload: dict[str, object] = {
+        "version": 1,
+        "run_id": "hw-steady",
+        "intervention_id": "iv-multi-1",
+        "fork_run_id": "hw-iv-multi",
+        "tick": 5,
+        "actor": "admin@example.test",
+        "origin": "lab-ui",
+        "events": [
+            {
+                "id": "iv_price",
+                "kind": "price",
+                "tick": 7,
+                "good_id": "bread",
+                "price": 55,
+            },
+            {
+                "id": "iv_obs",
+                "kind": "observation",
+                "tick": 6,
+                "text": "A storm closed the pier.",
+                "visible_to": ["ines"],
+            },
+            {
+                "id": "iv_trade",
+                "kind": "trade",
+                "tick": 8,
+                "buyer": "tomas",
+                "seller": "ines",
+                "good_id": "bread",
+                "quantity": 2,
+                "visible_to": ["tomas", "ines"],
+            },
+        ],
+    }
+    multi = post_intervention(url, multi_payload)
+    if (
+        len(multi["intervention"]["events"]) != 3
+        or [item["id"] for item in multi["intervention"]["events"]]
+        != ["iv_obs", "iv_price", "iv_trade"]
+        or post_intervention(url, multi_payload) != multi
+    ):
+        raise AssertionError(f"multi-event intervention wrong: {multi!r}")
+    parity["intervention_multi"] = multi
+    both = dict(multi_payload)
+    both["fork_run_id"] = "hw-iv-both"
+    both["event"] = {
+        "id": "iv_extra",
+        "kind": "observation",
+        "tick": 6,
+        "text": "x",
+    }
+    expect_status(url, "/runs/hw-steady/interventions", both, 422)
+    no_events = dict(multi_payload)
+    no_events["fork_run_id"] = "hw-iv-none"
+    no_events.pop("events")
+    expect_status(url, "/runs/hw-steady/interventions", no_events, 422)
+    duplicate_ids = dict(multi_payload)
+    duplicate_ids["fork_run_id"] = "hw-iv-dup-events"
+    duplicate_ids["events"] = [
+        {"id": "same_event", "kind": "observation", "tick": 6, "text": "a"},
+        {"id": "same_event", "kind": "observation", "tick": 7, "text": "b"},
+    ]
+    expect_status(url, "/runs/hw-steady/interventions", duplicate_ids, 422)
+    post_advance(url, "hw-iv-multi", 8)
+    multi_state = post_run_state(url, "hw-iv-multi")
+    if {item["agent_id"]: item["balance"] for item in multi_state["agents"]} != {
+        "ines": 5330,
+        "tomas": 590,
+        "lia": 1180,
+    }:
+        raise AssertionError(
+            f"multi-event intervention balances wrong: {multi_state!r}"
+        )
+    multi_cp8 = post_checkpoint_query(url, checkpoint_query_payload("hw-iv-multi", 8))
+    multi_snap = multi_cp8["snapshot"]
+    multi_mem = {item["memory_id"]: item for item in multi_snap["memories"]}
+    multi_props = {item["property_id"]: item for item in multi_snap["properties"]}
+    if (
+        multi_snap["market"] != [{"good_id": "bread", "price": 55}]
+        or multi_props["cart"]["owner_id"] != "tomas"
+        or multi_mem["iv_obs_ines"]["text"] != "A storm closed the pier."
+        or multi_mem["iv_trade_tomas"]["text"]
+        != "I bought 2 bread from ines at 55 each."
+        or multi_mem["iv_trade_ines"]["text"] != "I sold 2 bread to tomas at 55 each."
+        or any(
+            item["event_id"] == "iv_obs" and item["tick"] != 6
+            for item in multi_snap["events"]
+        )
+        or sum(item["balance"] for item in multi_state["agents"]) != 7100
+    ):
+        raise AssertionError(f"multi-event intervention state wrong: {multi_cp8!r}")
+    if (
+        post_checkpoint_query(url, checkpoint_query_payload("hw-steady", 8))[
+            "state_digest"
+        ]
+        != steady_cp8_before["state_digest"]
+    ):
+        raise AssertionError("multi-event intervention modified baseline run")
+    parity["iv_multi_cp8"] = multi_cp8
     return parity
 
 
@@ -3508,6 +3737,79 @@ def verify_society_all(instances):
                 )
         raise AssertionError("society snapshot parity mismatch")
     return persisted
+
+
+def verify_benchmark_runner(instances):
+    py_url = instances["python"][0]
+    rs_url = instances["rust"][0]
+    runner = ROOT / "scripts/benchmark_pairs.py"
+    fresh = subprocess.run(
+        [
+            sys.executable,
+            str(runner),
+            "--python-url",
+            py_url,
+            "--rust-url",
+            rs_url,
+            "--pair",
+            "harbor-works:steady",
+            "--pair",
+            "forgotten-debt:receipt",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if fresh.returncode != 0:
+        raise AssertionError(f"benchmark runner failed: {fresh.stdout} {fresh.stderr}")
+    report = json.loads(fresh.stdout)
+    if (
+        report["summary"]
+        != {
+            "compared": 2,
+            "excluded": 0,
+            "divergent": 0,
+            "excluded_reasons": [],
+        }
+        or any(
+            pair["status"] != "compared" or not pair["parity"]
+            for pair in report["pairs"]
+        )
+        or {pair["scenario"]: pair["ticks_compared"] for pair in report["pairs"]}
+        != {"harbor-works": 9, "forgotten-debt": 11}
+    ):
+        raise AssertionError(f"benchmark runner report wrong: {report!r}")
+    intervention = subprocess.run(
+        [
+            sys.executable,
+            str(runner),
+            "--python-url",
+            py_url,
+            "--rust-url",
+            rs_url,
+            "--python-run",
+            "hw-iv-multi",
+            "--rust-run",
+            "hw-iv-multi",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if intervention.returncode != 0:
+        raise AssertionError(
+            f"benchmark exclusion failed: {intervention.stdout} {intervention.stderr}"
+        )
+    excluded = json.loads(intervention.stdout)
+    if (
+        excluded["summary"]["compared"] != 0
+        or excluded["summary"]["excluded"] != 1
+        or excluded["summary"]["excluded_reasons"] != ["intervention_excluded"]
+        or excluded["pairs"][0]["status"] != "excluded"
+        or excluded["pairs"][0]["parity"] is not None
+    ):
+        raise AssertionError(f"intervention exclusion report wrong: {excluded!r}")
+    print("benchmark: fresh paired runs compared and intervention runs excluded")
 
 
 def verify_society_after_restart(instances, persisted):
@@ -5039,6 +5341,7 @@ def main():
             phase4_snapshots = verify_phase4_all(instances, memory_data)
             runtime_snapshots = verify_runtime_all(instances, memory_data)
             society_snapshots = verify_society_all(instances)
+            verify_benchmark_runner(instances)
             model_snapshots = verify_model_all(instances, fake_model)
             profile_snapshots = verify_model_profile_all(instances, fake_model)
             auto_snapshots = verify_auto_reply_all(instances, fake_model)

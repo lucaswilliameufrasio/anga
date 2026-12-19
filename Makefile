@@ -1,4 +1,4 @@
-.PHONY: build local test backend-check check web-install web-check web-e2e web-container-check
+.PHONY: build local test benchmark backend-check check web-install web-check web-e2e web-container-check
 
 build:
 	cargo build --locked --manifest-path engines/rust/Cargo.toml
@@ -9,6 +9,9 @@ local: build
 
 test: build
 	uv run --locked --project engines/python engines/python/local.py --test
+
+benchmark:
+	python3 scripts/benchmark_pairs.py --python-url http://127.0.0.1:8101 --rust-url http://127.0.0.1:8102
 
 backend-check:
 	cargo fmt --manifest-path engines/rust/Cargo.toml --check

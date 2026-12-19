@@ -53,3 +53,18 @@ same prompt and model in both branches. Do not encode the expected advice.
   concurrency, cache policy, model and prompt hashes, seeds, pricing date,
   per-tick results and first divergence. Never aggregate live, mixed and
   replay results into a single ranking.
+
+
+## Paired benchmark runner and interventions
+
+`POST /runs/{id}/benchmark` returns the engine benchmark summary for an
+eligible run and rejects intervention runs with `409`. The standalone runner
+`scripts/benchmark_pairs.py` (wire it to `make local` with `make benchmark`)
+creates fresh Python/Rust pairs per scenario/branch (or accepts
+`--python-run`/`--rust-run`), advances both to the scenario end, compares
+per-tick checkpoint digests/snapshots and benchmark fields, and exits non-zero
+only on parity divergence. Any run carrying `intervention` metadata — on
+either engine — is reported as `status: excluded` with
+`excluded_reason: intervention_excluded` and never contributes to paired
+parity results. The local integration suite invokes the runner for a fresh
+pair and for an intervention pair to verify both paths.

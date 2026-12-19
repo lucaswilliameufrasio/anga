@@ -384,11 +384,17 @@ class CommandRequest(Strict):
     to: str
     text: str | None = None
     amount: int | None = Field(default=None, ge=1, le=1_000_000_000)
+    controller: str | None = None
 
     @field_validator("run_id", "command_id", "agent_id", "to")
     @classmethod
     def validate_ids(cls, value: str) -> str:
         return check_id(value)
+
+    @field_validator("controller")
+    @classmethod
+    def validate_controller(cls, value: str | None) -> str | None:
+        return check_id(value) if value is not None else None
 
 
 class SlotRequest(Strict):
@@ -411,7 +417,8 @@ class InterventionRequest(Strict):
     tick: int = Field(ge=0, le=MAX_I32)
     actor: str
     origin: str
-    event: dict[str, Any]
+    event: dict[str, Any] | None = None
+    events: list[dict[str, Any]] | None = None
     branch: str | None = None
 
     @field_validator("run_id", "intervention_id", "fork_run_id")
@@ -437,6 +444,16 @@ class InterventionRequest(Strict):
         if not value.strip() or len(value) > 256:
             raise ValueError("origin must be 1..256 nonblank characters")
         return value
+
+
+class BenchmarkRequest(Strict):
+    version: int = Field(ge=1, le=1)
+    run_id: str
+
+    @field_validator("run_id")
+    @classmethod
+    def validate_id(cls, value: str) -> str:
+        return check_id(value)
 
 
 class StreamRequest(Strict):
@@ -1965,6 +1982,10 @@ EVENT_KINDS = {
     "fire",
     "wage",
     "sell_property",
+    "lease",
+    "rent",
+    "price",
+    "trade",
 }
 
 
@@ -2085,6 +2106,27 @@ def validate_scenario_event(
         if agent_id("from") == agent_id("to"):
             raise HTTPException(422)
         integer("price", 0, 1_000_000_000)
+    elif kind == "lease":
+        known_id("property_id")
+        if agent_id("from") == agent_id("to"):
+            raise HTTPException(422)
+    elif kind == "rent":
+        known_id("property_id")
+        if agent_id("from") == agent_id("to"):
+            raise HTTPException(422)
+        integer("amount", 1, 1_000_000_000)
+    elif kind == "price":
+        known_id("good_id")
+        integer("price", 0, 1_000_000_000)
+    elif kind == "trade":
+        buyer = agent_id("buyer")
+        seller = agent_id("seller")
+        if buyer == seller:
+            raise HTTPException(422)
+        known_id("good_id")
+        integer("quantity", 1, 1_000_000_000)
+        if "unit_price" in event and event["unit_price"] is not None:
+            integer("unit_price", 0, 1_000_000_000)
     elif kind == "wage":
         if agent_id("from") == agent_id("to"):
             raise HTTPException(422)
@@ -2093,11 +2135,16 @@ def validate_scenario_event(
 
 def validate_scenario_society(
     scenario: dict[str, Any],
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     agents = {agent["id"] for agent in scenario["agents"]}
     jobs_raw = scenario.get("jobs", [])
     properties_raw = scenario.get("properties", [])
-    if not isinstance(jobs_raw, list) or not isinstance(properties_raw, list):
+    market_raw = scenario.get("market", [])
+    if (
+        not isinstance(jobs_raw, list)
+        or not isinstance(properties_raw, list)
+        or not isinstance(market_raw, list)
+    ):
         raise HTTPException(422)
     jobs: list[dict[str, Any]] = []
     seen_jobs: set[str] = set()
@@ -2170,19 +2217,69 @@ def validate_scenario_society(
             raise HTTPException(422)
         if not isinstance(owner, str) or owner not in agents:
             raise HTTPException(422)
-        properties.append({"id": property_id, "title": title, "owner": owner})
-    return jobs, properties
+        rent = item.get("rent", 0)
+        if not is_json_int(rent) or rent < 0 or rent > 1_000_000_000:
+            raise HTTPException(422)
+        rent_every = item.get("rent_every", 1)
+        if not is_json_int(rent_every) or rent_every < 1 or rent_every > 1000:
+            raise HTTPException(422)
+        rent_started_tick = item.get("rent_started_tick", 1)
+        if (
+            not is_json_int(rent_started_tick)
+            or rent_started_tick < 0
+            or rent_started_tick > MAX_I32
+        ):
+            raise HTTPException(422)
+        tenant = item.get("tenant")
+        if tenant is not None and (
+            not isinstance(tenant, str) or tenant not in agents or tenant == owner
+        ):
+            raise HTTPException(422)
+        properties.append(
+            {
+                "id": property_id,
+                "title": title,
+                "owner": owner,
+                "rent": int(rent),
+                "rent_every": int(rent_every),
+                "rent_started_tick": int(rent_started_tick),
+                "tenant": tenant,
+            }
+        )
+    market: list[dict[str, Any]] = []
+    seen_goods: set[str] = set()
+    for item in market_raw:
+        if not isinstance(item, dict):
+            raise HTTPException(422)
+        good_id = item.get("id")
+        price = item.get("price")
+        if not isinstance(good_id, str) or not is_json_int(price):
+            raise HTTPException(422)
+        try:
+            check_id(good_id)
+        except ValueError:
+            raise HTTPException(422) from None
+        if good_id in seen_goods or price < 0 or price > 1_000_000_000:
+            raise HTTPException(422)
+        seen_goods.add(good_id)
+        market.append({"id": good_id, "price": int(price)})
+    return jobs, properties, market
 
 
 def run_intervention_view(run_row) -> dict[str, Any] | None:
     if run_row[9] is None:
         return None
-    return {
+    stored = run_row[12]
+    events = stored if isinstance(stored, list) else [stored]
+    result: dict[str, Any] = {
         "id": run_row[9],
         "actor": run_row[10],
         "origin": run_row[11],
-        "event": run_row[12],
+        "events": events,
     }
+    if events:
+        result["event"] = events[0]
+    return result
 
 
 def run_view(run_row, agents) -> dict[str, Any]:
@@ -2446,11 +2543,24 @@ async def build_snapshot(conn, run_row, tick: int) -> dict[str, Any]:
             "property_id": row[0],
             "title": row[1],
             "owner_id": row[2],
+            "rent": row[3],
+            "rent_every": row[4],
+            "rent_started_tick": row[5],
+            "tenant_id": row[6],
         }
         for row in await fetch_all(
             conn,
-            "SELECT property_id, title, owner_id FROM run_properties "
+            "SELECT property_id, title, owner_id, rent, rent_every, "
+            "rent_started_tick, tenant_id FROM run_properties "
             "WHERE run_id=%s ORDER BY property_id",
+            (run_id,),
+        )
+    ]
+    market = [
+        {"good_id": row[0], "price": row[1]}
+        for row in await fetch_all(
+            conn,
+            "SELECT good_id, price FROM run_market WHERE run_id=%s ORDER BY good_id",
             (run_id,),
         )
     ]
@@ -2488,6 +2598,7 @@ async def build_snapshot(conn, run_row, tick: int) -> dict[str, Any]:
         "events": events,
         "jobs": jobs,
         "properties": properties,
+        "market": market,
         "slots": slots,
     }
 
@@ -3281,7 +3392,8 @@ async def process_runtime_event(
         await ensure_agent_exists(conn, run_id, buyer)
         await transfer_balance(conn, run_id, buyer, seller, price)
         await conn.execute(
-            "UPDATE run_properties SET owner_id=%s WHERE run_id=%s AND property_id=%s",
+            "UPDATE run_properties SET owner_id=%s, tenant_id=NULL "
+            "WHERE run_id=%s AND property_id=%s",
             (buyer, run_id, event["property_id"]),
         )
         for agent_id in (seller, buyer):
@@ -3307,9 +3419,175 @@ async def process_runtime_event(
                 tick,
                 False,
             )
+    elif kind == "lease":
+        property_id = str(event["property_id"])
+        prop = await fetch_one(
+            conn,
+            "SELECT owner_id, rent, rent_every FROM run_properties "
+            "WHERE run_id=%s AND property_id=%s",
+            (run_id, property_id),
+        )
+        if prop is None:
+            raise HTTPException(422)
+        owner = event["from"]
+        tenant = event["to"]
+        if prop[0] != owner or owner == tenant:
+            raise HTTPException(409)
+        await ensure_agent_exists(conn, run_id, owner)
+        await ensure_agent_exists(conn, run_id, tenant)
+        await conn.execute(
+            "UPDATE run_properties SET tenant_id=%s, rent_started_tick=%s "
+            "WHERE run_id=%s AND property_id=%s",
+            (tenant, tick, run_id, property_id),
+        )
+        for agent_id in (owner, tenant):
+            if agent_id == owner:
+                text = (
+                    f"I leased {property_id} to {tenant} at {int(prop[1])} "
+                    f"units every {int(prop[2])} tick(s)."
+                )
+                importance, affect = 0.7, 0.2
+            else:
+                text = (
+                    f"I leased {property_id} from {owner} at {int(prop[1])} "
+                    f"units every {int(prop[2])} tick(s)."
+                )
+                importance, affect = 0.7, 0.3
+            await runtime_create_memory(
+                conn,
+                run_id,
+                f"{event_id}_{agent_id}",
+                agent_id,
+                "episodic",
+                text,
+                "direct",
+                [event_id],
+                importance,
+                affect,
+                tick,
+                False,
+            )
+    elif kind == "rent":
+        tenant = event["from"]
+        owner = event["to"]
+        property_id = str(event["property_id"])
+        amount = int(event["amount"])
+        await ensure_agent_exists(conn, run_id, tenant)
+        await ensure_agent_exists(conn, run_id, owner)
+        await transfer_balance(conn, run_id, tenant, owner, amount)
+        for agent_id in (tenant, owner):
+            if agent_id == tenant:
+                text = f"I paid {amount} units rent to {owner} for {property_id}."
+                importance, affect = 0.7, 0.2
+            else:
+                text = (
+                    f"I received {amount} units rent from {tenant} for {property_id}."
+                )
+                importance, affect = 0.7, 0.3
+            await runtime_create_memory(
+                conn,
+                run_id,
+                f"{event_id}_{agent_id}",
+                agent_id,
+                "episodic",
+                text,
+                "direct",
+                [event_id],
+                importance,
+                affect,
+                tick,
+                False,
+            )
+    elif kind == "price":
+        good_id = str(event["good_id"])
+        price = int(event["price"])
+        if price < 0:
+            raise HTTPException(422)
+        await conn.execute(
+            "INSERT INTO run_market (run_id, good_id, price) VALUES (%s,%s,%s) "
+            "ON CONFLICT (run_id, good_id) DO UPDATE SET price=EXCLUDED.price",
+            (run_id, good_id, price),
+        )
+    elif kind == "trade":
+        buyer = event["buyer"]
+        seller = event["seller"]
+        good_id = str(event["good_id"])
+        quantity = int(event["quantity"])
+        await ensure_agent_exists(conn, run_id, buyer)
+        await ensure_agent_exists(conn, run_id, seller)
+        if buyer == seller or quantity < 1:
+            raise HTTPException(422)
+        unit_price = event.get("unit_price")
+        if unit_price is None:
+            row = await fetch_one(
+                conn,
+                "SELECT price FROM run_market WHERE run_id=%s AND good_id=%s",
+                (run_id, good_id),
+            )
+            if row is None:
+                raise HTTPException(422)
+            price = int(row[0])
+        else:
+            price = int(unit_price)
+        if price < 0:
+            raise HTTPException(422)
+        total = quantity * price
+        if total > 1_000_000_000:
+            raise HTTPException(422)
+        await transfer_balance(conn, run_id, buyer, seller, total)
+        for agent_id in (buyer, seller):
+            if agent_id == buyer:
+                text = f"I bought {quantity} {good_id} from {seller} at {price} each."
+                importance, affect = 0.6, 0.2
+            else:
+                text = f"I sold {quantity} {good_id} to {buyer} at {price} each."
+                importance, affect = 0.6, 0.2
+            await runtime_create_memory(
+                conn,
+                run_id,
+                f"{event_id}_{agent_id}",
+                agent_id,
+                "episodic",
+                text,
+                "direct",
+                [event_id],
+                importance,
+                affect,
+                tick,
+                False,
+            )
     else:
         raise HTTPException(422)
     return dialogues
+
+
+async def scheduled_rent_events(conn, run_id: str, tick: int) -> list[dict[str, Any]]:
+    rows = await fetch_all(
+        conn,
+        "SELECT property_id, owner_id, tenant_id, rent, rent_every, "
+        "rent_started_tick FROM run_properties "
+        "WHERE run_id=%s AND tenant_id IS NOT NULL AND rent > 0 "
+        "AND rent_started_tick <= %s ORDER BY property_id",
+        (run_id, tick),
+    )
+    events: list[dict[str, Any]] = []
+    for row in rows:
+        rent_every = int(row[4])
+        if (tick - int(row[5])) % rent_every != 0:
+            continue
+        events.append(
+            {
+                "id": f"rent_{row[0]}_{tick}",
+                "kind": "rent",
+                "tick": tick,
+                "property_id": row[0],
+                "from": row[2],
+                "to": row[1],
+                "amount": int(row[3]),
+                "visible_to": [row[2], row[1]],
+            }
+        )
+    return events
 
 
 async def scheduled_wage_events(conn, run_id: str, tick: int) -> list[dict[str, Any]]:
@@ -3390,6 +3668,15 @@ async def apply_tick_event(
         await append_stream(conn, run_id, tick, "dialogue", dialogue)
 
 
+def intervention_events_from_row(run_row) -> list[dict[str, Any]]:
+    stored = run_row[12]
+    if isinstance(stored, list):
+        return [item for item in stored if isinstance(item, dict)]
+    if isinstance(stored, dict):
+        return [stored]
+    return []
+
+
 async def process_tick(
     conn,
     run_row,
@@ -3397,19 +3684,21 @@ async def process_tick(
     events: list[dict[str, Any]],
     initial_trust: dict[tuple[str, str], float],
     tick: int,
-    intervention_event: dict[str, Any] | None = None,
+    intervention_events: list[dict[str, Any]] | None = None,
 ):
     run_id = run_row[0]
     await conn.execute(
         "UPDATE runs SET current_tick=%s WHERE run_id=%s", (tick, run_id)
     )
-    all_events = list(events)
-    if intervention_event is not None:
-        all_events.append(intervention_event)
+    injected = intervention_events or []
+    all_events = list(events) + list(injected)
     tick_events = [event for event in events if event["tick"] == tick]
-    if intervention_event is not None and intervention_event.get("tick") == tick:
-        tick_events.append(intervention_event)
+    tick_events.extend(event for event in injected if event.get("tick") == tick)
     for event in tick_events:
+        await apply_tick_event(
+            conn, run_id, scenario, all_events, initial_trust, tick, event
+        )
+    for event in await scheduled_rent_events(conn, run_id, tick):
         await apply_tick_event(
             conn, run_id, scenario, all_events, initial_trust, tick, event
         )
@@ -3500,7 +3789,7 @@ async def create_run(request: Request):
                     agent.get("persona", ""),
                 ),
             )
-        jobs, properties = validate_scenario_society(scenario)
+        jobs, properties, market = validate_scenario_society(scenario)
         for job in jobs:
             await conn.execute(
                 "INSERT INTO run_jobs (run_id, job_id, employer_id, employee_id, "
@@ -3520,9 +3809,24 @@ async def create_run(request: Request):
             )
         for prop in properties:
             await conn.execute(
-                "INSERT INTO run_properties (run_id, property_id, title, owner_id) "
-                "VALUES (%s,%s,%s,%s)",
-                (data.run_id, prop["id"], prop["title"], prop["owner"]),
+                "INSERT INTO run_properties (run_id, property_id, title, owner_id, "
+                "rent, rent_every, rent_started_tick, tenant_id) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                (
+                    data.run_id,
+                    prop["id"],
+                    prop["title"],
+                    prop["owner"],
+                    prop["rent"],
+                    prop["rent_every"],
+                    prop["rent_started_tick"],
+                    prop["tenant"],
+                ),
+            )
+        for good in market:
+            await conn.execute(
+                "INSERT INTO run_market (run_id, good_id, price) VALUES (%s,%s,%s)",
+                (data.run_id, good["id"], good["price"]),
             )
         run_row = await get_run_row(conn, data.run_id)
         if run_row is None:
@@ -3579,7 +3883,7 @@ async def advance_run(run_id: str, request: Request):
                     events,
                     initial_trust,
                     tick,
-                    run_row[12] if isinstance(run_row[12], dict) else None,
+                    intervention_events_from_row(run_row),
                 )
                 run_row = await get_run_row(conn, run_id)
                 if run_row is None:
@@ -3835,6 +4139,13 @@ async def run_command(run_id: str, request: Request):
             if command_matches(existing[1], existing[2], data):
                 return command_response(data, int(existing[0]))
             raise HTTPException(409)
+        slot = await fetch_one(
+            conn,
+            "SELECT controller FROM run_slots WHERE run_id=%s AND agent_id=%s",
+            (run_id, data.agent_id),
+        )
+        if slot is not None and slot[0] != data.controller:
+            raise HTTPException(403)
         if run_row[6] == 0 or run_row[6] >= run_row[5]:
             raise HTTPException(409)
         tick = int(run_row[6])
@@ -4193,7 +4504,7 @@ async def create_fork_run(
     fork_run_id: str,
     tick: int,
     branch: str | None,
-    intervention: tuple[str, str, str, dict[str, Any]] | None = None,
+    intervention: tuple[str, str, str, Any] | None = None,
 ):
     run_id = parent[0]
     scenario = load_scenario(parent[1])
@@ -4292,14 +4603,24 @@ async def create_fork_run(
         )
     for item in snapshot.get("properties", []):
         await conn.execute(
-            "INSERT INTO run_properties (run_id, property_id, title, owner_id) "
-            "VALUES (%s,%s,%s,%s)",
+            "INSERT INTO run_properties (run_id, property_id, title, owner_id, "
+            "rent, rent_every, rent_started_tick, tenant_id) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
             (
                 fork_run_id,
                 item["property_id"],
                 item["title"],
                 item["owner_id"],
+                item.get("rent", 0),
+                item.get("rent_every", 1),
+                item.get("rent_started_tick", 1),
+                item.get("tenant_id"),
             ),
+        )
+    for item in snapshot.get("market", []):
+        await conn.execute(
+            "INSERT INTO run_market (run_id, good_id, price) VALUES (%s,%s,%s)",
+            (fork_run_id, item["good_id"], item["price"]),
         )
     for item in snapshot.get("slots", []):
         await conn.execute(
@@ -4559,6 +4880,15 @@ async def create_intervention(run_id: str, request: Request):
         raise HTTPException(409)
     if data.fork_run_id == run_id:
         raise HTTPException(409)
+    if (data.event is None) == (data.events is None):
+        raise HTTPException(422)
+    raw_events: list[dict[str, Any]]
+    if data.event is not None:
+        raw_events = [data.event]
+    else:
+        raw_events = list(data.events or [])
+    if not raw_events or len(raw_events) > 20:
+        raise HTTPException(422)
     async with request.app.state.pool.connection() as conn, conn.transaction():
         parent = await fetch_one(
             conn,
@@ -4571,36 +4901,91 @@ async def create_intervention(run_id: str, request: Request):
         target_branch = data.branch if data.branch is not None else parent[2]
         if target_branch not in scenario["branches"]:
             raise HTTPException(422)
-        validate_scenario_event(data.event, scenario, data.tick + 1, int(parent[5]))
-        event_id = str(data.event["id"])
-        scenario_ids = {
-            str(item.get("id"))
-            for item in scenario["events"] + scenario["branches"][target_branch]
-        }
-        if event_id in scenario_ids:
-            raise HTTPException(422)
-        clash = await fetch_one(
-            conn,
-            "SELECT 1 FROM run_events WHERE run_id=%s AND event_id=%s",
-            (run_id, event_id),
+        scenario_ids = {str(item.get("id")) for item in scenario["events"]}
+        scenario_ids.update(
+            str(item.get("id")) for item in scenario["branches"][target_branch]
         )
-        if clash is not None:
-            raise HTTPException(422)
-        augmented = {
-            **data.event,
-            "actor": data.actor,
-            "origin": data.origin,
-            "intervention_id": data.intervention_id,
-            "source": "intervention",
-        }
+        seen_ids: set[str] = set()
+        for raw in raw_events:
+            validate_scenario_event(raw, scenario, data.tick + 1, int(parent[5]))
+            event_id = str(raw["id"])
+            if event_id in scenario_ids or event_id in seen_ids:
+                raise HTTPException(422)
+            seen_ids.add(event_id)
+            clash = await fetch_one(
+                conn,
+                "SELECT 1 FROM run_events WHERE run_id=%s AND event_id=%s",
+                (run_id, event_id),
+            )
+            if clash is not None:
+                raise HTTPException(422)
+        augmented_events = []
+        for index, raw in enumerate(raw_events):
+            augmented = {
+                **raw,
+                "actor": data.actor,
+                "origin": data.origin,
+                "intervention_id": data.intervention_id,
+                "source": "intervention",
+            }
+            augmented_events.append((int(raw["tick"]), index, augmented))
+        augmented_events.sort(key=lambda item: (item[0], item[1]))
+        stored_events = [item[2] for item in augmented_events]
         return await create_fork_run(
             conn,
             parent,
             data.fork_run_id,
             data.tick,
             data.branch,
-            (data.intervention_id, data.actor, data.origin, augmented),
+            (data.intervention_id, data.actor, data.origin, stored_events),
         )
+
+
+@app.post("/runs/{run_id}/benchmark")
+async def run_benchmark(run_id: str, request: Request):
+    payload = await read_json(request)
+    data = parse_model(BenchmarkRequest, payload)
+    if data.run_id != run_id:
+        raise HTTPException(409)
+    async with request.app.state.pool.connection() as conn:
+        run_row = await get_run_row(conn, run_id)
+        if run_row is None:
+            raise HTTPException(404)
+        if run_row[9] is not None:
+            raise HTTPException(409)
+        agents = await get_run_agents(conn, run_id)
+        balances = [{"agent_id": row[0], "balance": int(row[1])} for row in agents]
+        checkpoint = await fetch_one(
+            conn,
+            "SELECT state_digest FROM checkpoints WHERE run_id=%s AND tick=%s",
+            (run_id, int(run_row[6])),
+        )
+        if checkpoint is None:
+            raise HTTPException(409)
+        event_row = await fetch_one(
+            conn, "SELECT COUNT(*) FROM run_events WHERE run_id=%s", (run_id,)
+        )
+        stream_row = await fetch_one(
+            conn, "SELECT COUNT(*) FROM run_stream WHERE run_id=%s", (run_id,)
+        )
+        return {
+            "version": 1,
+            "run_id": run_id,
+            "scenario": run_row[1],
+            "branch": run_row[2],
+            "seed": run_row[3],
+            "ticks_per_day": run_row[4],
+            "last_tick": run_row[5],
+            "current_tick": run_row[6],
+            "completed": run_row[6] == run_row[5],
+            "eligible": True,
+            "excluded_reason": None,
+            "final_digest": checkpoint[0],
+            "total_balance": sum(item["balance"] for item in balances),
+            "balances": balances,
+            "event_count": int(event_row[0]) if event_row else 0,
+            "stream_entries": int(stream_row[0]) if stream_row else 0,
+        }
 
 
 # Model providers, cassettes and structured responses — Phase 7 -----------

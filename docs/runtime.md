@@ -58,7 +58,11 @@ event speaker) for `message` events.
 | `hire` | Create an active job (`job_id` defaults to the event ID) with `employer`, `employee`, `wage`, `pay_every` (default `1`) starting at the event tick; employer/employee must be distinct known agents and a duplicate job ID returns `409`; direct memories for both (`0.7`) |
 | `fire` | End an active job at the event tick; direct memories for employer (`0.6`/`0.2`) and employee (`0.6`/`0.4`); unknown jobs return `422`, already-ended jobs `409` |
 | `wage` | Transfer `amount` from `from` to `to` and write direct wage memories (`0.6`/`0.1` payer, `0.7`/`0.3` payee); insufficient balance returns `409` and rolls back the tick |
-| `sell_property` | Require `property_id` owned by `from`; transfer `price` from buyer `to` to `from` and change ownership; direct memories for seller (`0.8`/`0.2`) and buyer (`0.8`/`0.3`); wrong owner/insufficient funds `409` |
+| `sell_property` | Require `property_id` owned by `from`; transfer `price` from buyer `to` to `from`, change ownership and clear any active lease/tenant; direct memories for seller (`0.8`/`0.2`) and buyer (`0.8`/`0.3`); wrong owner/insufficient funds `409` |
+| `lease` | Require `property_id` owned by `from`; set `tenant_id = to` and `rent_started_tick = tick`; direct lease memories for owner (`0.7`/`0.2`) and tenant (`0.7`/`0.3`); wrong owner `409` |
+| `rent` | Transfer `amount` from tenant `from` to owner `to` for `property_id`; direct rent memories for tenant (`0.7`/`0.2`) and owner (`0.7`/`0.3`); insufficient funds rolls back the tick (`409`) |
+| `price` | Upsert `good_id` in `run_market` at `price`; no memories; recorded as an event |
+| `trade` | Transfer `quantity * price` from `buyer` to `seller` for `good_id`; `price` is `unit_price` when supplied, otherwise the current `run_market` price (`422` if unknown); direct memories for buyer and seller (`0.6`/`0.2`); overflow/insufficient funds rejects with `422`/`409` |
 
 Emotion appraisal uses the Phase 4 formulas and the profile active at the tick
 (neutral `0.5` traits when no profile was set). At day end each tick runs the
@@ -77,30 +81,39 @@ With Ada configured on `local-policy-v1`, the tick-8 automatic reply is
 `reply_tranche_check_ada`. The engine contains no Jandaia geography, so the
 same deterministic policy, checkpoints and stream serve both scenarios.
 
-### Jobs, property and household economy (`harbor-works`)
+### Jobs, property, rent and market (`harbor-works`)
 
 Scenarios may declare optional `jobs` (`id`, `employer`, `employee`, `wage`,
-`pay_every`, `start_tick`, `end_tick`) and `properties` (`id`, `title`,
-`owner`). They are validated at load/creation (`422` for unknown agents,
-duplicate IDs, non-positive wages/periods or blank titles) and inserted into
-`run_jobs`/`run_properties`, restored by forks and included in checkpoints.
+`pay_every`, `start_tick`, `end_tick`), `properties` (`id`, `title`, `owner`,
+`rent` default `0`, `rent_every` default `1`, `rent_started_tick` default `1`,
+`tenant` optional) and `market` (`id`, `price`). They are validated at
+load/creation (`422` for unknown agents, duplicate IDs, non-positive rents/
+rent_every, tenant equal to owner or blank titles) and inserted into
+`run_jobs`, `run_properties` and `run_market`; forks restore all three and
+checkpoints include them.
 
 At each tick both engines process the tick's scenario and intervention events
-first, then compute automatic wages for active jobs whose schedule matches:
-`started_tick <= tick <= ended_tick` (when set) and
-`(tick - started_tick) % pay_every == 0`. Each payment is a deterministic
-`wage` event (`id: wage_<job_id>_<tick>`) recorded in `run_events` and the
-stream before maintenance/checkpoint entries, so firing a job at tick `T`
-stops payment at `T` and a job hired at `T` can pay at `T`. An employer
-without enough balance fails `/advance` with `409` and rolls back the tick.
+first, then automatic rent events for leased properties (`tenant_id` set,
+`rent > 0`, `tick >= rent_started_tick`,
+`(tick - rent_started_tick) % rent_every == 0`), then automatic wages for
+active jobs (`started_tick <= tick <= ended_tick` when set and
+`(tick - started_tick) % pay_every == 0`). Rent events use
+`id: rent_<property_id>_<tick>`; wage events use `id: wage_<job_id>_<tick>`.
+Both are recorded in `run_events` and the stream before maintenance/checkpoint
+entries, so firing a job or leasing/selling a property at tick `T` affects
+payments at `T`. Insufficient tenant/employer balance fails `/advance` with
+`409` and rolls back the tick. A property sale clears the tenant, stopping
+future rent.
 
 [`harbor-works`](../packages/scenarios/harbor-works.json) (`ines` employer,
-`tomas` baker, `lia` seasonal clerk; 8 ticks) starts with the `baker` job and
-the `bakery`/`cart` properties. Tick 1 hires `clerk` for Lia, tick 3 sells
-`cart` from Inês to Tomás for 300, and the `steady` branch keeps both jobs
-through tick 8 (final balances Inês 4900, Tomás 900, Lia 1300) while `layoff`
-fires `clerk` at tick 6 (Inês 5050, Tomás 900, Lia 1150). Total balance stays
-7100 in both branches.
+`tomas` baker, `lia` seasonal clerk; 8 ticks) starts with the `baker` job,
+`bakery`/`cart`/`stall` properties (`stall` rent 50 every 2 ticks) and
+`bread` at market price 30. Tick 1 hires `clerk` for Lia, tick 2 leases
+`stall` to Tomás, tick 3 sells `cart` from Inês to Tomás for 300, tick 4
+raises `bread` to 40 and tick 5 has Lia buy 3 bread from Inês at market price
+40 (120 units). The `steady` branch keeps both jobs through tick 8 (balances
+Inês 5220, Tomás 700, Lia 1180) while `layoff` fires `clerk` at tick 6 (Inês
+5370, Tomás 700, Lia 1030). Total balance stays 7100 in both branches.
 
 ## Checkpoints and state digest
 
@@ -217,6 +230,17 @@ append a `slot_claim`/`slot_release` event to `run_events` and stream, rewrite
 the current-tick checkpoint/digest, and append a checkpoint stream entry.
 Forks restore active slots from the checkpoint.
 
+Commands are gated by an active slot in the engine: `POST /runs/{id}/commands`
+accepts an optional `controller` (`1..128` printable ASCII). If the target
+resident has an active slot, a command without the matching `controller`
+returns `403` before any mutation (an idempotent retry of an already accepted
+`command_id` still returns its original response); when no slot is active,
+baseline/evaluator commands remain available. The BFF injects the session
+`sub` as `controller` for both participant commands and slot requests, so a
+participant cannot command through a slot controlled by another account.
+After `slots/release` the engine slot is vacant, while the BFF hand-back also
+removes the run from the participant's allow-list.
+
 The Jandaia participant slot panel claims the bound resident through the BFF
 (which overwrites `controller` with the session `sub`, so a browser cannot
 claim for another account) and offers `Devolver controle`. That calls
@@ -232,24 +256,38 @@ full-state digests and intervention metadata.
 ### Administrator interventions
 
 `POST /runs/{run_id}/interventions` takes
-`{version:1,run_id,intervention_id,fork_run_id,tick,actor,origin,event,branch?}`.
+`{version:1,run_id,intervention_id,fork_run_id,tick,actor,origin,event|events,branch?}`.
 It creates a labeled fork from the parent checkpoint at `tick` (a fork of an
-intervention run inherits its provenance), validates `event` against the
-scenario agent IDs and event vocabulary, and requires the injected event's
-`tick` to be `tick+1 .. last_tick` and its ID to be new for the scenario and
-parent history. `actor` is `1..128` nonblank characters and `origin`
-`1..256`; the stored event is augmented with `actor`, `origin`,
-`intervention_id` and `source: "intervention"`. Run views expose
-`intervention: {id,actor,origin,event}` or `null`; the same request is
+intervention run inherits its provenance). `event` (one object) or `events`
+(1..20 objects; exactly one field must be supplied) are each validated
+against the scenario agent IDs and event vocabulary, require ticks in
+`tick+1 .. last_tick`, and require unique event IDs new for the scenario and
+parent history. Events are stored sorted by `(tick, input order)`. `actor` is
+`1..128` nonblank characters and `origin` `1..256`; each stored event is
+augmented with `actor`, `origin`, `intervention_id` and
+`source: "intervention"`. Run views expose
+`intervention: {id,actor,origin,events,event}` (where `event` mirrors the
+first event for older single-event clients) or `null`; the same request is
 idempotent on `fork_run_id`, conflicting payloads return `409`, invalid
-events/ticks return `422`. The parent run is never modified, the event is
-applied in order after scenario events at its tick and before automatic
-wages, and intervention runs are marked so paired experiments can exclude
-them.
+events/ticks return `422`. The parent run is never modified, events are
+applied in order after scenario events at their tick and before automatic
+rents/wages, and intervention runs are marked for benchmark exclusion.
 
-The Lab exposes an `Intervir` dialog (paired across both engines) and displays
-the intervention provenance plus jobs, properties, slots and balances in the
-society panel.
+`POST /runs/{run_id}/benchmark` (`{version,run_id}`) returns a reproducible
+summary for an eligible run (`eligible: true`, `excluded_reason: null`,
+`final_digest`, `total_balance`, `balances`, `event_count`, `stream_entries`,
+scenario/branch/ticks) and rejects intervention runs with `409` so they can
+never enter paired results. `scripts/benchmark_pairs.py` (`make benchmark`
+against a running `make local`) is the paired runner: it creates fresh
+Python/Rust pairs (or accepts `--python-run/--rust-run`), advances them,
+compares per-tick checkpoint digests/snapshots and benchmark fields, and
+reports intervention runs as `status: excluded` with
+`excluded_reason: intervention_excluded` (exit 1 only on parity divergence).
+
+The Lab exposes an `Intervir` dialog (paired across both engines) supporting
+multiple queued events per fork and displays the intervention provenance plus
+jobs, properties, rent, market prices, slots and balances in the society
+panel.
 
 ## Verification and limits
 
@@ -263,12 +301,14 @@ directions (including idempotency, conflicts and unknown-branch rejection);
 the non-spatial `escrow-relay` scenario on both branches with Ada's automatic
 reply, retirement and balances; participant `say`/`transfer` commands
 (idempotency, validation/rejection, snapshot/stream mutations and digest
-updates); `harbor-works` wages, property sale, hire/fire branches, memory
-texts and conservation; slot claim/release conflicts, idempotency, checkpoint
-rewrites and fork restore; interventions (idempotency/conflicts, event
-provenance, baseline immutability, inherited provenance and fork digest
-equality); explicit current checkpoint; and persistence across engine
-restarts.
+updates); `harbor-works` wages, rent/lease, property sale, market price/trade,
+hire/fire branches, memory texts and conservation; slot claim/release
+conflicts, idempotency, checkpoint rewrites, command gating (`403` without
+matching controller) and fork restore; interventions (multiple events,
+idempotency/conflicts, event provenance, baseline immutability, inherited
+provenance and fork digest equality); benchmark eligibility (`409` for
+intervention runs) and the paired benchmark runner (fresh parity + exclusion
+report); explicit current checkpoint; and persistence across engine restarts.
 Responses and snapshots are compared canonically between Python and Rust.
 
 Limits: scenario files must stay under `packages/scenarios/` and use the
@@ -276,13 +316,15 @@ shared event vocabulary; the stream is also available over WebSocket
 ([websocket.md](websocket.md)), which polls PostgreSQL rather than using
 LISTEN/NOTIFY; branch-changing forks preserve parent state and only switch
 future events (earlier branch events are not replayed); participant commands
-are point-in-time messages/transfers (slots provide claim/release/hand-back
-but do not yet gate every engine command by controller); jobs cover
-deterministic wage schedules and property sales without markets, prices,
-rent or loans between arbitrary agents; interventions inject one event per
-fork and mark the run for benchmark exclusion without a separate benchmark
-runner; checkpoints capture state at committed ticks (manual API changes can
-be re-captured with `POST /runs/{run_id}/checkpoints`); policy effects are
-inspectable through state/query endpoints rather than expanded individually
-inside stream event payloads; and semantic embeddings, LLM dialogue/policies
-and WebSocket delivery remain future work.
+are point-in-time messages/transfers gated while a slot is actively
+controlled (a vacant slot returns to baseline/evaluator access, while the BFF
+revokes released runs); the economy covers deterministic wages, rent and a
+one-good price/trade ledger without inventory, supply/demand curves or loans
+between arbitrary agents; interventions inject up to 20 events per fork and
+benchmark eligibility is enforced by the engine endpoint plus the standalone
+runner (no hosted benchmark service); checkpoints capture state at committed
+ticks (manual API changes can be re-captured with
+`POST /runs/{run_id}/checkpoints`); policy effects are inspectable through
+state/query endpoints rather than expanded individually inside stream event
+payloads; and semantic embeddings, LLM dialogue/policies and WebSocket
+delivery remain future work.
