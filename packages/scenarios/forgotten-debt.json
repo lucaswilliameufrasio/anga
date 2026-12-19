@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "forgotten-debt",
+  "seed": 42,
+  "ticks_per_day": 1,
+  "last_tick": 10,
+  "agents": [
+    {"id":"carlos","balance":10000,"persona":"Careful lender who values receipts."},
+    {"id":"joao","balance":0,"persona":"Optimistic borrower who values friendship."},
+    {"id":"maria","balance":10000,"persona":"Curious neighbor considering a loan."}
+  ],
+  "initial_trust": [{"from":"carlos","to":"joao","value":0.5}],
+  "events": [
+    {"tick":1,"id":"loan","kind":"lend","from":"carlos","to":"joao","amount":2000,"due_tick":5,"visible_to":["carlos","joao"]},
+    {"tick":2,"id":"hat","kind":"observation","text":"A passerby wore a blue hat.","importance":0.05,"visible_to":["carlos"]},
+    {"tick":5,"id":"late","kind":"overdue","loan_id":"loan","visible_to":["carlos","joao"]},
+    {"tick":6,"id":"claim","kind":"message","speaker":"maria","text":"I heard João already paid you back.","visible_to":["maria","carlos"]},
+    {"tick":10,"id":"question","kind":"message","speaker":"maria","text":"Should I lend João money? Did he repay you?","visible_to":["maria","carlos"],"expects_reply":true,"subject_id":"joao"}
+  ],
+  "branches": {
+    "rumor": [],
+    "receipt": [
+      {"tick":9,"id":"payment","kind":"repay","loan_id":"loan","from":"joao","to":"carlos","amount":2000,"visible_to":["carlos","joao"]}
+    ]
+  }
+}

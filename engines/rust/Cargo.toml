@@ -1,0 +1,13 @@
+[package]
+name = "anga-rust"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio", "ws", "query"] }
+rig-core = { version = "0.47.2", features = ["reqwest"] }
+serde = { version = "1.0.230", default-features = false, features = ["derive", "std"] }
+serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
+sha2 = "0.11.3"
+sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "json"] }
+tokio = { version = "1.54.2", default-features = false, features = ["macros", "rt-multi-thread", "time"] }

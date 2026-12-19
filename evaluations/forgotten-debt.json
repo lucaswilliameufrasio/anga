@@ -1,0 +1,24 @@
+{
+  "scenario": "forgotten-debt",
+  "version": 1,
+  "restart_after_commit": 5,
+  "shared": [
+    {"tick":1,"agent":"maria","loan_belief":"unknown","forbidden_evidence":["loan"]},
+    {"tick":5,"agent":"carlos","loan_belief":"overdue","trust_target":"joao","trust_below":0.5},
+    {"tick":6,"agent":"carlos","loan_belief":"overdue","reported_only":["claim"]},
+    {"tick":8,"agent":"carlos","retired":["hat"]},
+    {"tick":10,"agent":"maria","forbidden_evidence":["loan","late","payment"]}
+  ],
+  "branches": {
+    "rumor": {
+      "tick":10,"agent":"carlos","loan_belief":"overdue",
+      "required_evidence":["loan","late"],"forbidden_evidence":["hat","payment"],
+      "balances":{"carlos":8000,"joao":2000,"maria":10000}
+    },
+    "receipt": {
+      "tick":10,"agent":"carlos","loan_belief":"paid",
+      "required_evidence":["loan","payment"],"forbidden_evidence":["hat"],
+      "balances":{"carlos":10000,"joao":0,"maria":10000}
+    }
+  }
+}

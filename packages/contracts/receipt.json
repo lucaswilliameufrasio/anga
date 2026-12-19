@@ -1,0 +1,17 @@
+{
+  "request": {
+    "version":1,"run_id":"r2","tick":10,"agent_id":"carlos",
+    "observations":[{"id":"question","speaker":"maria","text":"Should I lend João money? Did he repay you?"}],
+    "memories":[
+      {"id":"m1","source":"direct","evidence":["loan"],"text":"I lent João 2000 units, due on day 5."},
+      {"id":"m2","source":"direct","evidence":["late"],"text":"The deadline passed without payment."},
+      {"id":"m3","source":"reported","evidence":["claim"],"text":"Maria heard he repaid me."},
+      {"id":"m4","source":"direct","evidence":["payment"],"text":"I received the 2000 units from João on day 9."}
+    ]
+  },
+  "response": {
+    "version":1,"run_id":"r2","tick":10,"agent_id":"carlos",
+    "action":{"kind":"say","to":"maria","text":"He repaid me on day 9, four days late."},
+    "loan_belief":"paid","evidence":["loan","payment"]
+  }
+}

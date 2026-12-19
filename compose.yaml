@@ -1,0 +1,20 @@
+x-store: &store
+  # pgvector/pgvector:1.0.0-pg19
+  image: pgvector/pgvector@sha256:982950097fbc56a7e66f3e2a064d767c7421bd58cf879d9ea1e4be403e2bb837
+  environment:
+    POSTGRES_PASSWORD: ${ANGA_DB_PASSWORD:?Use the local launcher}
+  ports:
+    - "127.0.0.1::5432"
+  tmpfs:
+    - /var/lib/postgresql
+  healthcheck:
+    test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+    interval: 1s
+    timeout: 3s
+    retries: 45
+
+services:
+  python-db:
+    <<: *store
+  rust-db:
+    <<: *store
