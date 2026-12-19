@@ -444,6 +444,23 @@ struct ForkRequest {
     run_id: String,
     fork_run_id: String,
     tick: i32,
+    #[serde(default)]
+    branch: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CommandRequest {
+    version: u8,
+    run_id: String,
+    command_id: String,
+    agent_id: String,
+    kind: String,
+    to: String,
+    #[serde(default)]
+    text: Option<String>,
+    #[serde(default)]
+    amount: Option<i32>,
 }
 
 #[derive(Deserialize)]
@@ -2667,17 +2684,33 @@ fn scenario_root() -> PathBuf {
 }
 
 fn load_scenario(name: &str) -> Result<Scenario, StatusCode> {
-    if name != "forgotten-debt" {
+    if name.is_empty()
+        || name.len() > 64
+        || name.starts_with('-')
+        || !name
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
     let path = scenario_root()
         .join("packages")
         .join("scenarios")
         .join(format!("{name}.json"));
-    let text = fs::read_to_string(path).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(StatusCode::UNPROCESSABLE_ENTITY);
+        }
+        Err(_) => return Err(StatusCode::SERVICE_UNAVAILABLE),
+    };
     let scenario: Scenario =
         serde_json::from_str(&text).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-    if scenario.version != 1 {
+    if scenario.version != 1
+        || scenario.id != name
+        || scenario.agents.is_empty()
+        || scenario.branches.is_empty()
+    {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
     Ok(scenario)
@@ -4429,6 +4462,304 @@ async fn stream_ws(
     ws.on_upgrade(move |socket| stream_ws_connection(socket, db, run, query))
 }
 
+fn command_payload_matches(existing_kind: &str, payload: &Value, data: &CommandRequest) -> bool {
+    if payload.get("source").and_then(Value::as_str) != Some("participant") {
+        return false;
+    }
+    if data.kind == "say" {
+        existing_kind == "dialogue"
+            && payload.get("kind").and_then(Value::as_str) == Some("dialogue")
+            && payload.get("speaker").and_then(Value::as_str) == Some(data.agent_id.as_str())
+            && payload.get("to").and_then(Value::as_str) == Some(data.to.as_str())
+            && payload.get("text").and_then(Value::as_str) == data.text.as_deref()
+    } else {
+        existing_kind == "command"
+            && payload.get("action").and_then(Value::as_str) == Some("transfer")
+            && payload.get("from").and_then(Value::as_str) == Some(data.agent_id.as_str())
+            && payload.get("to").and_then(Value::as_str) == Some(data.to.as_str())
+            && payload.get("amount").and_then(Value::as_i64) == data.amount.map(i64::from)
+    }
+}
+
+fn command_view(data: &CommandRequest, tick: i32) -> Value {
+    json!({
+        "version": 1,
+        "run_id": data.run_id,
+        "command_id": data.command_id,
+        "tick": tick,
+        "accepted": true,
+        "kind": data.kind,
+        "agent_id": data.agent_id,
+        "to": data.to,
+        "event_id": data.command_id,
+    })
+}
+
+#[allow(clippy::too_many_lines)]
+async fn run_command(
+    State(db): State<PgPool>,
+    Path(run): Path<String>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Reply {
+    check_headers(&headers)?;
+    let data: CommandRequest =
+        serde_json::from_slice(&body).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
+    if data.version != 1
+        || !valid_id(&data.run_id)
+        || !valid_id(&data.command_id)
+        || !valid_id(&data.agent_id)
+        || !valid_id(&data.to)
+        || !one_of(&data.kind, &["say", "transfer"])
+    {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    if data.run_id != run {
+        return Err(StatusCode::CONFLICT);
+    }
+    if data.agent_id == data.to {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    if data.kind == "say" {
+        let Some(text) = data.text.as_deref() else {
+            return Err(StatusCode::UNPROCESSABLE_ENTITY);
+        };
+        if data.amount.is_some() || text.trim().is_empty() || !valid_text(text, 1000) {
+            return Err(StatusCode::UNPROCESSABLE_ENTITY);
+        }
+    } else if data.text.is_some() || !matches!(data.amount, Some(1..=1_000_000_000)) {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let mut tx = db.begin().await.map_err(unavailable)?;
+    let run_row: RunTuple = sqlx::query_as(
+        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick FROM runs WHERE run_id=$1 FOR UPDATE",
+    )
+    .bind(&run)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(unavailable)?
+    .ok_or(StatusCode::NOT_FOUND)?;
+    let agents = get_run_agents(&mut tx, &run).await.map_err(unavailable)?;
+    if !agents.iter().any(|agent| agent.0 == data.agent_id)
+        || !agents.iter().any(|agent| agent.0 == data.to)
+    {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    let existing: Option<(i32, String, Value)> = sqlx::query_as(
+        "SELECT tick, kind, payload FROM run_events WHERE run_id=$1 AND event_id=$2",
+    )
+    .bind(&run)
+    .bind(&data.command_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(unavailable)?;
+    if let Some((existing_tick, existing_kind, payload)) = existing {
+        if command_payload_matches(&existing_kind, &payload, &data) {
+            tx.commit().await.map_err(unavailable)?;
+            return ok_json(&command_view(&data, existing_tick));
+        }
+        return Err(StatusCode::CONFLICT);
+    }
+    if run_row.6 == 0 || run_row.6 >= run_row.5 {
+        return Err(StatusCode::CONFLICT);
+    }
+    let tick = run_row.6;
+    let next_event_seq: i32 =
+        sqlx::query_scalar("SELECT COALESCE(MAX(seq), 0) + 1 FROM run_events WHERE run_id=$1")
+            .bind(&run)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(unavailable)?;
+    if data.kind == "say" {
+        let text = data.text.clone().unwrap_or_default();
+        let dialogue = json!({
+            "id": data.command_id,
+            "kind": "dialogue",
+            "tick": tick,
+            "speaker": data.agent_id,
+            "to": data.to,
+            "subject_id": Value::Null,
+            "text": text,
+            "action": "say",
+            "source": "participant",
+        });
+        for (agent_id, source) in [
+            (data.agent_id.as_str(), "direct"),
+            (data.to.as_str(), "reported"),
+        ] {
+            sqlx::query(
+                "INSERT INTO perceptions (run_id, agent_id, event_id, tick, source, speaker, text) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+            )
+            .bind(&run)
+            .bind(agent_id)
+            .bind(&data.command_id)
+            .bind(tick)
+            .bind(source)
+            .bind(&data.agent_id)
+            .bind(&text)
+            .execute(&mut *tx)
+            .await
+            .map_err(unavailable)?;
+        }
+        sqlx::query(
+            "INSERT INTO run_events (run_id, seq, tick, event_id, kind, payload) VALUES ($1,$2,$3,$4,$5,$6)",
+        )
+        .bind(&run)
+        .bind(next_event_seq)
+        .bind(tick)
+        .bind(&data.command_id)
+        .bind("dialogue")
+        .bind(&dialogue)
+        .execute(&mut *tx)
+        .await
+        .map_err(unavailable)?;
+        append_stream(&mut tx, &run, tick, "dialogue", dialogue)
+            .await
+            .map_err(unavailable)?;
+        runtime_create_memory(
+            &mut tx,
+            &run,
+            &format!("{}_{}", data.command_id, data.agent_id),
+            &data.agent_id,
+            "social",
+            &text,
+            "direct",
+            std::slice::from_ref(&data.command_id),
+            0.6,
+            0.1,
+            tick,
+            false,
+        )
+        .await?;
+        runtime_create_memory(
+            &mut tx,
+            &run,
+            &format!("{}_{}", data.command_id, data.to),
+            &data.to,
+            "social",
+            &text,
+            "reported",
+            std::slice::from_ref(&data.command_id),
+            0.5,
+            0.1,
+            tick,
+            false,
+        )
+        .await?;
+    } else {
+        let amount = data.amount.unwrap_or_default();
+        transfer_balance(&mut tx, &run, &data.agent_id, &data.to, amount).await?;
+        let event = json!({
+            "id": data.command_id,
+            "kind": "command",
+            "tick": tick,
+            "action": "transfer",
+            "from": data.agent_id,
+            "to": data.to,
+            "amount": amount,
+            "visible_to": [data.agent_id, data.to],
+            "source": "participant",
+        });
+        for agent_id in [data.agent_id.as_str(), data.to.as_str()] {
+            sqlx::query(
+                "INSERT INTO perceptions (run_id, agent_id, event_id, tick, source, speaker, text) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+            )
+            .bind(&run)
+            .bind(agent_id)
+            .bind(&data.command_id)
+            .bind(tick)
+            .bind("direct")
+            .bind(Option::<String>::None)
+            .bind(Option::<String>::None)
+            .execute(&mut *tx)
+            .await
+            .map_err(unavailable)?;
+        }
+        sqlx::query(
+            "INSERT INTO run_events (run_id, seq, tick, event_id, kind, payload) VALUES ($1,$2,$3,$4,$5,$6)",
+        )
+        .bind(&run)
+        .bind(next_event_seq)
+        .bind(tick)
+        .bind(&data.command_id)
+        .bind("command")
+        .bind(&event)
+        .execute(&mut *tx)
+        .await
+        .map_err(unavailable)?;
+        append_stream(&mut tx, &run, tick, "event", event)
+            .await
+            .map_err(unavailable)?;
+        runtime_create_memory(
+            &mut tx,
+            &run,
+            &format!("{}_{}", data.command_id, data.agent_id),
+            &data.agent_id,
+            "episodic",
+            &format!("I transferred {amount} units to {}.", data.to),
+            "direct",
+            std::slice::from_ref(&data.command_id),
+            0.7,
+            0.1,
+            tick,
+            false,
+        )
+        .await?;
+        runtime_create_memory(
+            &mut tx,
+            &run,
+            &format!("{}_{}", data.command_id, data.to),
+            &data.to,
+            "episodic",
+            &format!("I received {amount} units from {}.", data.agent_id),
+            "direct",
+            std::slice::from_ref(&data.command_id),
+            0.7,
+            0.1,
+            tick,
+            false,
+        )
+        .await?;
+    }
+    let snapshot = build_snapshot(&mut tx, &run_row, tick)
+        .await
+        .map_err(unavailable)?;
+    let digest = state_digest(&snapshot);
+    let updated = sqlx::query(
+        "UPDATE checkpoints SET state_digest=$1, snapshot=$2 WHERE run_id=$3 AND tick=$4",
+    )
+    .bind(&digest)
+    .bind(&snapshot)
+    .bind(&run)
+    .bind(tick)
+    .execute(&mut *tx)
+    .await
+    .map_err(unavailable)?;
+    if updated.rows_affected() == 0 {
+        sqlx::query(
+            "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) VALUES ($1,$2,$3,$4)",
+        )
+        .bind(&run)
+        .bind(tick)
+        .bind(&digest)
+        .bind(&snapshot)
+        .execute(&mut *tx)
+        .await
+        .map_err(unavailable)?;
+    }
+    append_stream(
+        &mut tx,
+        &run,
+        tick,
+        "checkpoint",
+        json!({"tick": tick, "state_digest": digest}),
+    )
+    .await
+    .map_err(unavailable)?;
+    tx.commit().await.map_err(unavailable)?;
+    ok_json(&command_view(&data, tick))
+}
+
 #[allow(clippy::too_many_lines)]
 async fn fork_run(
     State(db): State<PgPool>,
@@ -4440,6 +4771,13 @@ async fn fork_run(
     let data: ForkRequest =
         serde_json::from_slice(&body).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
     if data.version != 1 || !valid_id(&data.run_id) || !valid_id(&data.fork_run_id) || data.tick < 0
+    {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    if data
+        .branch
+        .as_deref()
+        .is_some_and(|branch| !valid_id(branch))
     {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
@@ -4455,11 +4793,20 @@ async fn fork_run(
     .await
     .map_err(unavailable)?
     .ok_or(StatusCode::NOT_FOUND)?;
+    let scenario = load_scenario(&parent.1)?;
+    let target_branch = data.branch.clone().unwrap_or_else(|| parent.2.clone());
+    if !scenario.branches.contains_key(&target_branch) {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let branch_changed = target_branch != parent.2;
     if let Some(existing) = get_run_row(&mut tx, &data.fork_run_id)
         .await
         .map_err(unavailable)?
     {
-        if existing.7.as_deref() == Some(run.as_str()) && existing.8 == Some(data.tick) {
+        if existing.7.as_deref() == Some(run.as_str())
+            && existing.8 == Some(data.tick)
+            && existing.2 == target_branch
+        {
             let agents = get_run_agents(&mut tx, &data.fork_run_id)
                 .await
                 .map_err(unavailable)?;
@@ -4476,16 +4823,25 @@ async fn fork_run(
     .fetch_optional(&mut *tx)
     .await
     .map_err(unavailable)?;
-    let (_, snapshot) = checkpoint.ok_or(StatusCode::NOT_FOUND)?;
-    if val_i32(&snapshot, "tick") != data.tick {
+    let (original_digest, mut snapshot) = checkpoint.ok_or(StatusCode::NOT_FOUND)?;
+    if val_i32(&snapshot, "tick") != data.tick || val_str(&snapshot, "scenario") != parent.1 {
         return Err(StatusCode::SERVICE_UNAVAILABLE);
     }
+    let fork_digest = if branch_changed {
+        let Some(object) = snapshot.as_object_mut() else {
+            return Err(StatusCode::SERVICE_UNAVAILABLE);
+        };
+        object.insert("branch".to_string(), Value::String(target_branch.clone()));
+        state_digest(&snapshot)
+    } else {
+        original_digest
+    };
     sqlx::query(
         "INSERT INTO runs (run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
     )
     .bind(&data.fork_run_id)
     .bind(val_str(&snapshot, "scenario"))
-    .bind(val_str(&snapshot, "branch"))
+    .bind(&target_branch)
     .bind(val_i32(&snapshot, "seed"))
     .bind(val_i32(&snapshot, "ticks_per_day"))
     .bind(parent.5)
@@ -4712,15 +5068,37 @@ async fn fork_run(
             .map_err(unavailable)?;
         }
     }
-    sqlx::query(
-        "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) SELECT $1, tick, state_digest, snapshot FROM checkpoints WHERE run_id=$2 AND tick <= $3",
-    )
-    .bind(&data.fork_run_id)
-    .bind(&run)
-    .bind(data.tick)
-    .execute(&mut *tx)
-    .await
-    .map_err(unavailable)?;
+    if branch_changed {
+        sqlx::query(
+            "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) SELECT $1, tick, state_digest, snapshot FROM checkpoints WHERE run_id=$2 AND tick < $3",
+        )
+        .bind(&data.fork_run_id)
+        .bind(&run)
+        .bind(data.tick)
+        .execute(&mut *tx)
+        .await
+        .map_err(unavailable)?;
+        sqlx::query(
+            "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) VALUES ($1,$2,$3,$4)",
+        )
+        .bind(&data.fork_run_id)
+        .bind(data.tick)
+        .bind(&fork_digest)
+        .bind(snapshot.clone())
+        .execute(&mut *tx)
+        .await
+        .map_err(unavailable)?;
+    } else {
+        sqlx::query(
+            "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) SELECT $1, tick, state_digest, snapshot FROM checkpoints WHERE run_id=$2 AND tick <= $3",
+        )
+        .bind(&data.fork_run_id)
+        .bind(&run)
+        .bind(data.tick)
+        .execute(&mut *tx)
+        .await
+        .map_err(unavailable)?;
+    }
     sqlx::query(
         "INSERT INTO run_stream (run_id, seq, tick, kind, payload) SELECT $1, seq, tick, kind, payload FROM run_stream WHERE run_id=$2 AND tick <= $3 ORDER BY seq",
     )
@@ -4730,6 +5108,17 @@ async fn fork_run(
     .execute(&mut *tx)
     .await
     .map_err(unavailable)?;
+    if branch_changed {
+        sqlx::query(
+            "UPDATE run_stream SET payload = jsonb_build_object('tick', $1::int, 'state_digest', $2::text) WHERE run_id=$3 AND seq = (SELECT MAX(seq) FROM run_stream WHERE run_id=$3 AND kind='checkpoint' AND tick=$1)",
+        )
+        .bind(data.tick)
+        .bind(&fork_digest)
+        .bind(&data.fork_run_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(unavailable)?;
+    }
     let fork_row = get_run_row(&mut tx, &data.fork_run_id)
         .await
         .map_err(unavailable)?
@@ -5589,6 +5978,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/runs/{run}/checkpoints/query", post(query_checkpoint))
         .route("/runs/{run}/stream", post(query_stream))
         .route("/runs/{run}/stream/ws", get(stream_ws))
+        .route("/runs/{run}/commands", post(run_command))
         .route("/runs/{run}/fork", post(fork_run))
         .route("/runs/{run}/agents/{agent}/respond", post(model_respond))
         .route("/runs/{run}/agents/{agent}/reply", post(model_reply))

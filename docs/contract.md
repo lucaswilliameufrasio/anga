@@ -141,11 +141,13 @@ are in [cognition.md](cognition.md).
 Exact policy tables, snapshot schema, digest encoding, stream ordering and
 fork semantics are in [runtime.md](runtime.md).
 
-- `POST /runs` takes `{version,run_id,scenario,branch}`. Only scenario
-  `forgotten-debt` and branches `rumor`/`receipt` are supported (`422`
-  otherwise). It initializes balances, an empty run at tick `0`, the tick-0
-  checkpoint and initial checkpoint stream entry. Identical retries are
-  idempotent; conflicting configuration returns `409`.
+- `POST /runs` takes `{version,run_id,scenario,branch}`. Scenarios are loaded
+  from validated files under `packages/scenarios/`: `forgotten-debt`
+  (`rumor`/`receipt`, last tick 10) and the non-spatial `escrow-relay`
+  (`settled`/`delayed`, last tick 8); unknown scenarios/branches return `422`.
+  It initializes balances, an empty run at tick `0`, the tick-0 checkpoint and
+  initial checkpoint stream entry. Identical retries are idempotent;
+  conflicting configuration returns `409`.
 - `POST /runs/{run_id}/state` takes `{version,run_id}` and returns the run
   view (`seed`, `ticks_per_day`, `current_tick`, `last_tick`, `completed`,
   `parent_run_id`, `fork_tick`, sorted `agents`). Missing runs return `404`.
@@ -163,11 +165,28 @@ fork semantics are in [runtime.md](runtime.md).
   `{version,run_id,seq,tick,kind,payload}`. Kinds are `event`, `maintenance`
   and `checkpoint`.
 - `POST /runs/{run_id}/fork` takes
-  `{version,run_id,fork_run_id,tick}`; it restores the run from the parent
-  checkpoint at `tick`, copies checkpoints and stream entries through `tick`,
-  and returns the new run view. Missing checkpoint or parent returns `404`;
-  conflicting fork IDs/ticks or same run ID return `409`; invalid fields return
-  `422`.
+  `{version,run_id,fork_run_id,tick,branch?}`; it restores the run from the
+  parent checkpoint at `tick`, copies checkpoints and stream entries through
+  `tick`, and returns the new run view. Optional `branch` switches the target
+  branch for future ticks (defaults to the parent branch); a branch-changing
+  fork rewrites the fork-tick checkpoint/stream digest for the target branch.
+  Missing checkpoint or parent returns `404`; conflicting fork
+  IDs/ticks/branches or same run ID return `409`; invalid fields or unknown
+  branch return `422`.
+- `POST /runs/{run_id}/commands` accepts
+  `{version,run_id,command_id,agent_id,kind,to,text?,amount?}` where `kind` is
+  `say` (`text` 1..1000 nonblank code points, no `amount`) or `transfer`
+  (`amount` integer `1..1000000000`, no `text`). `agent_id != to`; both agents
+  must exist (`404`); the run must be active (`1 <= current_tick < last_tick`,
+  otherwise `409`). Retrying the same `command_id` with an identical payload
+  is idempotent and returns the original `tick`; conflicting reuse or an
+  existing event ID returns `409`. `say` writes a `dialogue` event, stream
+  entry, direct speaker memory and reported recipient memory; `transfer`
+  updates balances atomically (insufficient balance `409`, no partial state),
+  writes a `command`/stream `event` with `visible_to`, and direct memories for
+  both agents. Each accepted command rewrites the current-tick checkpoint and
+  appends a checkpoint stream entry. Response:
+  `{version,run_id,command_id,tick,accepted:true,kind,agent_id,to,event_id}`.
 
 ### Phase 7: model providers, structured responses and cassettes
 
@@ -256,8 +275,8 @@ Protocol details, close codes and frame examples are in
 Profiles/dialogue memories/checkpoints/fork survive restarts; model calls
 usage audit does not copy on fork. Model-generated mutations beyond dialogue
 replies, per-profile budgets/cost, WebSocket authentication/subscription
-filters, branch switching on fork, semantic embedding providers and frontend
-Jandaia/Angá Lab consumption remain future work.
+filters (handled at the OIDC web proxy boundary) and semantic embedding
+providers remain future work.
 
 ## Scenario adapter
 

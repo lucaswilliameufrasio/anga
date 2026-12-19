@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "escrow-relay",
+  "seed": 11,
+  "ticks_per_day": 1,
+  "last_tick": 8,
+  "agents": [
+    {"id":"ada","balance":5000,"persona":"Escrow operator who trusts receipts over relayed claims."},
+    {"id":"bruno","balance":0,"persona":"Counterparty waiting on a settlement tranche."},
+    {"id":"cora","balance":5000,"persona":"Neutral relayer carrying unverified settlement claims."}
+  ],
+  "initial_trust": [{"from":"ada","to":"bruno","value":0.4}],
+  "events": [
+    {"tick":1,"id":"tranche","kind":"lend","from":"ada","to":"bruno","amount":1200,"due_tick":4,"visible_to":["ada","bruno"]},
+    {"tick":2,"id":"courier","kind":"observation","text":"A courier mentioned a delayed bank transfer.","importance":0.05,"visible_to":["ada"]},
+    {"tick":4,"id":"lapsed","kind":"overdue","loan_id":"tranche","visible_to":["ada","bruno"]},
+    {"tick":5,"id":"relay","kind":"message","speaker":"cora","text":"I heard Bruno settled the escrow already.","visible_to":["cora","ada"]},
+    {"tick":8,"id":"tranche_check","kind":"message","speaker":"cora","text":"Should we release the next tranche? Did Bruno settle?","visible_to":["cora","ada"],"expects_reply":true,"subject_id":"bruno"}
+  ],
+  "branches": {
+    "delayed": [],
+    "settled": [
+      {"tick":6,"id":"settlement","kind":"repay","loan_id":"tranche","from":"bruno","to":"ada","amount":1200,"visible_to":["ada","bruno"]}
+    ]
+  }
+}

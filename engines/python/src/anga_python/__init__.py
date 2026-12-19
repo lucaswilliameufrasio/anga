@@ -3,6 +3,7 @@ import hashlib
 import json
 import math
 import os
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -361,8 +362,30 @@ class ForkRequest(Strict):
     run_id: str
     fork_run_id: str
     tick: int = Field(ge=0, le=MAX_I32)
+    branch: str | None = None
 
     @field_validator("run_id", "fork_run_id")
+    @classmethod
+    def validate_ids(cls, value: str) -> str:
+        return check_id(value)
+
+    @field_validator("branch")
+    @classmethod
+    def validate_branch(cls, value: str | None) -> str | None:
+        return check_id(value) if value is not None else None
+
+
+class CommandRequest(Strict):
+    version: int = Field(ge=1, le=1)
+    run_id: str
+    command_id: str
+    agent_id: str
+    kind: Literal["say", "transfer"]
+    to: str
+    text: str | None = None
+    amount: int | None = Field(default=None, ge=1, le=1_000_000_000)
+
+    @field_validator("run_id", "command_id", "agent_id", "to")
     @classmethod
     def validate_ids(cls, value: str) -> str:
         return check_id(value)
@@ -1832,17 +1855,46 @@ def scenario_root() -> Path:
     return Path(os.environ.get("ANGA_ROOT", "."))
 
 
+SCENARIO_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+
+
 def load_scenario(name: str) -> dict[str, Any]:
-    if name != "forgotten-debt":
+    if not isinstance(name, str) or not SCENARIO_ID.fullmatch(name):
         raise HTTPException(422)
+    path = scenario_root() / "packages/scenarios" / f"{name}.json"
     try:
-        return json.loads(
-            (scenario_root() / "packages/scenarios" / f"{name}.json").read_text(
-                encoding="utf-8"
-            )
-        )
-    except OSError, ValueError:
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        raise HTTPException(422) from None
+    except OSError:
         raise HTTPException(503) from None
+    try:
+        scenario = json.loads(raw)
+    except ValueError:
+        raise HTTPException(503) from None
+    if (
+        not isinstance(scenario, dict)
+        or scenario.get("version") != 1
+        or scenario.get("id") != name
+    ):
+        raise HTTPException(422)
+    agents = scenario.get("agents")
+    branches = scenario.get("branches")
+    events = scenario.get("events")
+    if (
+        not isinstance(agents, list)
+        or not agents
+        or not isinstance(branches, dict)
+        or not branches
+        or not isinstance(events, list)
+        or not all(isinstance(items, list) for items in branches.values())
+        or any(
+            not isinstance(agent, dict) or not isinstance(agent.get("id"), str)
+            for agent in agents
+        )
+    ):
+        raise HTTPException(422)
+    return scenario
 
 
 def scenario_events(scenario: dict[str, Any], branch: str) -> list[dict[str, Any]]:
@@ -3115,6 +3167,252 @@ async def stream_websocket(websocket: WebSocket, run_id: str):
         return
 
 
+def command_response(data: CommandRequest, tick: int) -> dict[str, Any]:
+    return {
+        "version": 1,
+        "run_id": data.run_id,
+        "command_id": data.command_id,
+        "tick": tick,
+        "accepted": True,
+        "kind": data.kind,
+        "agent_id": data.agent_id,
+        "to": data.to,
+        "event_id": data.command_id,
+    }
+
+
+def command_matches(kind: str, payload: Any, data: CommandRequest) -> bool:
+    if not isinstance(payload, dict) or payload.get("source") != "participant":
+        return False
+    if data.kind == "say":
+        return (
+            kind == "dialogue"
+            and payload.get("kind") == "dialogue"
+            and payload.get("speaker") == data.agent_id
+            and payload.get("to") == data.to
+            and payload.get("text") == data.text
+        )
+    return (
+        kind == "command"
+        and payload.get("action") == "transfer"
+        and payload.get("from") == data.agent_id
+        and payload.get("to") == data.to
+        and payload.get("amount") == data.amount
+    )
+
+
+@app.post("/runs/{run_id}/commands")
+async def run_command(run_id: str, request: Request):
+    payload = await read_json(request)
+    data = parse_model(CommandRequest, payload)
+    if data.run_id != run_id:
+        raise HTTPException(409)
+    if data.agent_id == data.to:
+        raise HTTPException(422)
+    if data.kind == "say":
+        if (
+            data.amount is not None
+            or not isinstance(data.text, str)
+            or not data.text.strip()
+            or len(data.text) > 1000
+        ):
+            raise HTTPException(422)
+    elif data.text is not None or data.amount is None:
+        raise HTTPException(422)
+    async with request.app.state.pool.connection() as conn, conn.transaction():
+        run_row = await fetch_one(
+            conn,
+            f"SELECT {RUN_COLUMNS} FROM runs WHERE run_id=%s FOR UPDATE",
+            (run_id,),
+        )
+        if run_row is None:
+            raise HTTPException(404)
+        agents = await get_run_agents(conn, run_id)
+        agent_ids = {row[0] for row in agents}
+        if data.agent_id not in agent_ids or data.to not in agent_ids:
+            raise HTTPException(404)
+        existing = await fetch_one(
+            conn,
+            "SELECT tick, kind, payload FROM run_events "
+            "WHERE run_id=%s AND event_id=%s",
+            (run_id, data.command_id),
+        )
+        if existing is not None:
+            if command_matches(existing[1], existing[2], data):
+                return command_response(data, int(existing[0]))
+            raise HTTPException(409)
+        if run_row[6] == 0 or run_row[6] >= run_row[5]:
+            raise HTTPException(409)
+        tick = int(run_row[6])
+        if data.kind == "say":
+            dialogue = {
+                "id": data.command_id,
+                "kind": "dialogue",
+                "tick": tick,
+                "speaker": data.agent_id,
+                "to": data.to,
+                "subject_id": None,
+                "text": data.text,
+                "action": "say",
+                "source": "participant",
+            }
+            for agent_id, source in (
+                (data.agent_id, "direct"),
+                (data.to, "reported"),
+            ):
+                await conn.execute(
+                    "INSERT INTO perceptions (run_id, agent_id, event_id, tick, "
+                    "source, speaker, text) VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                    (
+                        run_id,
+                        agent_id,
+                        data.command_id,
+                        tick,
+                        source,
+                        data.agent_id,
+                        data.text,
+                    ),
+                )
+            seq_row = await fetch_one(
+                conn,
+                "SELECT COALESCE(MAX(seq), 0) + 1 FROM run_events WHERE run_id=%s",
+                (run_id,),
+            )
+            await conn.execute(
+                "INSERT INTO run_events (run_id, seq, tick, event_id, kind, payload) "
+                "VALUES (%s,%s,%s,%s,%s,%s)",
+                (
+                    run_id,
+                    int(seq_row[0]),
+                    tick,
+                    data.command_id,
+                    "dialogue",
+                    Jsonb(dialogue),
+                ),
+            )
+            await append_stream(conn, run_id, tick, "dialogue", dialogue)
+            await runtime_create_memory(
+                conn,
+                run_id,
+                f"{data.command_id}_{data.agent_id}",
+                data.agent_id,
+                "social",
+                data.text,
+                "direct",
+                [data.command_id],
+                0.6,
+                0.1,
+                tick,
+                False,
+            )
+            await runtime_create_memory(
+                conn,
+                run_id,
+                f"{data.command_id}_{data.to}",
+                data.to,
+                "social",
+                data.text,
+                "reported",
+                [data.command_id],
+                0.5,
+                0.1,
+                tick,
+                False,
+            )
+        else:
+            await transfer_balance(
+                conn, run_id, data.agent_id, data.to, int(data.amount)
+            )
+            event = {
+                "id": data.command_id,
+                "kind": "command",
+                "tick": tick,
+                "action": "transfer",
+                "from": data.agent_id,
+                "to": data.to,
+                "amount": int(data.amount),
+                "visible_to": [data.agent_id, data.to],
+                "source": "participant",
+            }
+            for agent_id in (data.agent_id, data.to):
+                await conn.execute(
+                    "INSERT INTO perceptions (run_id, agent_id, event_id, tick, "
+                    "source, speaker, text) VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                    (
+                        run_id,
+                        agent_id,
+                        data.command_id,
+                        tick,
+                        "direct",
+                        None,
+                        None,
+                    ),
+                )
+            seq_row = await fetch_one(
+                conn,
+                "SELECT COALESCE(MAX(seq), 0) + 1 FROM run_events WHERE run_id=%s",
+                (run_id,),
+            )
+            await conn.execute(
+                "INSERT INTO run_events (run_id, seq, tick, event_id, kind, payload) "
+                "VALUES (%s,%s,%s,%s,%s,%s)",
+                (
+                    run_id,
+                    int(seq_row[0]),
+                    tick,
+                    data.command_id,
+                    "command",
+                    Jsonb(event),
+                ),
+            )
+            await append_stream(conn, run_id, tick, "event", event)
+            await runtime_create_memory(
+                conn,
+                run_id,
+                f"{data.command_id}_{data.agent_id}",
+                data.agent_id,
+                "episodic",
+                f"I transferred {data.amount} units to {data.to}.",
+                "direct",
+                [data.command_id],
+                0.7,
+                0.1,
+                tick,
+                False,
+            )
+            await runtime_create_memory(
+                conn,
+                run_id,
+                f"{data.command_id}_{data.to}",
+                data.to,
+                "episodic",
+                f"I received {data.amount} units from {data.agent_id}.",
+                "direct",
+                [data.command_id],
+                0.7,
+                0.1,
+                tick,
+                False,
+            )
+        snapshot = await build_snapshot(conn, run_row, tick)
+        digest = state_digest(snapshot)
+        cursor = await conn.execute(
+            "UPDATE checkpoints SET state_digest=%s, snapshot=%s "
+            "WHERE run_id=%s AND tick=%s",
+            (digest, Jsonb(snapshot), run_id, tick),
+        )
+        if cursor.rowcount == 0:
+            await conn.execute(
+                "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) "
+                "VALUES (%s,%s,%s,%s)",
+                (run_id, tick, digest, Jsonb(snapshot)),
+            )
+        await append_stream(
+            conn, run_id, tick, "checkpoint", {"tick": tick, "state_digest": digest}
+        )
+        return command_response(data, tick)
+
+
 @app.post("/runs/{run_id}/fork")
 async def fork_run(run_id: str, request: Request):
     payload = await read_json(request)
@@ -3131,9 +3429,18 @@ async def fork_run(run_id: str, request: Request):
         )
         if parent is None:
             raise HTTPException(404)
+        scenario = load_scenario(parent[1])
+        target_branch = data.branch if data.branch is not None else parent[2]
+        if target_branch not in scenario["branches"]:
+            raise HTTPException(422)
+        branch_changed = target_branch != parent[2]
         existing = await get_run_row(conn, data.fork_run_id)
         if existing is not None:
-            if existing[7] == run_id and existing[8] == data.tick:
+            if (
+                existing[7] == run_id
+                and existing[8] == data.tick
+                and existing[2] == target_branch
+            ):
                 return run_view(existing, await get_run_agents(conn, data.fork_run_id))
             raise HTTPException(409)
         checkpoint = await fetch_one(
@@ -3145,8 +3452,13 @@ async def fork_run(run_id: str, request: Request):
         if checkpoint is None:
             raise HTTPException(404)
         snapshot = checkpoint[1]
-        if snapshot.get("tick") != data.tick:
+        if snapshot.get("tick") != data.tick or snapshot.get("scenario") != parent[1]:
             raise HTTPException(503)
+        fork_digest = checkpoint[0]
+        if branch_changed:
+            snapshot = json.loads(json.dumps(snapshot))
+            snapshot["branch"] = target_branch
+            fork_digest = state_digest(snapshot)
         await conn.execute(
             "INSERT INTO runs (run_id, scenario, branch, seed, ticks_per_day, "
             "last_tick, current_tick, parent_run_id, fork_tick) "
@@ -3154,7 +3466,7 @@ async def fork_run(run_id: str, request: Request):
             (
                 data.fork_run_id,
                 snapshot["scenario"],
-                snapshot["branch"],
+                target_branch,
                 int(snapshot["seed"]),
                 int(snapshot["ticks_per_day"]),
                 parent[5],
@@ -3349,18 +3661,43 @@ async def fork_run(run_id: str, request: Request):
                     Jsonb(item["payload"]),
                 ),
             )
-        await conn.execute(
-            "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) "
-            "SELECT %s, tick, state_digest, snapshot FROM checkpoints "
-            "WHERE run_id=%s AND tick <= %s",
-            (data.fork_run_id, run_id, data.tick),
-        )
+        if branch_changed:
+            await conn.execute(
+                "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) "
+                "SELECT %s, tick, state_digest, snapshot FROM checkpoints "
+                "WHERE run_id=%s AND tick < %s",
+                (data.fork_run_id, run_id, data.tick),
+            )
+            await conn.execute(
+                "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) "
+                "VALUES (%s,%s,%s,%s)",
+                (data.fork_run_id, data.tick, fork_digest, Jsonb(snapshot)),
+            )
+        else:
+            await conn.execute(
+                "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) "
+                "SELECT %s, tick, state_digest, snapshot FROM checkpoints "
+                "WHERE run_id=%s AND tick <= %s",
+                (data.fork_run_id, run_id, data.tick),
+            )
         await conn.execute(
             "INSERT INTO run_stream (run_id, seq, tick, kind, payload) "
             "SELECT %s, seq, tick, kind, payload FROM run_stream "
             "WHERE run_id=%s AND tick <= %s ORDER BY seq",
             (data.fork_run_id, run_id, data.tick),
         )
+        if branch_changed:
+            await conn.execute(
+                "UPDATE run_stream SET payload=%s WHERE run_id=%s AND seq = ("
+                "SELECT MAX(seq) FROM run_stream "
+                "WHERE run_id=%s AND kind='checkpoint' AND tick=%s)",
+                (
+                    Jsonb({"tick": data.tick, "state_digest": fork_digest}),
+                    data.fork_run_id,
+                    data.fork_run_id,
+                    data.tick,
+                ),
+            )
         fork_row = await get_run_row(conn, data.fork_run_id)
         if fork_row is None:
             raise HTTPException(503)

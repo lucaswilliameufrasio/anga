@@ -1,21 +1,23 @@
 # Runtime, policy and checkpoints · Phases 5–6 implemented
 
 This layer turns the manual memory/cognition primitives into an executable
-simulation. It loads the shared scenario file
-[`packages/scenarios/forgotten-debt.json`](../packages/scenarios/forgotten-debt.json)
-using `ANGA_ROOT` (default `.`), runs one atomic tick at a time under a
-PostgreSQL row lock, applies a deterministic automatic policy, appends an
-ordered stream and stores a digest-bound checkpoint at every tick. No LLM or
-paid inference is used.
+simulation. It loads shared scenario files from
+`<ANGA_ROOT>/packages/scenarios/<id>.json` using `ANGA_ROOT` (default `.`),
+runs one atomic tick at a time under a PostgreSQL row lock, applies a
+deterministic automatic policy, appends an ordered stream and stores a
+digest-bound checkpoint at every tick. No LLM or paid inference is used.
 
 ## Runs and ticks
 
-- `POST /runs` takes `{version,run_id,scenario,branch}`. Only
-  `scenario: "forgotten-debt"` and its branches `rumor` and `receipt` are
-  supported. The run starts at `current_tick: 0` with the scenario seed,
-  ticks per day, last tick (`10`) and initial agent balances/personas from the
-  scenario. Identical creation retries are idempotent; a conflicting
-  configuration returns `409`; unknown scenario/branch returns `422`.
+- `POST /runs` takes `{version,run_id,scenario,branch}`. Executable scenarios
+  are discovered from `packages/scenarios`: `forgotten-debt` (branches `rumor`
+  and `receipt`, last tick `10`) and the non-spatial `escrow-relay` (branches
+  `settled` and `delayed`, last tick `8`). Scenario IDs are validated against
+  a safe filename pattern; missing/invalid scenario files and unknown
+  branches return `422`, unreadable/malformed files `503`. The run starts at
+  `current_tick: 0` with the scenario seed, ticks per day, last tick and
+  initial agent balances/personas. Identical creation retries are idempotent;
+  a conflicting configuration returns `409`.
 - The response run view contains `run_id`, `scenario`, `branch`, `seed`,
   `ticks_per_day`, `current_tick`, `last_tick`, `completed`
   (`current_tick == last_tick`), `parent_run_id`, `fork_tick` and sorted
@@ -59,6 +61,16 @@ same Phase 2 maintenance sweep: `hat_carlos` (created tick 2, importance
 `0.05`) retires at tick 8 in both branches. In the `rumor` branch the loan
 remains pinned and Carlos's belief stays `overdue`; in the `receipt` branch the
 tick-9 payment closes the loan and makes it ranked from tick 9 onward.
+
+The same event vocabulary powers the non-spatial
+[`escrow-relay`](../packages/scenarios/escrow-relay.json) scenario (agents
+`ada`, `bruno`, `cora`; no map or residency coordinates): a tick-1 `lend`
+(`tranche`, 1200, due tick 4), tick-2 `observation`, tick-4 `overdue`, tick-5
+`message` from `cora`, and tick-8 `message` with `expects_reply`; the
+`settled` branch repays at tick 6 while `delayed` leaves the loan overdue.
+With Ada configured on `local-policy-v1`, the tick-8 automatic reply is
+`reply_tranche_check_ada`. The engine contains no Jandaia geography, so the
+same deterministic policy, checkpoints and stream serve both scenarios.
 
 ## Checkpoints and state digest
 
@@ -110,19 +122,59 @@ rows internally to compute `has_more`; use `next_seq` as the next
 ## Fork from historical checkpoint
 
 `POST /runs/{run_id}/fork` takes
-`{version,run_id,fork_run_id,tick}`. It locks the parent run, requires an
-existing checkpoint at `tick` (`404` otherwise), creates a new run with the
-same scenario/branch/seed/ticks-per-day and `last_tick`, `parent_run_id` and
+`{version,run_id,fork_run_id,tick,branch?}`. It locks the parent run, requires
+an existing checkpoint at `tick` (`404` otherwise), creates a new run with the
+same scenario/seed/ticks-per-day and `last_tick`, `parent_run_id` and
 `fork_tick`, restores every snapshot relation from that checkpoint (agents,
 perceptions, memories with recomputed local embeddings, evidence, unpins,
 beliefs, relationships, profiles, emotions, reflection sources, model profiles
 and run events), and copies checkpoints and stream entries up to and including
-`tick`. An identical retry returns the existing fork view; conflicting fork
-IDs/ticks return `409`; invalid IDs/same parent ID/tick negative return `422`
-(or `409` for same run ID). Advancing the fork applies future scenario events
-from its restored state, so a fork at tick 5 of the receipt branch reaches the
-same tick-10 snapshot digest and stream content as the uninterrupted parent.
-Fork keeps the parent branch; branch switching at fork is future work.
+`tick`. An identical retry (same parent, tick and effective branch) returns the
+existing fork view; conflicting fork IDs/ticks/branches return `409`; invalid
+IDs/same parent ID/tick negative/unknown branch return `422` (or `409` for
+same run ID).
+
+`branch` is optional and defaults to the parent branch, preserving identical
+behavior for same-branch forks. When it names another branch of the scenario
+(`receipt`/`rumor` in `forgotten-debt`, `settled`/`delayed` in
+`escrow-relay`), the child run's branch is the target branch: the checkpoint
+and stream checkpoint payload at the fork tick are rewritten with the target
+branch and recomputed `state_digest`, later checkpoints record the target
+branch, and subsequent advances apply the target branch's future scenario
+events. Copied checkpoints before the fork tick remain the parent's historical
+records. In `forgotten-debt`, a fork at tick 5 from `rumor` to `receipt`
+therefore reaches exactly the uninterrupted `receipt` tick-10 snapshot/digest
+(the shared history is identical through tick 5 and the tick-9 payment is
+applied), while `receipt` to `rumor` skips that payment and reaches the
+uninterrupted `rumor` tick-10 state.
+
+## Participant commands
+
+`POST /runs/{run_id}/commands` lets a resident act at a tick boundary
+(`1 <= current_tick < last_tick`; tick 0 and completed runs return `409`). The
+request is
+`{version:1,run_id,command_id,agent_id,kind:"say"|"transfer",to,text?,amount?}`:
+`say` needs nonblank `text` (1..1000 code points) and no `amount`; `transfer`
+needs integer `amount` `1..1000000000` and no `text`; `agent_id != to`; missing
+agents return `404`; route/body mismatch `409`; invalid fields `422`.
+
+- `say` stores a `dialogue` event and stream entry with `source:
+  "participant"`, direct speaker perception/memory (`importance 0.6`, `affect
+  0.1`) and reported recipient perception/memory (`0.5`, `0.1`).
+- `transfer` checks and moves balances atomically inside the run-row lock
+  (insufficient funds `409` with no mutation), stores a `command` event and
+  stream `event` with `visible_to: [agent, to]`, `from`, `to`, `amount` and
+  direct memories for both agents (`0.7`, `0.1`).
+- `command_id` is idempotent: an existing event with the same ID and matching
+  command payload returns the original accepted response/tick; a conflicting
+  payload returns `409`. Each accepted command rewrites the current-tick
+  checkpoint with the new snapshot/digest and appends a checkpoint stream
+  entry. Command effects participate in state digests, stream replay, fork and
+  restart persistence like any committed update.
+
+The Jandaia participant composer exposes message/transfer controls for the
+bound resident; the BFF proxy allows participants to call only `commands` with
+their own `agent_id` and hides full-state digests.
 
 ## Verification and limits
 
@@ -131,15 +183,22 @@ rumor and receipt runs advanced through tick 10; balances; automatic beliefs,
 emotion and relationship history; memory retirement at tick 8; checkpoint
 digests and snapshots at ticks 0, 5, 7, 8 and 10; stream ordering, pagination
 and tail; concurrent advances; fork at tick 5, its prefix stream and final
-digest equality with the uninterrupted parent; explicit current checkpoint;
-and persistence across engine restarts. Responses and snapshots are compared
-canonically between Python and Rust.
+digest equality with the uninterrupted parent; branch-changing forks in both
+directions (including idempotency, conflicts and unknown-branch rejection);
+the non-spatial `escrow-relay` scenario on both branches with Ada's automatic
+reply, retirement and balances; participant `say`/`transfer` commands
+(idempotency, validation/rejection, snapshot/stream mutations and digest
+updates); explicit current checkpoint; and persistence across engine restarts.
+Responses and snapshots are compared canonically between Python and Rust.
 
-Limits: only the `forgotten-debt` scenario is executable; the stream is also
-available over WebSocket ([websocket.md](websocket.md)), which polls PostgreSQL
-rather than using LISTEN/NOTIFY; fork preserves the parent branch; checkpoints
-capture state at committed ticks (manual API changes can be re-captured with
-`POST /runs/{run_id}/checkpoints`); policy effects are inspectable through
-state/query endpoints rather than expanded individually inside stream event
-payloads; and semantic embeddings, LLM dialogue/policies and WebSocket
-delivery remain future work.
+Limits: scenario files must stay under `packages/scenarios/` and use the
+shared event vocabulary; the stream is also available over WebSocket
+([websocket.md](websocket.md)), which polls PostgreSQL rather than using
+LISTEN/NOTIFY; branch-changing forks preserve parent state and only switch
+future events (earlier branch events are not replayed); participant commands
+are point-in-time messages/transfers without model auto-replies, property or
+jobs; checkpoints capture state at committed ticks (manual API changes can be
+re-captured with `POST /runs/{run_id}/checkpoints`); policy effects are
+inspectable through state/query endpoints rather than expanded individually
+inside stream event payloads; and semantic embeddings, LLM dialogue/policies
+and WebSocket delivery remain future work.

@@ -2193,13 +2193,36 @@ def checkpoint_query_payload(run_id, tick):
     return {"version": 1, "run_id": run_id, "tick": tick}
 
 
-def fork_payload(run_id, fork_run_id, tick):
-    return {
+def fork_payload(run_id, fork_run_id, tick, branch=None):
+    payload = {
         "version": 1,
         "run_id": run_id,
         "fork_run_id": fork_run_id,
         "tick": tick,
     }
+    if branch is not None:
+        payload["branch"] = branch
+    return payload
+
+
+def command_payload(run_id, command_id, agent_id, to, kind, text=None, amount=None):
+    payload = {
+        "version": 1,
+        "run_id": run_id,
+        "command_id": command_id,
+        "agent_id": agent_id,
+        "kind": kind,
+        "to": to,
+    }
+    if text is not None:
+        payload["text"] = text
+    if amount is not None:
+        payload["amount"] = amount
+    return payload
+
+
+def post_command(url, payload, expected=200):
+    return post_json(url, f"/runs/{payload['run_id']}/commands", payload, expected)
 
 
 def stream_payload(run_id, after_seq=0, limit=100):
@@ -2267,6 +2290,9 @@ def runtime_persisted_snapshot(url):
         ),
         "fork_stream": post_stream(url, stream_payload("rt-fork-receipt", 0, 100)),
         "race_state": post_run_state(url, "rt-race"),
+        "cmd_state": post_run_state(url, "rt-cmd"),
+        "cmd_cp2": post_checkpoint_query(url, checkpoint_query_payload("rt-cmd", 2)),
+        "cmd_stream": post_stream(url, stream_payload("rt-cmd", 0, 100)),
     }
 
 
@@ -2659,6 +2685,364 @@ def verify_runtime(url, fixture):
     ):
         raise AssertionError("explicit current checkpoint wrong")
     parity["fork_checkpoint_view"] = checkpoint_view
+
+    # Branch-changing fork: rumor@5 -> receipt reaches the uninterrupted
+    # receipt state at tick 10; receipt@5 -> rumor skips the tick-9 payment.
+    expect_status(
+        url,
+        "/runs/rt-rumor/fork",
+        fork_payload("rt-rumor", "rt-fork-bad-branch", 5, "missing"),
+        422,
+    )
+    switch_receipt = post_fork(
+        url, fork_payload("rt-rumor", "rt-fork-switch-receipt", 5, "receipt")
+    )
+    if (
+        switch_receipt["branch"] != "receipt"
+        or switch_receipt["scenario"] != "forgotten-debt"
+        or switch_receipt["current_tick"] != 5
+        or switch_receipt["parent_run_id"] != "rt-rumor"
+        or switch_receipt["fork_tick"] != 5
+    ):
+        raise AssertionError(f"branch-changing fork creation wrong: {switch_receipt!r}")
+    if (
+        post_fork(url, fork_payload("rt-rumor", "rt-fork-switch-receipt", 5, "receipt"))
+        != switch_receipt
+    ):
+        raise AssertionError("branch-changing fork retry was not idempotent")
+    expect_status(
+        url,
+        "/runs/rt-rumor/fork",
+        fork_payload("rt-rumor", "rt-fork-switch-receipt", 5),
+        409,
+    )
+    expect_status(
+        url,
+        "/runs/rt-rumor/fork",
+        fork_payload("rt-rumor", "rt-fork-switch-receipt", 5, "rumor"),
+        409,
+    )
+    parity["fork_switch_create"] = switch_receipt
+    switch_cp5 = post_checkpoint_query(
+        url, checkpoint_query_payload("rt-fork-switch-receipt", 5)
+    )
+    if switch_cp5["state_digest"] != receipt_cp5["state_digest"] or canonical(
+        switch_cp5["snapshot"]
+    ) != canonical(receipt_cp5["snapshot"]):
+        raise AssertionError("branch-changing fork tick-5 checkpoint mismatch")
+    parity["fork_switch_cp5"] = switch_cp5
+    switch_prefix = post_stream(url, stream_payload("rt-fork-switch-receipt", 0, 100))
+    last_checkpoint = [
+        entry
+        for entry in switch_prefix["entries"]
+        if entry["kind"] == "checkpoint" and entry["tick"] == 5
+    ][-1]
+    if last_checkpoint["payload"]["state_digest"] != switch_cp5["state_digest"]:
+        raise AssertionError("branch-changing fork stream checkpoint digest mismatch")
+    parity["fork_switch_prefix"] = switch_prefix
+    switch_state10 = post_advance(url, "rt-fork-switch-receipt", 10)
+    if switch_state10["completed"] is not True or {
+        item["agent_id"]: item["balance"] for item in switch_state10["agents"]
+    } != {"carlos": 10000, "joao": 0, "maria": 10000}:
+        raise AssertionError("branch-changing fork balances wrong")
+    parity["fork_switch_state10"] = switch_state10
+    switch_cp10 = post_checkpoint_query(
+        url, checkpoint_query_payload("rt-fork-switch-receipt", 10)
+    )
+    if switch_cp10["state_digest"] != receipt_cp10["state_digest"] or canonical(
+        switch_cp10["snapshot"]
+    ) != canonical(receipt_cp10["snapshot"]):
+        raise AssertionError("branch-changing fork did not reach receipt state")
+    parity["fork_switch_cp10"] = switch_cp10
+
+    switch_rumor = post_fork(
+        url, fork_payload("rt-receipt", "rt-fork-switch-rumor", 5, "rumor")
+    )
+    if switch_rumor["branch"] != "rumor" or switch_rumor["current_tick"] != 5:
+        raise AssertionError("reverse branch-changing fork creation wrong")
+    switch_rumor10 = post_advance(url, "rt-fork-switch-rumor", 10)
+    switch_rumor_cp10 = post_checkpoint_query(
+        url, checkpoint_query_payload("rt-fork-switch-rumor", 10)
+    )
+    if (
+        switch_rumor10["completed"] is not True
+        or {item["agent_id"]: item["balance"] for item in switch_rumor10["agents"]}
+        != {"carlos": 8000, "joao": 2000, "maria": 10000}
+        or switch_rumor_cp10["state_digest"] != cp10["state_digest"]
+        or canonical(switch_rumor_cp10["snapshot"]) != canonical(cp10["snapshot"])
+    ):
+        raise AssertionError("reverse branch-changing fork did not reach rumor state")
+    parity["fork_switch_rumor_cp10"] = switch_rumor_cp10
+
+    # Non-spatial scenario: escrow-relay runs without any Jandaia geography.
+    escrow_settled = post_run_create(
+        url, run_create_payload("rt-escrow-settled", "settled", "escrow-relay")
+    )
+    if (
+        escrow_settled["scenario"] != "escrow-relay"
+        or escrow_settled["branch"] != "settled"
+        or escrow_settled["last_tick"] != 8
+        or {item["agent_id"]: item["balance"] for item in escrow_settled["agents"]}
+        != {"ada": 5000, "bruno": 0, "cora": 5000}
+    ):
+        raise AssertionError(f"escrow scenario creation wrong: {escrow_settled!r}")
+    parity["escrow_create"] = escrow_settled
+    post_profile_set(
+        url,
+        profile_set_payload(
+            "rt-escrow-settled", "ada", "local-policy-v1", "local-policy-v1"
+        ),
+    )
+    escrow_settled10 = post_advance(url, "rt-escrow-settled", 8)
+    if escrow_settled10["completed"] is not True or {
+        item["agent_id"]: item["balance"] for item in escrow_settled10["agents"]
+    } != {"ada": 5000, "bruno": 0, "cora": 5000}:
+        raise AssertionError("escrow settled balances wrong")
+    escrow_settled_cp8 = post_checkpoint_query(
+        url, checkpoint_query_payload("rt-escrow-settled", 8)
+    )
+    settled_snapshot = escrow_settled_cp8["snapshot"]
+    if (
+        settled_snapshot["scenario"] != "escrow-relay"
+        or settled_snapshot["branch"] != "settled"
+        or settled_snapshot["tick"] != 8
+        or not any(
+            memory["memory_id"] == "courier_ada" and memory["retired_tick"] == 8
+            for memory in settled_snapshot["memories"]
+        )
+        or not any(
+            belief["agent_id"] == "ada"
+            and belief["subject_id"] == "bruno"
+            and belief["value"] == "paid"
+            for belief in settled_snapshot["beliefs"]
+        )
+    ):
+        raise AssertionError(f"escrow settled snapshot wrong: {settled_snapshot!r}")
+    settled_dialogue = next(
+        event
+        for event in settled_snapshot["events"]
+        if event["event_id"] == "reply_tranche_check_ada"
+    )["payload"]
+    if (
+        settled_dialogue["text"] != "bruno has repaid me. I would lend again."
+        or settled_dialogue["speaker"] != "ada"
+    ):
+        raise AssertionError(f"escrow settled dialogue wrong: {settled_dialogue!r}")
+    parity["escrow_settled_cp8"] = escrow_settled_cp8
+
+    escrow_delayed = post_run_create(
+        url, run_create_payload("rt-escrow-delayed", "delayed", "escrow-relay")
+    )
+    if escrow_delayed["branch"] != "delayed":
+        raise AssertionError("escrow delayed creation wrong")
+    post_profile_set(
+        url,
+        profile_set_payload(
+            "rt-escrow-delayed", "ada", "local-policy-v1", "local-policy-v1"
+        ),
+    )
+    escrow_delayed8 = post_advance(url, "rt-escrow-delayed", 8)
+    if escrow_delayed8["completed"] is not True or {
+        item["agent_id"]: item["balance"] for item in escrow_delayed8["agents"]
+    } != {"ada": 3800, "bruno": 1200, "cora": 5000}:
+        raise AssertionError("escrow delayed balances wrong")
+    escrow_delayed_cp8 = post_checkpoint_query(
+        url, checkpoint_query_payload("rt-escrow-delayed", 8)
+    )
+    delayed_snapshot = escrow_delayed_cp8["snapshot"]
+    if (
+        not any(
+            belief["agent_id"] == "ada"
+            and belief["subject_id"] == "bruno"
+            and belief["value"] == "overdue"
+            for belief in delayed_snapshot["beliefs"]
+        )
+        or next(
+            event
+            for event in delayed_snapshot["events"]
+            if event["event_id"] == "reply_tranche_check_ada"
+        )["payload"]["text"]
+        != "I have not received repayment from bruno. I would wait."
+    ):
+        raise AssertionError("escrow delayed belief/dialogue wrong")
+    parity["escrow_delayed_cp8"] = escrow_delayed_cp8
+
+    # Participant commands: idempotent message/transfer mutations at tick boundary.
+    command_run = post_run_create(url, run_create_payload("rt-cmd", "rumor"))
+    post_advance(url, "rt-cmd", 2)
+    parity["command_create"] = command_run
+    command_cp_before = post_checkpoint_query(
+        url, checkpoint_query_payload("rt-cmd", 2)
+    )
+    say_command = command_payload(
+        "rt-cmd", "cmd-say-1", "maria", "carlos", "say", text="Remember the blue hat."
+    )
+    say_response = post_command(url, say_command)
+    if (
+        say_response["accepted"] is not True
+        or say_response["tick"] != 2
+        or say_response["event_id"] != "cmd-say-1"
+    ):
+        raise AssertionError(f"say command response wrong: {say_response!r}")
+    if post_command(url, say_command) != say_response:
+        raise AssertionError("say command retry was not idempotent")
+    parity["command_say"] = say_response
+    expect_status(
+        url,
+        "/runs/rt-cmd/commands",
+        {**say_command, "text": "A different message"},
+        409,
+    )
+    expect_status(
+        url,
+        "/runs/rt-cmd/commands",
+        command_payload("rt-cmd", "cmd-self", "maria", "maria", "say", text="hi"),
+        422,
+    )
+    expect_status(
+        url,
+        "/runs/rt-cmd/commands",
+        command_payload("rt-cmd", "cmd-empty", "maria", "carlos", "say", text="   "),
+        422,
+    )
+    expect_status(
+        url,
+        "/runs/rt-cmd/commands",
+        command_payload("rt-cmd", "cmd-ghost", "ghost", "carlos", "say", text="hi"),
+        404,
+    )
+    expect_status(
+        url,
+        "/runs/rt-cmd/commands",
+        command_payload(
+            "rt-cmd", "cmd-bad-kind", "maria", "carlos", "transfer", text="hi"
+        ),
+        422,
+    )
+    expect_status(
+        url,
+        "/runs/rt-cmd/commands",
+        {**say_command, "run_id": "other-run"},
+        409,
+    )
+    command_cp2 = post_checkpoint_query(url, checkpoint_query_payload("rt-cmd", 2))
+    if command_cp2["state_digest"] == command_cp_before["state_digest"]:
+        raise AssertionError("say command did not update checkpoint digest")
+    command_snapshot = command_cp2["snapshot"]
+    say_speaker_memory = next(
+        memory
+        for memory in command_snapshot["memories"]
+        if memory["memory_id"] == "cmd-say-1_maria"
+    )
+    say_recipient_memory = next(
+        memory
+        for memory in command_snapshot["memories"]
+        if memory["memory_id"] == "cmd-say-1_carlos"
+    )
+    say_event = next(
+        event
+        for event in command_snapshot["events"]
+        if event["event_id"] == "cmd-say-1"
+    )
+    if (
+        say_speaker_memory["source"] != "direct"
+        or say_recipient_memory["source"] != "reported"
+        or say_speaker_memory["text"] != "Remember the blue hat."
+        or say_event["kind"] != "dialogue"
+        or say_event["payload"]["source"] != "participant"
+    ):
+        raise AssertionError("say command memories/event wrong")
+    parity["command_cp2"] = command_cp2
+
+    transfer_command = command_payload(
+        "rt-cmd", "cmd-transfer-1", "carlos", "maria", "transfer", amount=500
+    )
+    transfer_response = post_command(url, transfer_command)
+    if (
+        transfer_response["accepted"] is not True
+        or transfer_response["kind"] != "transfer"
+        or transfer_response["tick"] != 2
+    ):
+        raise AssertionError(f"transfer command response wrong: {transfer_response!r}")
+    if post_command(url, transfer_command) != transfer_response:
+        raise AssertionError("transfer command retry was not idempotent")
+    parity["command_transfer"] = transfer_response
+    command_state = post_run_state(url, "rt-cmd")
+    if {item["agent_id"]: item["balance"] for item in command_state["agents"]} != {
+        "carlos": 7500,
+        "joao": 2000,
+        "maria": 10500,
+    }:
+        raise AssertionError("transfer command balances wrong")
+    parity["command_state"] = command_state
+    command_cp2_after = post_checkpoint_query(
+        url, checkpoint_query_payload("rt-cmd", 2)
+    )
+    transfer_snapshot = command_cp2_after["snapshot"]
+    if (
+        transfer_snapshot["tick"] != 2
+        or next(
+            memory
+            for memory in transfer_snapshot["memories"]
+            if memory["memory_id"] == "cmd-transfer-1_carlos"
+        )["text"]
+        != "I transferred 500 units to maria."
+        or next(
+            memory
+            for memory in transfer_snapshot["memories"]
+            if memory["memory_id"] == "cmd-transfer-1_maria"
+        )["text"]
+        != "I received 500 units from carlos."
+        or next(
+            event
+            for event in transfer_snapshot["events"]
+            if event["event_id"] == "cmd-transfer-1"
+        )["payload"]["amount"]
+        != 500
+    ):
+        raise AssertionError("transfer command snapshot wrong")
+    parity["command_cp2_after"] = command_cp2_after
+    expect_status(
+        url,
+        "/runs/rt-cmd/commands",
+        command_payload(
+            "rt-cmd",
+            "cmd-transfer-poor",
+            "carlos",
+            "joao",
+            "transfer",
+            amount=999999999,
+        ),
+        409,
+    )
+    if post_run_state(url, "rt-cmd") != command_state:
+        raise AssertionError("rejected transfer mutated balances")
+    expect_status(
+        url,
+        "/runs/rt-rumor/commands",
+        command_payload(
+            "rt-rumor", "cmd-complete", "carlos", "maria", "say", text="hi"
+        ),
+        409,
+    )
+    expect_status(
+        url,
+        "/runs/missing/commands",
+        command_payload("missing", "cmd-missing", "carlos", "maria", "say", text="hi"),
+        404,
+    )
+    command_stream = post_stream(url, stream_payload("rt-cmd", 0, 100))
+    if not any(
+        entry["kind"] == "dialogue"
+        and entry["payload"].get("id") == "cmd-say-1"
+        and entry["tick"] == 2
+        for entry in command_stream["entries"]
+    ) or not any(
+        entry["kind"] == "event" and entry["payload"].get("id") == "cmd-transfer-1"
+        for entry in command_stream["entries"]
+    ):
+        raise AssertionError("command stream entries missing")
+    parity["command_stream"] = command_stream
 
     persisted = runtime_persisted_snapshot(url)
     return parity, persisted
