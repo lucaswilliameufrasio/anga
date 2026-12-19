@@ -318,6 +318,46 @@ hard-coded palette values in route components.
   counts expected WebSocket `101` upgrades as failed resources (same quirk
   noted above).
 
+### Slice 4 — live autoplay + E2E/CI (2026-12-19)
+
+- **Autoplay** in the Lab playback group: play/pause toggle, `1×`/`2×`/`4×`
+  speed selector, manual `Avançar tick` / `Até o fim` alongside; the loop stops
+  at the end, on advance error, when switching runs or on switching back to
+  `replay`. Speed uses a 1600 ms / multiplier interval with a 400 ms floor;
+  play/pause and speed expose `aria-pressed` and PT-BR/EN labels.
+- **Playwright E2E** in `apps/web/e2e/live.spec.ts` (config
+  `apps/web/playwright.config.ts`, `@playwright/test` 1.66.1, Chromium):
+  baseline prepare, live pair creation, WS connected, 4× autoplay to tick 10,
+  real paid dialogue, `0 divergências`, feed dialogue, Jandaia round trip with
+  `ao vivo` WS dot, second live pair, manual tick advance and pause, plus
+  console/page error and failed-response assertions.
+- **Local orchestration**: `scripts/e2e-web.sh` starts disposable engines
+  (`local.py` in its own session), the built `adapter-node`
+  web server on `127.0.0.1:3000`, waits for readiness, runs Playwright and
+  tears both down (process group INT, 30 s drain, logs on failure).
+- **Makefile gate**: `make web-install`, `make web-check` (npm ci, check, lint,
+  build), `make web-e2e` (build + web-check + script), `make backend-check`
+  (Rust/Python checks and integration suite); `make check` now runs
+  `backend-check + web-check`.
+- **CI** (`.github/workflows/ci.yml`, public repo; Actions free): `check` job
+  runs `make check`; `e2e` job installs Playwright Chromium and runs
+  `make web-e2e`. Actions pinned to full commit SHAs checked 2026-12-19:
+  `actions/checkout` v7.0.1 (`3d3c42e…`), `actions/setup-python` v7.1.0
+  (`6d4fd22…`), `actions/setup-node` v7.2.0 (`8fccf15…`); uv `0.14.0` via pip
+  (verified against the locked project locally), Rust `1.100.0` via rustup,
+  Node `26.14.0`, Python `3.14`. No third-party actions beyond those three.
+- **Validation (2026-12-19)**:
+  - `DOCKER_CONTEXT=rootless make check`: exit 0 (backend checks/tests + web
+    check/lint/build).
+  - `DOCKER_CONTEXT=rootless make web-e2e`: **PASS**, 1 test passed (~6 s),
+    disposable engines/compose torn down (verified no containers/ports left).
+  - `japu verify` on `/` and `/lab` with seeded engines: **PASS exit 0** at
+    1440/768/390; contrast indeterminate 52/50/50 and 31/31/31 reported
+    separately.
+  - Captures refreshed: `docs/screens/lab-1440x900.png`,
+    `lab-390x844.png`, `lab-live-tick0-1440x900.png`,
+    `lab-live-1440x900.png`, `lab-live-390x844.png`.
+
 ### Local checks — 2026-12-19
 
 Engines ran locally with `DOCKER_CONTEXT=rootless make local` and disposable
@@ -351,11 +391,11 @@ state digests on Python and Rust (`9895224d…`).
 
 ## Remaining work
 
-1. Live playback ergonomics: auto-run speed control, pause at a chosen tick and
-   clearer indication when a live pair is ahead of the other engine.
+1. Clearer indication when a live pair is ahead of the other engine and an
+   option to advance only the lagging engine; optional stop-at-event behavior.
 2. Remote/shared deployment wiring: configure public WS URLs behind a
    same-origin WS proxy, and enforce OIDC/participant restricted states (local
    mode has no auth).
 3. Fork/branch switching UI, non-spatial Lab empty views, keyboard/reduced
-   motion hardening and automated end-to-end tests (including the Playwright
-   live flow) folded into `make check`.
+   motion hardening; consider folding the Playwright E2E target into a single
+   CI workflow cache optimization.

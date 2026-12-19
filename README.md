@@ -60,13 +60,19 @@ rules, limits and remaining work.
 ## Run on Linux
 
 Use Python 3.14, uv, Rust/Cargo (tested with 1.100.0, rustfmt and Clippy),
-GNU Make and Docker Compose with `--wait` support. Select your local Docker
-context first. From the repository root:
+Node.js 26 + npm (web client), GNU Make and Docker Compose with `--wait`
+support. Select your local Docker context first. From the repository root:
 
 ```sh
-make check  # format, lint, typecheck, build and run both engines against real stores
-make local  # Python :8101, Rust :8102; Ctrl+C tears down this isolated session
+make check      # backend checks + tests, then web check/lint/build
+make local      # Python :8101, Rust :8102; Ctrl+C tears down this isolated session
+make web-check  # npm ci, svelte-check, Prettier/ESLint and adapter-node build
+make web-e2e    # build, start disposable engines + web, run Playwright live flow
 ```
+
+`make check` is the complete local gate (backend + web). `make backend-check`
+runs only the Rust/Python checks and integration suite. Public GitHub Actions
+(`.github/workflows/ci.yml`) runs both `make check` and the Playwright E2E job.
 
 Each session creates two disposable PostgreSQL 19 stores with pgvector 1.0.0.
 Data survives requests, not launcher shutdown. `make test` runs the build and
@@ -124,9 +130,11 @@ Environment (declared in `apps/web/src/env.ts`): `ANGA_PYTHON_URL`
 (default `http://127.0.0.1:8101`), `ANGA_RUST_URL`
 (default `http://127.0.0.1:8102`), and optional browser-facing
 `PUBLIC_PYTHON_WS_URL` / `PUBLIC_RUST_WS_URL`
-(default `ws://<hostname>:8101` / `:8102`). Local runs use `npm run check`,
-`npm run lint`, `japu verify http://127.0.0.1:3000` and
-`japu verify http://127.0.0.1:3000/lab`. Captures live in `docs/screens/`.
+(default `ws://<hostname>:8101` / `:8102`). Local runs use `make web-check`, `make web-e2e` (install Chromium once with
+`cd apps/web && npx playwright install chromium`), `japu verify
+http://127.0.0.1:3000` and `japu verify http://127.0.0.1:3000/lab`. Captures
+live in `docs/screens/`. E2E lives in `apps/web/e2e/` and starts its own
+disposable engines/stores, web server and Playwright browser checks.
 
 For the payment variant use [receipt.json](packages/contracts/receipt.json)
 and `r2` in both URLs. The endpoints for Phase 2 are `POST

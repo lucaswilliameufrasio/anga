@@ -79,7 +79,10 @@
 	let streamStatus = $state<StreamStatus>('connecting');
 	let creatingLive = $state(false);
 	let advancing = $state(false);
+	let autoplaying = $state(false);
+	let autoplaySpeed = $state<1 | 2 | 4>(1);
 	let actionError = $state('');
+	const speeds: Array<1 | 2 | 4> = [1, 2, 4];
 
 	const locale = $derived(localeFromUrl(page.url));
 	const t = (key: MessageKey, vars?: Record<string, string | number>) =>
@@ -487,6 +490,7 @@
 
 	async function createLive() {
 		if (creatingLive) return;
+		autoplaying = false;
 		creatingLive = true;
 		actionError = '';
 		try {
@@ -533,13 +537,18 @@
 		} catch (error) {
 			const message = error instanceof EngineError ? error.message : String(error);
 			actionError = t('advanceError', { message });
+			autoplaying = false;
 		} finally {
 			await load({ silent: true, followLatest: true });
 			advancing = false;
+			if (autoplaying && advanceTargets.length === 0) {
+				autoplaying = false;
+			}
 		}
 	}
 
 	function selectRun(spec: RunSpec) {
+		autoplaying = false;
 		engine = spec.engine;
 		runId = spec.runId;
 		const target = runs.find(
@@ -622,8 +631,27 @@
 	});
 
 	function toggleMode(next: 'replay' | 'live') {
+		if (next === 'replay') autoplaying = false;
 		mode = next;
 	}
+
+	function toggleAutoplay() {
+		if (advanceTargets.length === 0) return;
+		autoplaying = !autoplaying;
+	}
+
+	$effect(() => {
+		if (!autoplaying) return;
+		const interval = Math.max(400, Math.round(1600 / autoplaySpeed));
+		const timer = window.setInterval(() => {
+			if (advanceTargets.length === 0) {
+				autoplaying = false;
+				return;
+			}
+			if (!advancing) void advanceBy(false);
+		}, interval);
+		return () => window.clearInterval(timer);
+	});
 </script>
 
 <svelte:head>
@@ -827,7 +855,31 @@
 						<p class="sub">{t('compareSubtitle', { ticks: selectedState.last_tick + 1 })}</p>
 					</div>
 					<div class="head-side">
-						<div class="advance-group">
+						<div class="advance-group" role="group" aria-label={t('playbackGroup')}>
+							<button
+								class={`advance-btn play-toggle${autoplaying ? ' active' : ''}`}
+								type="button"
+								disabled={advanceTargets.length === 0}
+								title={advanceTargets.length === 0
+									? t('runCompleteHint')
+									: autoplaying
+										? t('pause')
+										: t('play')}
+								aria-label={autoplaying ? t('pause') : t('play')}
+								aria-pressed={autoplaying}
+								onclick={toggleAutoplay}
+							>
+								{#if autoplaying}
+									<svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true">
+										<rect x="3" y="2" width="3" height="10" rx="0.6" fill="currentColor" />
+										<rect x="8" y="2" width="3" height="10" rx="0.6" fill="currentColor" />
+									</svg>
+								{:else}
+									<svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true">
+										<path d="M3.5 2.2 11.4 7l-7.9 4.8V2.2Z" fill="currentColor" />
+									</svg>
+								{/if}
+							</button>
 							<button
 								class="advance-btn"
 								type="button"
@@ -846,6 +898,20 @@
 							>
 								{t('advanceToEnd')}
 							</button>
+							<div class="speed-group" role="group" aria-label={t('playbackGroup')}>
+								{#each speeds as speed (speed)}
+									<button
+										class={`speed-btn${autoplaySpeed === speed ? ' active' : ''}`}
+										type="button"
+										disabled={advanceTargets.length === 0}
+										aria-label={t('speedAria', { speed })}
+										aria-pressed={autoplaySpeed === speed}
+										onclick={() => (autoplaySpeed = speed)}
+									>
+										{speed}×
+									</button>
+								{/each}
+							</div>
 						</div>
 						{#if divergenceCount > 0}
 							<div class="ok-chip warn">
@@ -1743,6 +1809,50 @@
 	}
 
 	.advance-btn:disabled {
+		opacity: 0.45;
+		cursor: not-allowed;
+	}
+
+	.advance-btn.play-toggle {
+		width: 32px;
+		padding: 0;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.advance-btn.play-toggle.active {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: var(--accent-ink);
+	}
+
+	.speed-group {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		padding: 2px;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--panel);
+	}
+
+	.speed-btn {
+		height: 26px;
+		padding: 0 7px;
+		border: none;
+		border-radius: 5px;
+		background: transparent;
+		color: var(--muted);
+		font: 600 10.5px/1 var(--font-mono);
+	}
+
+	.speed-btn.active {
+		background: var(--accent-soft);
+		color: var(--text);
+	}
+
+	.speed-btn:disabled {
 		opacity: 0.45;
 		cursor: not-allowed;
 	}
