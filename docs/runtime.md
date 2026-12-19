@@ -1,4 +1,4 @@
-# Runtime, policy and checkpoints · Phases 5–6 implemented
+# Runtime, policy and checkpoints · Phases 5–6 and 13–14 implemented
 
 This layer turns the manual memory/cognition primitives into an executable
 simulation. It loads shared scenario files from
@@ -11,8 +11,9 @@ digest-bound checkpoint at every tick. No LLM or paid inference is used.
 
 - `POST /runs` takes `{version,run_id,scenario,branch}`. Executable scenarios
   are discovered from `packages/scenarios`: `forgotten-debt` (branches `rumor`
-  and `receipt`, last tick `10`) and the non-spatial `escrow-relay` (branches
-  `settled` and `delayed`, last tick `8`). Scenario IDs are validated against
+  and `receipt`, last tick `10`), the non-spatial `escrow-relay` (branches
+  `settled` and `delayed`, last tick `8`) and the non-spatial `harbor-works`
+  economy scenario (branches `steady` and `layoff`, last tick `8`). Scenario IDs are validated against
   a safe filename pattern; missing/invalid scenario files and unknown
   branches return `422`, unreadable/malformed files `503`. The run starts at
   `current_tick: 0` with the scenario seed, ticks per day, last tick and
@@ -54,6 +55,10 @@ event speaker) for `message` events.
 | `repay` | Transfer `amount` from borrower to lender; create `episodic` memories for visible lender (`I received <amount> units from <borrower> on day <tick>.`, `0.9`, `0.8`) and borrower (`I repaid <amount> units to <lender> on day <tick>.`, `0.8`, `0.5`); lender belief `loan_status=paid`, confidence `0.99`, evidence `payment_<lender>`, settling the pinned `<loan_id>_<lender>` memory; lender emotion `repayment` intensity `0.9`; lender relationship delta `+0.1`, `affection_delta +0.5`, `attraction_delta +0.2`, evidence `payment_<lender>` |
 | `observation` | Create an `episodic` memory for every visible agent with the event text, source `direct`, evidence `[event_id]`, importance/affect from the event (defaults `0.5`/`0.0`) |
 | `message` | Create a `social` memory for every visible agent with the event text, source `reported`, evidence `[event_id]`, importance/affect from the event (defaults `0.5`/`0.1`); no belief, trust or emotion revision, so hearsay cannot settle a loan. If the event has `expects_reply: true` and a visible non-speaker agent has a model profile, invoke that profile and append a `dialogue` event plus responder/recipient memories as described in [models.md](models.md) |
+| `hire` | Create an active job (`job_id` defaults to the event ID) with `employer`, `employee`, `wage`, `pay_every` (default `1`) starting at the event tick; employer/employee must be distinct known agents and a duplicate job ID returns `409`; direct memories for both (`0.7`) |
+| `fire` | End an active job at the event tick; direct memories for employer (`0.6`/`0.2`) and employee (`0.6`/`0.4`); unknown jobs return `422`, already-ended jobs `409` |
+| `wage` | Transfer `amount` from `from` to `to` and write direct wage memories (`0.6`/`0.1` payer, `0.7`/`0.3` payee); insufficient balance returns `409` and rolls back the tick |
+| `sell_property` | Require `property_id` owned by `from`; transfer `price` from buyer `to` to `from` and change ownership; direct memories for seller (`0.8`/`0.2`) and buyer (`0.8`/`0.3`); wrong owner/insufficient funds `409` |
 
 Emotion appraisal uses the Phase 4 formulas and the profile active at the tick
 (neutral `0.5` traits when no profile was set). At day end each tick runs the
@@ -72,6 +77,31 @@ With Ada configured on `local-policy-v1`, the tick-8 automatic reply is
 `reply_tranche_check_ada`. The engine contains no Jandaia geography, so the
 same deterministic policy, checkpoints and stream serve both scenarios.
 
+### Jobs, property and household economy (`harbor-works`)
+
+Scenarios may declare optional `jobs` (`id`, `employer`, `employee`, `wage`,
+`pay_every`, `start_tick`, `end_tick`) and `properties` (`id`, `title`,
+`owner`). They are validated at load/creation (`422` for unknown agents,
+duplicate IDs, non-positive wages/periods or blank titles) and inserted into
+`run_jobs`/`run_properties`, restored by forks and included in checkpoints.
+
+At each tick both engines process the tick's scenario and intervention events
+first, then compute automatic wages for active jobs whose schedule matches:
+`started_tick <= tick <= ended_tick` (when set) and
+`(tick - started_tick) % pay_every == 0`. Each payment is a deterministic
+`wage` event (`id: wage_<job_id>_<tick>`) recorded in `run_events` and the
+stream before maintenance/checkpoint entries, so firing a job at tick `T`
+stops payment at `T` and a job hired at `T` can pay at `T`. An employer
+without enough balance fails `/advance` with `409` and rolls back the tick.
+
+[`harbor-works`](../packages/scenarios/harbor-works.json) (`ines` employer,
+`tomas` baker, `lia` seasonal clerk; 8 ticks) starts with the `baker` job and
+the `bakery`/`cart` properties. Tick 1 hires `clerk` for Lia, tick 3 sells
+`cart` from Inês to Tomás for 300, and the `steady` branch keeps both jobs
+through tick 8 (final balances Inês 4900, Tomás 900, Lia 1300) while `layoff`
+fires `clerk` at tick 6 (Inês 5050, Tomás 900, Lia 1150). Total balance stays
+7100 in both branches.
+
 ## Checkpoints and state digest
 
 A checkpoint is written at creation (tick `0`) and after every processed tick
@@ -88,7 +118,7 @@ The snapshot is a normalized JSON document with:
 `version`, `scenario`, `branch`, `seed`, `ticks_per_day`, `tick`, `agents`,
 `perceptions`, `memories`, `memory_evidence`, `memory_unpins`, `beliefs`,
 `relationships`, `profiles`, `emotions`, `reflection_sources`,
-`model_profiles` and `events`.
+`model_profiles`, `events`, `jobs`, `properties` and active `slots`.
 
 All arrays are ordered deterministically (IDs, ticks, sequence), and the
 snapshot excludes run lineage (`run_id`, `parent_run_id`, `fork_tick`) and
@@ -172,9 +202,54 @@ agents return `404`; route/body mismatch `409`; invalid fields `422`.
   entry. Command effects participate in state digests, stream replay, fork and
   restart persistence like any committed update.
 
+### Participant slots and hand-back
+
+`POST /runs/{run_id}/slots/claim` and `/slots/release` take
+`{version:1,run_id,agent_id,controller}`. A slot is keyed by resident and
+controller (`1..128` printable ASCII) and stores `controller` and
+`claimed_tick`; the snapshot exposes active `slots` sorted by agent. Claim is
+allowed only before completion (`current_tick < last_tick`, otherwise `409`),
+is idempotent for the same controller, rejects a slot owned by another
+controller (`409`) and rejects one controller holding a second resident slot
+(`409`); missing run/agent returns `404`. Release requires the current
+controller (`409` otherwise) and is recorded even on a completed run. Both
+append a `slot_claim`/`slot_release` event to `run_events` and stream, rewrite
+the current-tick checkpoint/digest, and append a checkpoint stream entry.
+Forks restore active slots from the checkpoint.
+
+The Jandaia participant slot panel claims the bound resident through the BFF
+(which overwrites `controller` with the session `sub`, so a browser cannot
+claim for another account) and offers `Devolver controle`. That calls
+`POST /api/participant/hand-back` with `{engine,run_id}`: the BFF attempts the
+engine slot release and removes the run from the participant's membership
+allow-list immediately, so later API/WS requests for that run return `403`.
+
 The Jandaia participant composer exposes message/transfer controls for the
-bound resident; the BFF proxy allows participants to call only `commands` with
-their own `agent_id` and hides full-state digests.
+bound resident; the BFF proxy allows participants to call only `commands`,
+`slots/claim` and `slots/release` with their own `agent_id` and hides
+full-state digests and intervention metadata.
+
+### Administrator interventions
+
+`POST /runs/{run_id}/interventions` takes
+`{version:1,run_id,intervention_id,fork_run_id,tick,actor,origin,event,branch?}`.
+It creates a labeled fork from the parent checkpoint at `tick` (a fork of an
+intervention run inherits its provenance), validates `event` against the
+scenario agent IDs and event vocabulary, and requires the injected event's
+`tick` to be `tick+1 .. last_tick` and its ID to be new for the scenario and
+parent history. `actor` is `1..128` nonblank characters and `origin`
+`1..256`; the stored event is augmented with `actor`, `origin`,
+`intervention_id` and `source: "intervention"`. Run views expose
+`intervention: {id,actor,origin,event}` or `null`; the same request is
+idempotent on `fork_run_id`, conflicting payloads return `409`, invalid
+events/ticks return `422`. The parent run is never modified, the event is
+applied in order after scenario events at its tick and before automatic
+wages, and intervention runs are marked so paired experiments can exclude
+them.
+
+The Lab exposes an `Intervir` dialog (paired across both engines) and displays
+the intervention provenance plus jobs, properties, slots and balances in the
+society panel.
 
 ## Verification and limits
 
@@ -188,7 +263,12 @@ directions (including idempotency, conflicts and unknown-branch rejection);
 the non-spatial `escrow-relay` scenario on both branches with Ada's automatic
 reply, retirement and balances; participant `say`/`transfer` commands
 (idempotency, validation/rejection, snapshot/stream mutations and digest
-updates); explicit current checkpoint; and persistence across engine restarts.
+updates); `harbor-works` wages, property sale, hire/fire branches, memory
+texts and conservation; slot claim/release conflicts, idempotency, checkpoint
+rewrites and fork restore; interventions (idempotency/conflicts, event
+provenance, baseline immutability, inherited provenance and fork digest
+equality); explicit current checkpoint; and persistence across engine
+restarts.
 Responses and snapshots are compared canonically between Python and Rust.
 
 Limits: scenario files must stay under `packages/scenarios/` and use the
@@ -196,9 +276,13 @@ shared event vocabulary; the stream is also available over WebSocket
 ([websocket.md](websocket.md)), which polls PostgreSQL rather than using
 LISTEN/NOTIFY; branch-changing forks preserve parent state and only switch
 future events (earlier branch events are not replayed); participant commands
-are point-in-time messages/transfers without model auto-replies, property or
-jobs; checkpoints capture state at committed ticks (manual API changes can be
-re-captured with `POST /runs/{run_id}/checkpoints`); policy effects are
+are point-in-time messages/transfers (slots provide claim/release/hand-back
+but do not yet gate every engine command by controller); jobs cover
+deterministic wage schedules and property sales without markets, prices,
+rent or loans between arbitrary agents; interventions inject one event per
+fork and mark the run for benchmark exclusion without a separate benchmark
+runner; checkpoints capture state at committed ticks (manual API changes can
+be re-captured with `POST /runs/{run_id}/checkpoints`); policy effects are
 inspectable through state/query endpoints rather than expanded individually
 inside stream event payloads; and semantic embeddings, LLM dialogue/policies
 and WebSocket delivery remain future work.

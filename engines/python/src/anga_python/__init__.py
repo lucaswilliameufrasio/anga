@@ -6,7 +6,7 @@ import os
 import re
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, Literal, TypeGuard, cast
 
 import httpx
 import uvicorn
@@ -389,6 +389,54 @@ class CommandRequest(Strict):
     @classmethod
     def validate_ids(cls, value: str) -> str:
         return check_id(value)
+
+
+class SlotRequest(Strict):
+    version: int = Field(ge=1, le=1)
+    run_id: str
+    agent_id: str
+    controller: str
+
+    @field_validator("run_id", "agent_id", "controller")
+    @classmethod
+    def validate_ids(cls, value: str) -> str:
+        return check_id(value)
+
+
+class InterventionRequest(Strict):
+    version: int = Field(ge=1, le=1)
+    run_id: str
+    intervention_id: str
+    fork_run_id: str
+    tick: int = Field(ge=0, le=MAX_I32)
+    actor: str
+    origin: str
+    event: dict[str, Any]
+    branch: str | None = None
+
+    @field_validator("run_id", "intervention_id", "fork_run_id")
+    @classmethod
+    def validate_ids(cls, value: str) -> str:
+        return check_id(value)
+
+    @field_validator("branch")
+    @classmethod
+    def validate_branch(cls, value: str | None) -> str | None:
+        return check_id(value) if value is not None else None
+
+    @field_validator("actor")
+    @classmethod
+    def validate_actor(cls, value: str) -> str:
+        if not value.strip() or len(value) > 128:
+            raise ValueError("actor must be 1..128 nonblank characters")
+        return value
+
+    @field_validator("origin")
+    @classmethod
+    def validate_origin(cls, value: str) -> str:
+        if not value.strip() or len(value) > 256:
+            raise ValueError("origin must be 1..256 nonblank characters")
+        return value
 
 
 class StreamRequest(Strict):
@@ -1847,7 +1895,8 @@ async def query_emotion(run_id: str, request: Request):
 
 RUN_COLUMNS = (
     "run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, "
-    "parent_run_id, fork_tick"
+    "parent_run_id, fork_tick, intervention_id, intervention_actor, "
+    "intervention_origin, intervention_event"
 )
 
 
@@ -1894,6 +1943,7 @@ def load_scenario(name: str) -> dict[str, Any]:
         )
     ):
         raise HTTPException(422)
+    validate_scenario_society(scenario)
     return scenario
 
 
@@ -1903,6 +1953,236 @@ def scenario_events(scenario: dict[str, Any], branch: str) -> list[dict[str, Any
     events = list(scenario["events"]) + list(scenario["branches"][branch])
     events.sort(key=lambda event: event["tick"])
     return events
+
+
+EVENT_KINDS = {
+    "lend",
+    "overdue",
+    "repay",
+    "observation",
+    "message",
+    "hire",
+    "fire",
+    "wage",
+    "sell_property",
+}
+
+
+def is_json_int(value: Any) -> TypeGuard[int]:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def validate_visible_to(event: dict[str, Any], agent_ids: set[str]) -> None:
+    if "visible_to" not in event:
+        return
+    visible = event["visible_to"]
+    if (
+        not isinstance(visible, list)
+        or not visible
+        or any(not isinstance(item, str) or item not in agent_ids for item in visible)
+        or len(set(visible)) != len(visible)
+    ):
+        raise HTTPException(422)
+
+
+def validate_scenario_event(
+    event: dict[str, Any],
+    scenario: dict[str, Any],
+    min_tick: int,
+    max_tick: int,
+) -> None:
+    if not isinstance(event, dict):
+        raise HTTPException(422)
+    event_id = event.get("id")
+    tick = event.get("tick")
+    kind = event.get("kind")
+    if not isinstance(event_id, str) or not isinstance(kind, str):
+        raise HTTPException(422)
+    try:
+        check_id(event_id)
+    except ValueError:
+        raise HTTPException(422) from None
+    if kind not in EVENT_KINDS:
+        raise HTTPException(422)
+    if not is_json_int(tick) or tick < min_tick or tick > max_tick:
+        raise HTTPException(422)
+    agent_ids = {agent["id"] for agent in scenario["agents"]}
+    validate_visible_to(event, agent_ids)
+
+    def agent_id(key: str) -> str:
+        value = event.get(key)
+        if not isinstance(value, str) or value not in agent_ids:
+            raise HTTPException(422)
+        return value
+
+    def integer(key: str, minimum: int, maximum: int) -> int:
+        value = event.get(key)
+        if not is_json_int(value) or value < minimum or value > maximum:
+            raise HTTPException(422)
+        return int(value)
+
+    def text_value(key: str) -> str:
+        value = event.get(key)
+        if not isinstance(value, str) or not value.strip() or len(value) > MAX_TEXT:
+            raise HTTPException(422)
+        return value
+
+    def known_id(key: str) -> str:
+        value = event.get(key)
+        if not isinstance(value, str):
+            raise HTTPException(422)
+        try:
+            return check_id(value)
+        except ValueError:
+            raise HTTPException(422) from None
+
+    if kind == "lend":
+        if agent_id("from") == agent_id("to"):
+            raise HTTPException(422)
+        integer("amount", 1, 1_000_000_000)
+        due = integer("due_tick", 0, MAX_I32)
+        if due < tick:
+            raise HTTPException(422)
+    elif kind == "overdue":
+        known_id("loan_id")
+    elif kind == "repay":
+        known_id("loan_id")
+        integer("amount", 1, 1_000_000_000)
+    elif kind == "observation":
+        text_value("text")
+        for key in ("importance", "affect"):
+            if key in event:
+                value = event[key]
+                if (
+                    not isinstance(value, (int, float))
+                    or isinstance(value, bool)
+                    or not math.isfinite(value)
+                    or value < 0
+                    or value > 1
+                ):
+                    raise HTTPException(422)
+    elif kind == "message":
+        agent_id("speaker")
+        text_value("text")
+        if "subject_id" in event and event["subject_id"] is not None:
+            agent_id("subject_id")
+        if "expects_reply" in event and not isinstance(event["expects_reply"], bool):
+            raise HTTPException(422)
+    elif kind == "hire":
+        employer = agent_id("employer")
+        employee = agent_id("employee")
+        if employer == employee:
+            raise HTTPException(422)
+        integer("wage", 1, 1_000_000_000)
+        if "pay_every" in event:
+            integer("pay_every", 1, 1000)
+        if "job_id" in event:
+            known_id("job_id")
+    elif kind == "fire":
+        known_id("job_id")
+    elif kind == "sell_property":
+        known_id("property_id")
+        if agent_id("from") == agent_id("to"):
+            raise HTTPException(422)
+        integer("price", 0, 1_000_000_000)
+    elif kind == "wage":
+        if agent_id("from") == agent_id("to"):
+            raise HTTPException(422)
+        integer("amount", 1, 1_000_000_000)
+
+
+def validate_scenario_society(
+    scenario: dict[str, Any],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    agents = {agent["id"] for agent in scenario["agents"]}
+    jobs_raw = scenario.get("jobs", [])
+    properties_raw = scenario.get("properties", [])
+    if not isinstance(jobs_raw, list) or not isinstance(properties_raw, list):
+        raise HTTPException(422)
+    jobs: list[dict[str, Any]] = []
+    seen_jobs: set[str] = set()
+    for item in jobs_raw:
+        if not isinstance(item, dict):
+            raise HTTPException(422)
+        job_id = item.get("id")
+        if not isinstance(job_id, str):
+            raise HTTPException(422)
+        try:
+            check_id(job_id)
+        except ValueError:
+            raise HTTPException(422) from None
+        if job_id in seen_jobs:
+            raise HTTPException(422)
+        seen_jobs.add(job_id)
+        employer = item.get("employer")
+        employee = item.get("employee")
+        if (
+            not isinstance(employer, str)
+            or not isinstance(employee, str)
+            or employer not in agents
+            or employee not in agents
+            or employer == employee
+        ):
+            raise HTTPException(422)
+        wage = item.get("wage")
+        if not is_json_int(wage) or wage < 1 or wage > 1_000_000_000:
+            raise HTTPException(422)
+        pay_every = item.get("pay_every", 1)
+        if not is_json_int(pay_every) or pay_every < 1 or pay_every > 1000:
+            raise HTTPException(422)
+        start_tick = item.get("start_tick", 1)
+        if not is_json_int(start_tick) or start_tick < 0 or start_tick > MAX_I32:
+            raise HTTPException(422)
+        end_tick = item.get("end_tick")
+        if end_tick is not None and (
+            not is_json_int(end_tick) or end_tick < start_tick or end_tick > MAX_I32
+        ):
+            raise HTTPException(422)
+        jobs.append(
+            {
+                "id": job_id,
+                "employer": employer,
+                "employee": employee,
+                "wage": int(wage),
+                "pay_every": int(pay_every),
+                "start_tick": int(start_tick),
+                "end_tick": int(end_tick) if end_tick is not None else None,
+            }
+        )
+    properties: list[dict[str, Any]] = []
+    seen_properties: set[str] = set()
+    for item in properties_raw:
+        if not isinstance(item, dict):
+            raise HTTPException(422)
+        property_id = item.get("id")
+        title = item.get("title")
+        owner = item.get("owner")
+        if not isinstance(property_id, str) or not isinstance(title, str):
+            raise HTTPException(422)
+        try:
+            check_id(property_id)
+        except ValueError:
+            raise HTTPException(422) from None
+        if property_id in seen_properties:
+            raise HTTPException(422)
+        seen_properties.add(property_id)
+        if not title.strip() or len(title) > 200:
+            raise HTTPException(422)
+        if not isinstance(owner, str) or owner not in agents:
+            raise HTTPException(422)
+        properties.append({"id": property_id, "title": title, "owner": owner})
+    return jobs, properties
+
+
+def run_intervention_view(run_row) -> dict[str, Any] | None:
+    if run_row[9] is None:
+        return None
+    return {
+        "id": run_row[9],
+        "actor": run_row[10],
+        "origin": run_row[11],
+        "event": run_row[12],
+    }
 
 
 def run_view(run_row, agents) -> dict[str, Any]:
@@ -1918,6 +2198,7 @@ def run_view(run_row, agents) -> dict[str, Any]:
         "completed": run_row[6] == run_row[5],
         "parent_run_id": run_row[7],
         "fork_tick": run_row[8],
+        "intervention": run_intervention_view(run_row),
         "agents": [
             {"agent_id": row[0], "balance": row[1], "persona": row[2]} for row in agents
         ],
@@ -2141,6 +2422,51 @@ async def build_snapshot(conn, run_row, tick: int) -> dict[str, Any]:
             (run_id,),
         )
     ]
+    jobs = [
+        {
+            "job_id": row[0],
+            "employer_id": row[1],
+            "employee_id": row[2],
+            "wage": row[3],
+            "pay_every": row[4],
+            "started_tick": row[5],
+            "ended_tick": row[6],
+            "status": row[7],
+        }
+        for row in await fetch_all(
+            conn,
+            "SELECT job_id, employer_id, employee_id, wage, pay_every, "
+            "started_tick, ended_tick, status FROM run_jobs "
+            "WHERE run_id=%s ORDER BY job_id",
+            (run_id,),
+        )
+    ]
+    properties = [
+        {
+            "property_id": row[0],
+            "title": row[1],
+            "owner_id": row[2],
+        }
+        for row in await fetch_all(
+            conn,
+            "SELECT property_id, title, owner_id FROM run_properties "
+            "WHERE run_id=%s ORDER BY property_id",
+            (run_id,),
+        )
+    ]
+    slots = [
+        {
+            "agent_id": row[0],
+            "controller": row[1],
+            "claimed_tick": row[2],
+        }
+        for row in await fetch_all(
+            conn,
+            "SELECT agent_id, controller, claimed_tick FROM run_slots "
+            "WHERE run_id=%s ORDER BY agent_id",
+            (run_id,),
+        )
+    ]
     return {
         "version": 1,
         "scenario": run_row[1],
@@ -2160,6 +2486,9 @@ async def build_snapshot(conn, run_row, tick: int) -> dict[str, Any]:
         "reflection_sources": reflection_sources,
         "model_profiles": model_profiles,
         "events": events,
+        "jobs": jobs,
+        "properties": properties,
+        "slots": slots,
     }
 
 
@@ -2448,6 +2777,16 @@ async def transfer_balance(conn, run_id: str, sender: str, receiver: str, amount
     )
 
 
+async def ensure_agent_exists(conn, run_id: str, agent_id: str) -> None:
+    row = await fetch_one(
+        conn,
+        "SELECT 1 FROM run_agents WHERE run_id=%s AND agent_id=%s",
+        (run_id, agent_id),
+    )
+    if row is None:
+        raise HTTPException(422)
+
+
 async def process_runtime_event(
     conn,
     run_row,
@@ -2529,7 +2868,9 @@ async def process_runtime_event(
             lender_memory,
         )
     elif kind == "overdue":
-        loan = loans[event["loan_id"]]
+        loan = loans.get(event["loan_id"])
+        if loan is None:
+            raise HTTPException(422)
         lender = loan["from"]
         borrower = loan["to"]
         for agent_id in visible:
@@ -2590,7 +2931,9 @@ async def process_runtime_event(
             late_memory,
         )
     elif kind == "repay":
-        loan = loans[event["loan_id"]]
+        loan = loans.get(event["loan_id"])
+        if loan is None:
+            raise HTTPException(422)
         lender = loan["from"]
         borrower = loan["to"]
         amount = int(event["amount"])
@@ -2804,29 +3147,228 @@ async def process_runtime_event(
                             tick,
                             False,
                         )
+    elif kind == "wage":
+        sender = event["from"]
+        receiver = event["to"]
+        amount = int(event["amount"])
+        await ensure_agent_exists(conn, run_id, sender)
+        await ensure_agent_exists(conn, run_id, receiver)
+        await transfer_balance(conn, run_id, sender, receiver, amount)
+        for agent_id in (sender, receiver):
+            if agent_id == sender:
+                text = f"I paid {amount} units to {receiver} as wages."
+                importance, affect = 0.6, 0.1
+            else:
+                text = f"I received {amount} units from {sender} as wages."
+                importance, affect = 0.7, 0.3
+            await runtime_create_memory(
+                conn,
+                run_id,
+                f"{event_id}_{agent_id}",
+                agent_id,
+                "episodic",
+                text,
+                "direct",
+                [event_id],
+                importance,
+                affect,
+                tick,
+                False,
+            )
+    elif kind == "hire":
+        employer = event["employer"]
+        employee = event["employee"]
+        job_id = event.get("job_id", event_id)
+        wage = int(event["wage"])
+        pay_every = int(event.get("pay_every", 1))
+        await ensure_agent_exists(conn, run_id, employer)
+        await ensure_agent_exists(conn, run_id, employee)
+        if employer == employee or wage < 1 or pay_every < 1:
+            raise HTTPException(422)
+        existing_job = await fetch_one(
+            conn,
+            "SELECT 1 FROM run_jobs WHERE run_id=%s AND job_id=%s",
+            (run_id, job_id),
+        )
+        if existing_job is not None:
+            raise HTTPException(409)
+        await conn.execute(
+            "INSERT INTO run_jobs (run_id, job_id, employer_id, employee_id, "
+            "wage, pay_every, started_tick, ended_tick, status) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,NULL,'active')",
+            (run_id, job_id, employer, employee, wage, pay_every, tick),
+        )
+        for agent_id in (employer, employee):
+            if agent_id == employer:
+                text = (
+                    f"I hired {employee} for {wage} units every {pay_every} "
+                    f"tick(s) ({job_id})."
+                )
+                importance, affect = 0.7, 0.3
+            else:
+                text = (
+                    f"I now work for {employer} at {wage} units every "
+                    f"{pay_every} tick(s) ({job_id})."
+                )
+                importance, affect = 0.7, 0.4
+            await runtime_create_memory(
+                conn,
+                run_id,
+                f"{event_id}_{agent_id}",
+                agent_id,
+                "episodic",
+                text,
+                "direct",
+                [event_id],
+                importance,
+                affect,
+                tick,
+                False,
+            )
+    elif kind == "fire":
+        job = await fetch_one(
+            conn,
+            "SELECT employer_id, employee_id, status FROM run_jobs "
+            "WHERE run_id=%s AND job_id=%s",
+            (run_id, event["job_id"]),
+        )
+        if job is None:
+            raise HTTPException(422)
+        if job[2] != "active":
+            raise HTTPException(409)
+        employer, employee = job[0], job[1]
+        await conn.execute(
+            "UPDATE run_jobs SET status='ended', ended_tick=%s "
+            "WHERE run_id=%s AND job_id=%s",
+            (tick, run_id, event["job_id"]),
+        )
+        for agent_id in (employer, employee):
+            if agent_id == employer:
+                text = f"I ended {employee}'s job ({event['job_id']})."
+                importance, affect = 0.6, 0.2
+            else:
+                text = f"My job with {employer} ended ({event['job_id']})."
+                importance, affect = 0.6, 0.4
+            await runtime_create_memory(
+                conn,
+                run_id,
+                f"{event_id}_{agent_id}",
+                agent_id,
+                "episodic",
+                text,
+                "direct",
+                [event_id],
+                importance,
+                affect,
+                tick,
+                False,
+            )
+    elif kind == "sell_property":
+        prop = await fetch_one(
+            conn,
+            "SELECT owner_id, title FROM run_properties "
+            "WHERE run_id=%s AND property_id=%s",
+            (run_id, event["property_id"]),
+        )
+        if prop is None:
+            raise HTTPException(422)
+        seller = event["from"]
+        buyer = event["to"]
+        price = int(event["price"])
+        if prop[0] != seller or seller == buyer or price < 0:
+            raise HTTPException(409)
+        await ensure_agent_exists(conn, run_id, seller)
+        await ensure_agent_exists(conn, run_id, buyer)
+        await transfer_balance(conn, run_id, buyer, seller, price)
+        await conn.execute(
+            "UPDATE run_properties SET owner_id=%s WHERE run_id=%s AND property_id=%s",
+            (buyer, run_id, event["property_id"]),
+        )
+        for agent_id in (seller, buyer):
+            if agent_id == seller:
+                text = f"I sold {event['property_id']} to {buyer} for {price} units."
+                importance, affect = 0.8, 0.2
+            else:
+                text = (
+                    f"I bought {event['property_id']} from {seller} for {price} units."
+                )
+                importance, affect = 0.8, 0.3
+            await runtime_create_memory(
+                conn,
+                run_id,
+                f"{event_id}_{agent_id}",
+                agent_id,
+                "episodic",
+                text,
+                "direct",
+                [event_id],
+                importance,
+                affect,
+                tick,
+                False,
+            )
     else:
         raise HTTPException(422)
     return dialogues
 
 
-async def process_tick(
+async def scheduled_wage_events(conn, run_id: str, tick: int) -> list[dict[str, Any]]:
+    rows = await fetch_all(
+        conn,
+        "SELECT job_id, employer_id, employee_id, wage, pay_every, started_tick "
+        "FROM run_jobs WHERE run_id=%s AND status='active' "
+        "AND started_tick <= %s AND (ended_tick IS NULL OR ended_tick >= %s) "
+        "ORDER BY job_id",
+        (run_id, tick, tick),
+    )
+    events: list[dict[str, Any]] = []
+    for row in rows:
+        pay_every = int(row[4])
+        if (tick - int(row[5])) % pay_every != 0:
+            continue
+        events.append(
+            {
+                "id": f"wage_{row[0]}_{tick}",
+                "kind": "wage",
+                "tick": tick,
+                "job_id": row[0],
+                "from": row[1],
+                "to": row[2],
+                "amount": int(row[3]),
+                "visible_to": [row[1], row[2]],
+            }
+        )
+    return events
+
+
+async def apply_tick_event(
     conn,
-    run_row,
+    run_id: str,
     scenario: dict[str, Any],
-    events: list[dict[str, Any]],
+    all_events: list[dict[str, Any]],
     initial_trust: dict[tuple[str, str], float],
     tick: int,
+    event: dict[str, Any],
 ):
-    run_id = run_row[0]
-    await conn.execute(
-        "UPDATE runs SET current_tick=%s WHERE run_id=%s", (tick, run_id)
+    run_row = await get_run_row(conn, run_id)
+    if run_row is None:
+        raise HTTPException(503)
+    dialogues = await process_runtime_event(
+        conn, run_row, scenario, all_events, initial_trust, event
     )
-    for event in events:
-        if event["tick"] != tick:
-            continue
-        dialogues = await process_runtime_event(
-            conn, run_row, scenario, events, initial_trust, event
-        )
+    seq_row = await fetch_one(
+        conn,
+        "SELECT COALESCE(MAX(seq), 0) + 1 FROM run_events WHERE run_id=%s",
+        (run_id,),
+    )
+    seq = int(seq_row[0]) if seq_row else 1
+    await conn.execute(
+        "INSERT INTO run_events (run_id, seq, tick, event_id, kind, payload) "
+        "VALUES (%s,%s,%s,%s,%s,%s)",
+        (run_id, seq, tick, event["id"], event["kind"], Jsonb(event)),
+    )
+    await append_stream(conn, run_id, tick, "event", event)
+    for dialogue in dialogues:
         seq_row = await fetch_one(
             conn,
             "SELECT COALESCE(MAX(seq), 0) + 1 FROM run_events WHERE run_id=%s",
@@ -2836,29 +3378,45 @@ async def process_tick(
         await conn.execute(
             "INSERT INTO run_events (run_id, seq, tick, event_id, kind, payload) "
             "VALUES (%s,%s,%s,%s,%s,%s)",
-            (run_id, seq, tick, event["id"], event["kind"], Jsonb(event)),
+            (
+                run_id,
+                seq,
+                tick,
+                dialogue["id"],
+                "dialogue",
+                Jsonb(dialogue),
+            ),
         )
-        await append_stream(conn, run_id, tick, "event", event)
-        for dialogue in dialogues:
-            seq_row = await fetch_one(
-                conn,
-                "SELECT COALESCE(MAX(seq), 0) + 1 FROM run_events WHERE run_id=%s",
-                (run_id,),
-            )
-            seq = int(seq_row[0]) if seq_row else 1
-            await conn.execute(
-                "INSERT INTO run_events (run_id, seq, tick, event_id, kind, payload) "
-                "VALUES (%s,%s,%s,%s,%s,%s)",
-                (
-                    run_id,
-                    seq,
-                    tick,
-                    dialogue["id"],
-                    "dialogue",
-                    Jsonb(dialogue),
-                ),
-            )
-            await append_stream(conn, run_id, tick, "dialogue", dialogue)
+        await append_stream(conn, run_id, tick, "dialogue", dialogue)
+
+
+async def process_tick(
+    conn,
+    run_row,
+    scenario: dict[str, Any],
+    events: list[dict[str, Any]],
+    initial_trust: dict[tuple[str, str], float],
+    tick: int,
+    intervention_event: dict[str, Any] | None = None,
+):
+    run_id = run_row[0]
+    await conn.execute(
+        "UPDATE runs SET current_tick=%s WHERE run_id=%s", (tick, run_id)
+    )
+    all_events = list(events)
+    if intervention_event is not None:
+        all_events.append(intervention_event)
+    tick_events = [event for event in events if event["tick"] == tick]
+    if intervention_event is not None and intervention_event.get("tick") == tick:
+        tick_events.append(intervention_event)
+    for event in tick_events:
+        await apply_tick_event(
+            conn, run_id, scenario, all_events, initial_trust, tick, event
+        )
+    for event in await scheduled_wage_events(conn, run_id, tick):
+        await apply_tick_event(
+            conn, run_id, scenario, all_events, initial_trust, tick, event
+        )
     retired = await runtime_maintenance(conn, run_id, tick, int(run_row[4]))
     await append_stream(
         conn, run_id, tick, "maintenance", {"tick": tick, "retired": retired}
@@ -2894,6 +3452,8 @@ async def create_run(request: Request):
                 and existing[3] == seed
                 and existing[4] == ticks_per_day
                 and existing[5] == last_tick
+                and existing[7] is None
+                and existing[9] is None
             ):
                 return run_view(existing, await get_run_agents(conn, data.run_id))
             raise HTTPException(409)
@@ -2924,6 +3484,8 @@ async def create_run(request: Request):
                 and existing[3] == seed
                 and existing[4] == ticks_per_day
                 and existing[5] == last_tick
+                and existing[7] is None
+                and existing[9] is None
             ):
                 return run_view(existing, await get_run_agents(conn, data.run_id))
             raise HTTPException(409)
@@ -2937,6 +3499,30 @@ async def create_run(request: Request):
                     int(agent["balance"]),
                     agent.get("persona", ""),
                 ),
+            )
+        jobs, properties = validate_scenario_society(scenario)
+        for job in jobs:
+            await conn.execute(
+                "INSERT INTO run_jobs (run_id, job_id, employer_id, employee_id, "
+                "wage, pay_every, started_tick, ended_tick, status) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (
+                    data.run_id,
+                    job["id"],
+                    job["employer"],
+                    job["employee"],
+                    job["wage"],
+                    job["pay_every"],
+                    job["start_tick"],
+                    job["end_tick"],
+                    "active",
+                ),
+            )
+        for prop in properties:
+            await conn.execute(
+                "INSERT INTO run_properties (run_id, property_id, title, owner_id) "
+                "VALUES (%s,%s,%s,%s)",
+                (data.run_id, prop["id"], prop["title"], prop["owner"]),
             )
         run_row = await get_run_row(conn, data.run_id)
         if run_row is None:
@@ -2986,7 +3572,15 @@ async def advance_run(run_id: str, request: Request):
             }
             while run_row[6] < data.until_tick:
                 tick = run_row[6] + 1
-                await process_tick(conn, run_row, scenario, events, initial_trust, tick)
+                await process_tick(
+                    conn,
+                    run_row,
+                    scenario,
+                    events,
+                    initial_trust,
+                    tick,
+                    run_row[12] if isinstance(run_row[12], dict) else None,
+                )
                 run_row = await get_run_row(conn, run_id)
                 if run_row is None:
                     raise HTTPException(503)
@@ -3413,6 +4007,529 @@ async def run_command(run_id: str, request: Request):
         return command_response(data, tick)
 
 
+async def rewrite_current_checkpoint(conn, run_row, tick: int) -> str:
+    snapshot = await build_snapshot(conn, run_row, tick)
+    digest = state_digest(snapshot)
+    cursor = await conn.execute(
+        "UPDATE checkpoints SET state_digest=%s, snapshot=%s "
+        "WHERE run_id=%s AND tick=%s",
+        (digest, Jsonb(snapshot), run_row[0], tick),
+    )
+    if cursor.rowcount == 0:
+        await conn.execute(
+            "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) "
+            "VALUES (%s,%s,%s,%s)",
+            (run_row[0], tick, digest, Jsonb(snapshot)),
+        )
+    await append_stream(
+        conn,
+        run_row[0],
+        tick,
+        "checkpoint",
+        {"tick": tick, "state_digest": digest},
+    )
+    return digest
+
+
+async def record_slot_event(
+    conn,
+    run_id: str,
+    tick: int,
+    kind: str,
+    agent_id: str,
+    controller: str,
+    actor: str | None = None,
+) -> dict[str, Any]:
+    seq_row = await fetch_one(
+        conn,
+        "SELECT COALESCE(MAX(seq), 0) + 1 FROM run_events WHERE run_id=%s",
+        (run_id,),
+    )
+    seq = int(seq_row[0]) if seq_row else 1
+    event_id = f"{kind}_{agent_id}_{seq}"
+    payload: dict[str, Any] = {
+        "id": event_id,
+        "kind": kind,
+        "tick": tick,
+        "agent_id": agent_id,
+        "controller": controller,
+    }
+    if actor is not None:
+        payload["actor"] = actor
+    await conn.execute(
+        "INSERT INTO run_events (run_id, seq, tick, event_id, kind, payload) "
+        "VALUES (%s,%s,%s,%s,%s,%s)",
+        (run_id, seq, tick, event_id, kind, Jsonb(payload)),
+    )
+    await append_stream(conn, run_id, tick, "event", payload)
+    return payload
+
+
+def slot_response(
+    run_id: str,
+    agent_id: str,
+    controller: str,
+    status: str,
+    tick: int,
+    event_id: str | None = None,
+) -> dict[str, Any]:
+    response: dict[str, Any] = {
+        "version": 1,
+        "run_id": run_id,
+        "agent_id": agent_id,
+        "controller": controller,
+        "status": status,
+        "tick": tick,
+    }
+    if event_id is not None:
+        response["event_id"] = event_id
+    return response
+
+
+@app.post("/runs/{run_id}/slots/claim")
+async def claim_slot(run_id: str, request: Request):
+    payload = await read_json(request)
+    data = parse_model(SlotRequest, payload)
+    if data.run_id != run_id:
+        raise HTTPException(409)
+    async with request.app.state.pool.connection() as conn, conn.transaction():
+        run_row = await fetch_one(
+            conn,
+            f"SELECT {RUN_COLUMNS} FROM runs WHERE run_id=%s FOR UPDATE",
+            (run_id,),
+        )
+        if run_row is None:
+            raise HTTPException(404)
+        agents = await get_run_agents(conn, run_id)
+        if data.agent_id not in {row[0] for row in agents}:
+            raise HTTPException(404)
+        existing = await fetch_one(
+            conn,
+            "SELECT controller, claimed_tick FROM run_slots "
+            "WHERE run_id=%s AND agent_id=%s",
+            (run_id, data.agent_id),
+        )
+        tick = int(run_row[6])
+        if existing is not None:
+            if existing[0] == data.controller:
+                return slot_response(
+                    run_id, data.agent_id, data.controller, "claimed", tick
+                )
+            raise HTTPException(409)
+        if tick >= int(run_row[5]):
+            raise HTTPException(409)
+        other = await fetch_one(
+            conn,
+            "SELECT agent_id FROM run_slots WHERE run_id=%s AND controller=%s",
+            (run_id, data.controller),
+        )
+        if other is not None:
+            raise HTTPException(409)
+        await conn.execute(
+            "INSERT INTO run_slots (run_id, agent_id, controller, claimed_tick) "
+            "VALUES (%s,%s,%s,%s)",
+            (run_id, data.agent_id, data.controller, tick),
+        )
+        event = await record_slot_event(
+            conn, run_id, tick, "slot_claim", data.agent_id, data.controller
+        )
+        await rewrite_current_checkpoint(conn, run_row, tick)
+        return slot_response(
+            run_id,
+            data.agent_id,
+            data.controller,
+            "claimed",
+            tick,
+            str(event["id"]),
+        )
+
+
+@app.post("/runs/{run_id}/slots/release")
+async def release_slot(run_id: str, request: Request):
+    payload = await read_json(request)
+    data = parse_model(SlotRequest, payload)
+    if data.run_id != run_id:
+        raise HTTPException(409)
+    async with request.app.state.pool.connection() as conn, conn.transaction():
+        run_row = await fetch_one(
+            conn,
+            f"SELECT {RUN_COLUMNS} FROM runs WHERE run_id=%s FOR UPDATE",
+            (run_id,),
+        )
+        if run_row is None:
+            raise HTTPException(404)
+        agents = await get_run_agents(conn, run_id)
+        if data.agent_id not in {row[0] for row in agents}:
+            raise HTTPException(404)
+        existing = await fetch_one(
+            conn,
+            "SELECT controller FROM run_slots WHERE run_id=%s AND agent_id=%s",
+            (run_id, data.agent_id),
+        )
+        if existing is None or existing[0] != data.controller:
+            raise HTTPException(409)
+        tick = int(run_row[6])
+        await conn.execute(
+            "DELETE FROM run_slots WHERE run_id=%s AND agent_id=%s",
+            (run_id, data.agent_id),
+        )
+        event = await record_slot_event(
+            conn, run_id, tick, "slot_release", data.agent_id, data.controller
+        )
+        await rewrite_current_checkpoint(conn, run_row, tick)
+        return slot_response(
+            run_id,
+            data.agent_id,
+            data.controller,
+            "released",
+            tick,
+            str(event["id"]),
+        )
+
+
+async def create_fork_run(
+    conn,
+    parent,
+    fork_run_id: str,
+    tick: int,
+    branch: str | None,
+    intervention: tuple[str, str, str, dict[str, Any]] | None = None,
+):
+    run_id = parent[0]
+    scenario = load_scenario(parent[1])
+    target_branch = branch if branch is not None else parent[2]
+    if target_branch not in scenario["branches"]:
+        raise HTTPException(422)
+    branch_changed = target_branch != parent[2]
+    if intervention is not None:
+        effective_intervention = intervention
+    elif parent[9] is not None:
+        effective_intervention = (parent[9], parent[10], parent[11], parent[12])
+    else:
+        effective_intervention = None
+    existing = await get_run_row(conn, fork_run_id)
+    if existing is not None:
+        if (
+            existing[7] == run_id
+            and existing[8] == tick
+            and existing[2] == target_branch
+            and (
+                (effective_intervention is None and existing[9] is None)
+                or (
+                    effective_intervention is not None
+                    and existing[9] == effective_intervention[0]
+                    and existing[10] == effective_intervention[1]
+                    and existing[11] == effective_intervention[2]
+                    and existing[12] == effective_intervention[3]
+                )
+            )
+        ):
+            return run_view(existing, await get_run_agents(conn, fork_run_id))
+        raise HTTPException(409)
+    checkpoint = await fetch_one(
+        conn,
+        "SELECT state_digest, snapshot FROM checkpoints WHERE run_id=%s AND tick=%s",
+        (run_id, tick),
+    )
+    if checkpoint is None:
+        raise HTTPException(404)
+    snapshot = checkpoint[1]
+    if snapshot.get("tick") != tick or snapshot.get("scenario") != parent[1]:
+        raise HTTPException(503)
+    fork_digest = checkpoint[0]
+    if branch_changed:
+        snapshot = json.loads(json.dumps(snapshot))
+        snapshot["branch"] = target_branch
+        fork_digest = state_digest(snapshot)
+    await conn.execute(
+        "INSERT INTO runs (run_id, scenario, branch, seed, ticks_per_day, "
+        "last_tick, current_tick, parent_run_id, fork_tick, intervention_id, "
+        "intervention_actor, intervention_origin, intervention_event) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+        (
+            fork_run_id,
+            snapshot["scenario"],
+            target_branch,
+            int(snapshot["seed"]),
+            int(snapshot["ticks_per_day"]),
+            parent[5],
+            tick,
+            run_id,
+            tick,
+            effective_intervention[0] if effective_intervention else None,
+            effective_intervention[1] if effective_intervention else None,
+            effective_intervention[2] if effective_intervention else None,
+            Jsonb(effective_intervention[3]) if effective_intervention else None,
+        ),
+    )
+    for agent in snapshot["agents"]:
+        await conn.execute(
+            "INSERT INTO run_agents (run_id, agent_id, balance, persona) "
+            "VALUES (%s,%s,%s,%s)",
+            (
+                fork_run_id,
+                agent["agent_id"],
+                int(agent["balance"]),
+                agent["persona"],
+            ),
+        )
+    for item in snapshot.get("jobs", []):
+        await conn.execute(
+            "INSERT INTO run_jobs (run_id, job_id, employer_id, employee_id, "
+            "wage, pay_every, started_tick, ended_tick, status) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            (
+                fork_run_id,
+                item["job_id"],
+                item["employer_id"],
+                item["employee_id"],
+                item["wage"],
+                item["pay_every"],
+                item["started_tick"],
+                item["ended_tick"],
+                item["status"],
+            ),
+        )
+    for item in snapshot.get("properties", []):
+        await conn.execute(
+            "INSERT INTO run_properties (run_id, property_id, title, owner_id) "
+            "VALUES (%s,%s,%s,%s)",
+            (
+                fork_run_id,
+                item["property_id"],
+                item["title"],
+                item["owner_id"],
+            ),
+        )
+    for item in snapshot.get("slots", []):
+        await conn.execute(
+            "INSERT INTO run_slots (run_id, agent_id, controller, claimed_tick) "
+            "VALUES (%s,%s,%s,%s)",
+            (
+                fork_run_id,
+                item["agent_id"],
+                item["controller"],
+                item["claimed_tick"],
+            ),
+        )
+    for item in snapshot.get("model_profiles", []):
+        await conn.execute(
+            "INSERT INTO agent_model_profiles (run_id, agent_id, provider, "
+            "model, mode, cassette_id, updated_tick) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s)",
+            (
+                fork_run_id,
+                item["agent_id"],
+                item["provider"],
+                item["model"],
+                item["mode"],
+                item["cassette_id"],
+                item["updated_tick"],
+            ),
+        )
+    for item in snapshot["perceptions"]:
+        await conn.execute(
+            "INSERT INTO perceptions (run_id, agent_id, event_id, tick, "
+            "source, speaker, text) VALUES (%s,%s,%s,%s,%s,%s,%s)",
+            (
+                fork_run_id,
+                item["agent_id"],
+                item["event_id"],
+                item["tick"],
+                item["source"],
+                item["speaker"],
+                item["text"],
+            ),
+        )
+    for item in snapshot["memories"]:
+        embedding = embed(item["text"])
+        if embedding is None:
+            raise HTTPException(503)
+        await conn.execute(
+            "INSERT INTO memories (run_id, memory_id, agent_id, kind, text, "
+            "source, importance, affect, created_tick, pinned, retired_tick, "
+            "last_used_tick, embedding_model, embedding) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::vector)",
+            (
+                fork_run_id,
+                item["memory_id"],
+                item["agent_id"],
+                item["kind"],
+                item["text"],
+                item["source"],
+                item["importance"],
+                item["affect"],
+                item["created_tick"],
+                item["pinned"],
+                item["retired_tick"],
+                item["last_used_tick"],
+                item["embedding_model"],
+                vector_literal(embedding),
+            ),
+        )
+    for item in snapshot["memory_evidence"]:
+        await conn.execute(
+            "INSERT INTO memory_evidence (run_id, memory_id, agent_id, "
+            "event_id) VALUES (%s,%s,%s,%s)",
+            (
+                fork_run_id,
+                item["memory_id"],
+                item["agent_id"],
+                item["event_id"],
+            ),
+        )
+    for item in snapshot["memory_unpins"]:
+        await conn.execute(
+            "INSERT INTO memory_unpins (run_id, memory_id, agent_id, "
+            "unpinned_tick) VALUES (%s,%s,%s,%s)",
+            (
+                fork_run_id,
+                item["memory_id"],
+                item["agent_id"],
+                item["unpinned_tick"],
+            ),
+        )
+    for item in snapshot["beliefs"]:
+        await conn.execute(
+            "INSERT INTO beliefs (run_id, agent_id, subject_id, predicate, "
+            "value, confidence, evidence_memory_id, valid_from_tick, "
+            "valid_until_tick, settles_memory_id) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            (
+                fork_run_id,
+                item["agent_id"],
+                item["subject_id"],
+                item["predicate"],
+                item["value"],
+                item["confidence"],
+                item["evidence_memory_id"],
+                item["valid_from_tick"],
+                item["valid_until_tick"],
+                item["settles_memory_id"],
+            ),
+        )
+    for item in snapshot["relationships"]:
+        await conn.execute(
+            "INSERT INTO relationships (run_id, agent_id, target_id, "
+            "valid_from_tick, valid_until_tick, trust, affection, attraction, "
+            "delta, affection_delta, attraction_delta, evidence_memory_id) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            (
+                fork_run_id,
+                item["agent_id"],
+                item["target_id"],
+                item["valid_from_tick"],
+                item["valid_until_tick"],
+                item["trust"],
+                item["affection"],
+                item["attraction"],
+                item["delta"],
+                item["affection_delta"],
+                item["attraction_delta"],
+                item["evidence_memory_id"],
+            ),
+        )
+    for item in snapshot["profiles"]:
+        await conn.execute(
+            "INSERT INTO agent_profiles (run_id, agent_id, valid_from_tick, "
+            "valid_until_tick, openness, conscientiousness, extraversion, "
+            "agreeableness, neuroticism) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            (
+                fork_run_id,
+                item["agent_id"],
+                item["valid_from_tick"],
+                item["valid_until_tick"],
+                item["openness"],
+                item["conscientiousness"],
+                item["extraversion"],
+                item["agreeableness"],
+                item["neuroticism"],
+            ),
+        )
+    for item in snapshot["emotions"]:
+        await conn.execute(
+            "INSERT INTO emotion_states (run_id, agent_id, tick, ticks_per_day, "
+            "appraisal, intensity, source_memory_id, valence, arousal) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            (
+                fork_run_id,
+                item["agent_id"],
+                item["tick"],
+                item["ticks_per_day"],
+                item["appraisal"],
+                item["intensity"],
+                item["source_memory_id"],
+                item["valence"],
+                item["arousal"],
+            ),
+        )
+    for item in snapshot["reflection_sources"]:
+        await conn.execute(
+            "INSERT INTO reflection_sources (run_id, memory_id, agent_id, "
+            "supporting_memory_id) VALUES (%s,%s,%s,%s)",
+            (
+                fork_run_id,
+                item["memory_id"],
+                item["agent_id"],
+                item["supporting_memory_id"],
+            ),
+        )
+    for item in snapshot["events"]:
+        await conn.execute(
+            "INSERT INTO run_events (run_id, seq, tick, event_id, kind, payload) "
+            "VALUES (%s,%s,%s,%s,%s,%s)",
+            (
+                fork_run_id,
+                item["seq"],
+                item["tick"],
+                item["event_id"],
+                item["kind"],
+                Jsonb(item["payload"]),
+            ),
+        )
+    if branch_changed:
+        await conn.execute(
+            "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) "
+            "SELECT %s, tick, state_digest, snapshot FROM checkpoints "
+            "WHERE run_id=%s AND tick < %s",
+            (fork_run_id, run_id, tick),
+        )
+        await conn.execute(
+            "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) "
+            "VALUES (%s,%s,%s,%s)",
+            (fork_run_id, tick, fork_digest, Jsonb(snapshot)),
+        )
+    else:
+        await conn.execute(
+            "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) "
+            "SELECT %s, tick, state_digest, snapshot FROM checkpoints "
+            "WHERE run_id=%s AND tick <= %s",
+            (fork_run_id, run_id, tick),
+        )
+    await conn.execute(
+        "INSERT INTO run_stream (run_id, seq, tick, kind, payload) "
+        "SELECT %s, seq, tick, kind, payload FROM run_stream "
+        "WHERE run_id=%s AND tick <= %s ORDER BY seq",
+        (fork_run_id, run_id, tick),
+    )
+    if branch_changed:
+        await conn.execute(
+            "UPDATE run_stream SET payload=%s WHERE run_id=%s AND seq = ("
+            "SELECT MAX(seq) FROM run_stream "
+            "WHERE run_id=%s AND kind='checkpoint' AND tick=%s)",
+            (
+                Jsonb({"tick": tick, "state_digest": fork_digest}),
+                fork_run_id,
+                fork_run_id,
+                tick,
+            ),
+        )
+    fork_row = await get_run_row(conn, fork_run_id)
+    if fork_row is None:
+        raise HTTPException(503)
+    return run_view(fork_row, await get_run_agents(conn, fork_run_id))
+
+
 @app.post("/runs/{run_id}/fork")
 async def fork_run(run_id: str, request: Request):
     payload = await read_json(request)
@@ -3429,279 +4546,61 @@ async def fork_run(run_id: str, request: Request):
         )
         if parent is None:
             raise HTTPException(404)
+        return await create_fork_run(
+            conn, parent, data.fork_run_id, data.tick, data.branch
+        )
+
+
+@app.post("/runs/{run_id}/interventions")
+async def create_intervention(run_id: str, request: Request):
+    payload = await read_json(request)
+    data = parse_model(InterventionRequest, payload)
+    if data.run_id != run_id:
+        raise HTTPException(409)
+    if data.fork_run_id == run_id:
+        raise HTTPException(409)
+    async with request.app.state.pool.connection() as conn, conn.transaction():
+        parent = await fetch_one(
+            conn,
+            f"SELECT {RUN_COLUMNS} FROM runs WHERE run_id=%s FOR UPDATE",
+            (run_id,),
+        )
+        if parent is None:
+            raise HTTPException(404)
         scenario = load_scenario(parent[1])
         target_branch = data.branch if data.branch is not None else parent[2]
         if target_branch not in scenario["branches"]:
             raise HTTPException(422)
-        branch_changed = target_branch != parent[2]
-        existing = await get_run_row(conn, data.fork_run_id)
-        if existing is not None:
-            if (
-                existing[7] == run_id
-                and existing[8] == data.tick
-                and existing[2] == target_branch
-            ):
-                return run_view(existing, await get_run_agents(conn, data.fork_run_id))
-            raise HTTPException(409)
-        checkpoint = await fetch_one(
+        validate_scenario_event(data.event, scenario, data.tick + 1, int(parent[5]))
+        event_id = str(data.event["id"])
+        scenario_ids = {
+            str(item.get("id"))
+            for item in scenario["events"] + scenario["branches"][target_branch]
+        }
+        if event_id in scenario_ids:
+            raise HTTPException(422)
+        clash = await fetch_one(
             conn,
-            "SELECT state_digest, snapshot FROM checkpoints "
-            "WHERE run_id=%s AND tick=%s",
-            (run_id, data.tick),
+            "SELECT 1 FROM run_events WHERE run_id=%s AND event_id=%s",
+            (run_id, event_id),
         )
-        if checkpoint is None:
-            raise HTTPException(404)
-        snapshot = checkpoint[1]
-        if snapshot.get("tick") != data.tick or snapshot.get("scenario") != parent[1]:
-            raise HTTPException(503)
-        fork_digest = checkpoint[0]
-        if branch_changed:
-            snapshot = json.loads(json.dumps(snapshot))
-            snapshot["branch"] = target_branch
-            fork_digest = state_digest(snapshot)
-        await conn.execute(
-            "INSERT INTO runs (run_id, scenario, branch, seed, ticks_per_day, "
-            "last_tick, current_tick, parent_run_id, fork_tick) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-            (
-                data.fork_run_id,
-                snapshot["scenario"],
-                target_branch,
-                int(snapshot["seed"]),
-                int(snapshot["ticks_per_day"]),
-                parent[5],
-                data.tick,
-                run_id,
-                data.tick,
-            ),
+        if clash is not None:
+            raise HTTPException(422)
+        augmented = {
+            **data.event,
+            "actor": data.actor,
+            "origin": data.origin,
+            "intervention_id": data.intervention_id,
+            "source": "intervention",
+        }
+        return await create_fork_run(
+            conn,
+            parent,
+            data.fork_run_id,
+            data.tick,
+            data.branch,
+            (data.intervention_id, data.actor, data.origin, augmented),
         )
-        for agent in snapshot["agents"]:
-            await conn.execute(
-                "INSERT INTO run_agents (run_id, agent_id, balance, persona) "
-                "VALUES (%s,%s,%s,%s)",
-                (
-                    data.fork_run_id,
-                    agent["agent_id"],
-                    int(agent["balance"]),
-                    agent["persona"],
-                ),
-            )
-        for item in snapshot.get("model_profiles", []):
-            await conn.execute(
-                "INSERT INTO agent_model_profiles (run_id, agent_id, provider, "
-                "model, mode, cassette_id, updated_tick) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s)",
-                (
-                    data.fork_run_id,
-                    item["agent_id"],
-                    item["provider"],
-                    item["model"],
-                    item["mode"],
-                    item["cassette_id"],
-                    item["updated_tick"],
-                ),
-            )
-        for item in snapshot["perceptions"]:
-            await conn.execute(
-                "INSERT INTO perceptions (run_id, agent_id, event_id, tick, "
-                "source, speaker, text) VALUES (%s,%s,%s,%s,%s,%s,%s)",
-                (
-                    data.fork_run_id,
-                    item["agent_id"],
-                    item["event_id"],
-                    item["tick"],
-                    item["source"],
-                    item["speaker"],
-                    item["text"],
-                ),
-            )
-        for item in snapshot["memories"]:
-            embedding = embed(item["text"])
-            if embedding is None:
-                raise HTTPException(503)
-            await conn.execute(
-                "INSERT INTO memories (run_id, memory_id, agent_id, kind, text, "
-                "source, importance, affect, created_tick, pinned, retired_tick, "
-                "last_used_tick, embedding_model, embedding) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::vector)",
-                (
-                    data.fork_run_id,
-                    item["memory_id"],
-                    item["agent_id"],
-                    item["kind"],
-                    item["text"],
-                    item["source"],
-                    item["importance"],
-                    item["affect"],
-                    item["created_tick"],
-                    item["pinned"],
-                    item["retired_tick"],
-                    item["last_used_tick"],
-                    item["embedding_model"],
-                    vector_literal(embedding),
-                ),
-            )
-        for item in snapshot["memory_evidence"]:
-            await conn.execute(
-                "INSERT INTO memory_evidence (run_id, memory_id, agent_id, "
-                "event_id) VALUES (%s,%s,%s,%s)",
-                (
-                    data.fork_run_id,
-                    item["memory_id"],
-                    item["agent_id"],
-                    item["event_id"],
-                ),
-            )
-        for item in snapshot["memory_unpins"]:
-            await conn.execute(
-                "INSERT INTO memory_unpins (run_id, memory_id, agent_id, "
-                "unpinned_tick) VALUES (%s,%s,%s,%s)",
-                (
-                    data.fork_run_id,
-                    item["memory_id"],
-                    item["agent_id"],
-                    item["unpinned_tick"],
-                ),
-            )
-        for item in snapshot["beliefs"]:
-            await conn.execute(
-                "INSERT INTO beliefs (run_id, agent_id, subject_id, predicate, "
-                "value, confidence, evidence_memory_id, valid_from_tick, "
-                "valid_until_tick, settles_memory_id) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                (
-                    data.fork_run_id,
-                    item["agent_id"],
-                    item["subject_id"],
-                    item["predicate"],
-                    item["value"],
-                    item["confidence"],
-                    item["evidence_memory_id"],
-                    item["valid_from_tick"],
-                    item["valid_until_tick"],
-                    item["settles_memory_id"],
-                ),
-            )
-        for item in snapshot["relationships"]:
-            await conn.execute(
-                "INSERT INTO relationships (run_id, agent_id, target_id, "
-                "valid_from_tick, valid_until_tick, trust, affection, attraction, "
-                "delta, affection_delta, attraction_delta, evidence_memory_id) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                (
-                    data.fork_run_id,
-                    item["agent_id"],
-                    item["target_id"],
-                    item["valid_from_tick"],
-                    item["valid_until_tick"],
-                    item["trust"],
-                    item["affection"],
-                    item["attraction"],
-                    item["delta"],
-                    item["affection_delta"],
-                    item["attraction_delta"],
-                    item["evidence_memory_id"],
-                ),
-            )
-        for item in snapshot["profiles"]:
-            await conn.execute(
-                "INSERT INTO agent_profiles (run_id, agent_id, valid_from_tick, "
-                "valid_until_tick, openness, conscientiousness, extraversion, "
-                "agreeableness, neuroticism) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                (
-                    data.fork_run_id,
-                    item["agent_id"],
-                    item["valid_from_tick"],
-                    item["valid_until_tick"],
-                    item["openness"],
-                    item["conscientiousness"],
-                    item["extraversion"],
-                    item["agreeableness"],
-                    item["neuroticism"],
-                ),
-            )
-        for item in snapshot["emotions"]:
-            await conn.execute(
-                "INSERT INTO emotion_states (run_id, agent_id, tick, ticks_per_day, "
-                "appraisal, intensity, source_memory_id, valence, arousal) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                (
-                    data.fork_run_id,
-                    item["agent_id"],
-                    item["tick"],
-                    item["ticks_per_day"],
-                    item["appraisal"],
-                    item["intensity"],
-                    item["source_memory_id"],
-                    item["valence"],
-                    item["arousal"],
-                ),
-            )
-        for item in snapshot["reflection_sources"]:
-            await conn.execute(
-                "INSERT INTO reflection_sources (run_id, memory_id, agent_id, "
-                "supporting_memory_id) VALUES (%s,%s,%s,%s)",
-                (
-                    data.fork_run_id,
-                    item["memory_id"],
-                    item["agent_id"],
-                    item["supporting_memory_id"],
-                ),
-            )
-        for item in snapshot["events"]:
-            await conn.execute(
-                "INSERT INTO run_events (run_id, seq, tick, event_id, kind, payload) "
-                "VALUES (%s,%s,%s,%s,%s,%s)",
-                (
-                    data.fork_run_id,
-                    item["seq"],
-                    item["tick"],
-                    item["event_id"],
-                    item["kind"],
-                    Jsonb(item["payload"]),
-                ),
-            )
-        if branch_changed:
-            await conn.execute(
-                "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) "
-                "SELECT %s, tick, state_digest, snapshot FROM checkpoints "
-                "WHERE run_id=%s AND tick < %s",
-                (data.fork_run_id, run_id, data.tick),
-            )
-            await conn.execute(
-                "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) "
-                "VALUES (%s,%s,%s,%s)",
-                (data.fork_run_id, data.tick, fork_digest, Jsonb(snapshot)),
-            )
-        else:
-            await conn.execute(
-                "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) "
-                "SELECT %s, tick, state_digest, snapshot FROM checkpoints "
-                "WHERE run_id=%s AND tick <= %s",
-                (data.fork_run_id, run_id, data.tick),
-            )
-        await conn.execute(
-            "INSERT INTO run_stream (run_id, seq, tick, kind, payload) "
-            "SELECT %s, seq, tick, kind, payload FROM run_stream "
-            "WHERE run_id=%s AND tick <= %s ORDER BY seq",
-            (data.fork_run_id, run_id, data.tick),
-        )
-        if branch_changed:
-            await conn.execute(
-                "UPDATE run_stream SET payload=%s WHERE run_id=%s AND seq = ("
-                "SELECT MAX(seq) FROM run_stream "
-                "WHERE run_id=%s AND kind='checkpoint' AND tick=%s)",
-                (
-                    Jsonb({"tick": data.tick, "state_digest": fork_digest}),
-                    data.fork_run_id,
-                    data.fork_run_id,
-                    data.tick,
-                ),
-            )
-        fork_row = await get_run_row(conn, data.fork_run_id)
-        if fork_row is None:
-            raise HTTPException(503)
-        return run_view(fork_row, await get_run_agents(conn, data.fork_run_id))
 
 
 # Model providers, cassettes and structured responses — Phase 7 -----------

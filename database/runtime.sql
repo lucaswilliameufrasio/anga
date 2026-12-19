@@ -11,8 +11,18 @@ CREATE TABLE runs (
     current_tick integer NOT NULL DEFAULT 0 CHECK (current_tick >= 0),
     parent_run_id text REFERENCES runs (run_id),
     fork_tick integer CHECK (fork_tick IS NULL OR fork_tick >= 0),
+    intervention_id text,
+    intervention_actor text,
+    intervention_origin text,
+    intervention_event jsonb,
     CHECK (current_tick <= last_tick),
-    CHECK ((parent_run_id IS NULL) = (fork_tick IS NULL))
+    CHECK ((parent_run_id IS NULL) = (fork_tick IS NULL)),
+    CHECK (
+        (intervention_id IS NULL AND intervention_actor IS NULL
+            AND intervention_origin IS NULL AND intervention_event IS NULL)
+        OR (intervention_id IS NOT NULL AND intervention_actor IS NOT NULL
+            AND intervention_origin IS NOT NULL AND intervention_event IS NOT NULL)
+    )
 );
 
 CREATE TABLE run_agents (

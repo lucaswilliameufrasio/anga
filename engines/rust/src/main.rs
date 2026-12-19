@@ -90,8 +90,15 @@ type RunTuple = (
     i32,
     Option<String>,
     Option<i32>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<Value>,
 );
 type RunAgentTuple = (String, i32, String);
+type RunJobTuple = (String, String, String, i32, i32, i32, Option<i32>, String);
+type RunPropertyTuple = (String, String, String);
+type RunSlotTuple = (String, String, i32);
 type BeliefSnapshotTuple = (
     String,
     String,
@@ -386,6 +393,10 @@ struct Scenario {
     agents: Vec<ScenarioAgent>,
     #[serde(default)]
     initial_trust: Vec<TrustSeed>,
+    #[serde(default)]
+    jobs: Vec<ScenarioJob>,
+    #[serde(default)]
+    properties: Vec<ScenarioProperty>,
     events: Vec<Value>,
     branches: HashMap<String, Vec<Value>>,
 }
@@ -396,6 +407,27 @@ struct ScenarioAgent {
     balance: i32,
     #[serde(default)]
     persona: String,
+}
+
+#[derive(Deserialize, Clone)]
+struct ScenarioJob {
+    id: String,
+    employer: String,
+    employee: String,
+    wage: i32,
+    #[serde(default = "default_one")]
+    pay_every: i32,
+    #[serde(default = "default_one")]
+    start_tick: i32,
+    #[serde(default)]
+    end_tick: Option<i32>,
+}
+
+#[derive(Deserialize, Clone)]
+struct ScenarioProperty {
+    id: String,
+    title: String,
+    owner: String,
 }
 
 #[derive(Deserialize, Clone)]
@@ -461,6 +493,30 @@ struct CommandRequest {
     text: Option<String>,
     #[serde(default)]
     amount: Option<i32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SlotRequest {
+    version: u8,
+    run_id: String,
+    agent_id: String,
+    controller: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InterventionRequest {
+    version: u8,
+    run_id: String,
+    intervention_id: String,
+    fork_run_id: String,
+    tick: i32,
+    actor: String,
+    origin: String,
+    event: Value,
+    #[serde(default)]
+    branch: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -1026,7 +1082,7 @@ async fn decide(
     let saved = sqlx::query_scalar(
         "SELECT output FROM decisions WHERE run_id=$1 AND tick=$2 AND agent_id=$3",
     )
-    .bind(run)
+    .bind(&run)
     .bind(data.tick)
     .bind(data.agent_id)
     .fetch_one(&mut *tx)
@@ -2713,7 +2769,222 @@ fn load_scenario(name: &str) -> Result<Scenario, StatusCode> {
     {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
+    validate_scenario_society(&scenario)?;
     Ok(scenario)
+}
+
+fn validate_scenario_society(scenario: &Scenario) -> Result<(), StatusCode> {
+    let agents: HashSet<&str> = scenario
+        .agents
+        .iter()
+        .map(|agent| agent.id.as_str())
+        .collect();
+    let mut seen_jobs: HashSet<&str> = HashSet::new();
+    for job in &scenario.jobs {
+        if !valid_id(&job.id)
+            || !seen_jobs.insert(job.id.as_str())
+            || !agents.contains(job.employer.as_str())
+            || !agents.contains(job.employee.as_str())
+            || job.employer == job.employee
+            || job.wage < 1
+            || job.wage > 1_000_000_000
+            || !(1..=1000).contains(&job.pay_every)
+            || job.start_tick < 0
+            || job
+                .end_tick
+                .is_some_and(|end_tick| end_tick < job.start_tick)
+        {
+            return Err(StatusCode::UNPROCESSABLE_ENTITY);
+        }
+    }
+    let mut seen_properties: HashSet<&str> = HashSet::new();
+    for property in &scenario.properties {
+        if !valid_id(&property.id)
+            || !seen_properties.insert(property.id.as_str())
+            || property.title.trim().is_empty()
+            || property.title.chars().count() > 200
+            || !agents.contains(property.owner.as_str())
+        {
+            return Err(StatusCode::UNPROCESSABLE_ENTITY);
+        }
+    }
+    Ok(())
+}
+
+fn validate_event_visible(event: &Value, agents: &HashSet<&str>) -> Result<(), StatusCode> {
+    let Some(value) = event.get("visible_to") else {
+        return Ok(());
+    };
+    let Some(items) = value.as_array() else {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    };
+    let mut seen: HashSet<&str> = HashSet::new();
+    if items.is_empty() {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    for item in items {
+        let Some(id) = item.as_str() else {
+            return Err(StatusCode::UNPROCESSABLE_ENTITY);
+        };
+        if !agents.contains(id) || !seen.insert(id) {
+            return Err(StatusCode::UNPROCESSABLE_ENTITY);
+        }
+    }
+    Ok(())
+}
+
+fn validate_scenario_event(
+    event: &Value,
+    scenario: &Scenario,
+    min_tick: i32,
+    max_tick: i32,
+) -> Result<(), StatusCode> {
+    let Some(object) = event.as_object() else {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    };
+    let Some(event_id) = object.get("id").and_then(Value::as_str) else {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    };
+    let Some(kind) = object.get("kind").and_then(Value::as_str) else {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    };
+    if !valid_id(event_id)
+        || !one_of(
+            kind,
+            &[
+                "lend",
+                "overdue",
+                "repay",
+                "observation",
+                "message",
+                "hire",
+                "fire",
+                "wage",
+                "sell_property",
+            ],
+        )
+    {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let tick = object
+        .get("tick")
+        .and_then(Value::as_i64)
+        .ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
+    if tick < i64::from(min_tick) || tick > i64::from(max_tick) {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let agents: HashSet<&str> = scenario
+        .agents
+        .iter()
+        .map(|agent| agent.id.as_str())
+        .collect();
+    validate_event_visible(event, &agents)?;
+    let agent_id = |key: &str| -> Result<&str, StatusCode> {
+        let value = event.get(key).and_then(Value::as_str).unwrap_or("");
+        if agents.contains(value) {
+            Ok(value)
+        } else {
+            Err(StatusCode::UNPROCESSABLE_ENTITY)
+        }
+    };
+    let integer = |key: &str, minimum: i64, maximum: i64| -> Result<i64, StatusCode> {
+        let value = event
+            .get(key)
+            .and_then(Value::as_i64)
+            .ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
+        if value < minimum || value > maximum {
+            return Err(StatusCode::UNPROCESSABLE_ENTITY);
+        }
+        Ok(value)
+    };
+    let text_value = |key: &str| -> Result<(), StatusCode> {
+        let value = event.get(key).and_then(Value::as_str).unwrap_or("");
+        if value.trim().is_empty() || !valid_text(value, 10_000) {
+            return Err(StatusCode::UNPROCESSABLE_ENTITY);
+        }
+        Ok(())
+    };
+    let known_id = |key: &str| -> Result<(), StatusCode> {
+        let value = event.get(key).and_then(Value::as_str).unwrap_or("");
+        if valid_id(value) {
+            Ok(())
+        } else {
+            Err(StatusCode::UNPROCESSABLE_ENTITY)
+        }
+    };
+    match kind {
+        "lend" => {
+            if agent_id("from")? == agent_id("to")? {
+                return Err(StatusCode::UNPROCESSABLE_ENTITY);
+            }
+            integer("amount", 1, 1_000_000_000)?;
+            let due = integer("due_tick", 0, i64::from(i32::MAX))?;
+            if due < tick {
+                return Err(StatusCode::UNPROCESSABLE_ENTITY);
+            }
+        }
+        "overdue" => known_id("loan_id")?,
+        "repay" => {
+            known_id("loan_id")?;
+            integer("amount", 1, 1_000_000_000)?;
+        }
+        "observation" => {
+            text_value("text")?;
+            for key in ["importance", "affect"] {
+                if let Some(value) = event.get(key) {
+                    let Some(number) = value.as_f64() else {
+                        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+                    };
+                    if !number.is_finite() || !(0.0..=1.0).contains(&number) {
+                        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+                    }
+                }
+            }
+        }
+        "message" => {
+            agent_id("speaker")?;
+            text_value("text")?;
+            if let Some(subject) = event.get("subject_id")
+                && !subject.is_null()
+                && !subject.as_str().is_some_and(|id| agents.contains(id))
+            {
+                return Err(StatusCode::UNPROCESSABLE_ENTITY);
+            }
+            if let Some(expects_reply) = event.get("expects_reply")
+                && !expects_reply.is_boolean()
+            {
+                return Err(StatusCode::UNPROCESSABLE_ENTITY);
+            }
+        }
+        "hire" => {
+            if agent_id("employer")? == agent_id("employee")? {
+                return Err(StatusCode::UNPROCESSABLE_ENTITY);
+            }
+            integer("wage", 1, 1_000_000_000)?;
+            if event.get("pay_every").is_some() {
+                integer("pay_every", 1, 1000)?;
+            }
+            if event.get("job_id").is_some() {
+                known_id("job_id")?;
+            }
+        }
+        "fire" => known_id("job_id")?,
+        "sell_property" => {
+            known_id("property_id")?;
+            if agent_id("from")? == agent_id("to")? {
+                return Err(StatusCode::UNPROCESSABLE_ENTITY);
+            }
+            integer("price", 0, 1_000_000_000)?;
+        }
+        "wage" => {
+            if agent_id("from")? == agent_id("to")? {
+                return Err(StatusCode::UNPROCESSABLE_ENTITY);
+            }
+            integer("amount", 1, 1_000_000_000)?;
+        }
+        _ => return Err(StatusCode::UNPROCESSABLE_ENTITY),
+    }
+    Ok(())
 }
 
 fn event_tick(event: &Value) -> i32 {
@@ -2769,6 +3040,12 @@ fn run_view(run: &RunTuple, agents: &[RunAgentTuple]) -> Value {
             json!({"agent_id": agent_id, "balance": balance, "persona": persona})
         })
         .collect();
+    let intervention = match (&run.9, &run.10, &run.11, &run.12) {
+        (Some(id), Some(actor), Some(origin), Some(event)) => {
+            json!({"id": id, "actor": actor, "origin": origin, "event": event})
+        }
+        _ => Value::Null,
+    };
     json!({
         "version": 1,
         "run_id": run.0,
@@ -2781,6 +3058,7 @@ fn run_view(run: &RunTuple, agents: &[RunAgentTuple]) -> Value {
         "completed": run.6 == run.5,
         "parent_run_id": run.7,
         "fork_tick": run.8,
+        "intervention": intervention,
         "agents": agent_values,
     })
 }
@@ -2790,7 +3068,7 @@ async fn get_run_row(
     run_id: &str,
 ) -> Result<Option<RunTuple>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick FROM runs WHERE run_id=$1",
+        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event FROM runs WHERE run_id=$1",
     )
     .bind(run_id)
     .fetch_optional(&mut *conn)
@@ -3006,6 +3284,46 @@ async fn build_snapshot(
             json!({"seq": seq, "tick": tick, "event_id": event_id, "kind": kind, "payload": payload})
         })
         .collect();
+    let job_rows: Vec<RunJobTuple> = sqlx::query_as(
+        "SELECT job_id, employer_id, employee_id, wage, pay_every, started_tick, ended_tick, status FROM run_jobs WHERE run_id=$1 ORDER BY job_id",
+    )
+    .bind(run_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let jobs: Vec<Value> = job_rows
+        .into_iter()
+        .map(|row| {
+            json!({
+                "job_id": row.0, "employer_id": row.1, "employee_id": row.2,
+                "wage": row.3, "pay_every": row.4, "started_tick": row.5,
+                "ended_tick": row.6, "status": row.7,
+            })
+        })
+        .collect();
+    let property_rows: Vec<RunPropertyTuple> = sqlx::query_as(
+        "SELECT property_id, title, owner_id FROM run_properties WHERE run_id=$1 ORDER BY property_id",
+    )
+    .bind(run_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let properties: Vec<Value> = property_rows
+        .into_iter()
+        .map(|(property_id, title, owner_id)| {
+            json!({"property_id": property_id, "title": title, "owner_id": owner_id})
+        })
+        .collect();
+    let slot_rows: Vec<RunSlotTuple> = sqlx::query_as(
+        "SELECT agent_id, controller, claimed_tick FROM run_slots WHERE run_id=$1 ORDER BY agent_id",
+    )
+    .bind(run_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let slots: Vec<Value> = slot_rows
+        .into_iter()
+        .map(|(agent_id, controller, claimed_tick)| {
+            json!({"agent_id": agent_id, "controller": controller, "claimed_tick": claimed_tick})
+        })
+        .collect();
     Ok(json!({
         "version": 1,
         "scenario": run_row.1,
@@ -3025,6 +3343,9 @@ async fn build_snapshot(
         "reflection_sources": reflection_sources,
         "model_profiles": model_profiles,
         "events": events,
+        "jobs": jobs,
+        "properties": properties,
+        "slots": slots,
     }))
 }
 
@@ -3843,9 +4164,340 @@ async fn process_runtime_event(
                 }
             }
         }
+        "wage" => {
+            let sender = event_str(event, "from");
+            let receiver = event_str(event, "to");
+            let amount = event_i32(event, "amount").unwrap_or(0);
+            ensure_agent_exists(conn, run_id, &sender).await?;
+            ensure_agent_exists(conn, run_id, &receiver).await?;
+            transfer_balance(conn, run_id, &sender, &receiver, amount).await?;
+            for agent_id in [&sender, &receiver] {
+                let (text, importance, affect) = if agent_id == &sender {
+                    (
+                        format!("I paid {amount} units to {receiver} as wages."),
+                        0.6,
+                        0.1,
+                    )
+                } else {
+                    (
+                        format!("I received {amount} units from {sender} as wages."),
+                        0.7,
+                        0.3,
+                    )
+                };
+                runtime_create_memory(
+                    conn,
+                    run_id,
+                    &format!("{event_id}_{agent_id}"),
+                    agent_id,
+                    "episodic",
+                    &text,
+                    "direct",
+                    std::slice::from_ref(&event_id),
+                    importance,
+                    affect,
+                    tick,
+                    false,
+                )
+                .await?;
+            }
+        }
+        "hire" => {
+            let employer = event_str(event, "employer");
+            let employee = event_str(event, "employee");
+            let job_id = event
+                .get("job_id")
+                .and_then(Value::as_str)
+                .map_or_else(|| event_id.clone(), str::to_string);
+            let wage = event_i32(event, "wage").unwrap_or(0);
+            let pay_every = event_i32(event, "pay_every").unwrap_or(1);
+            ensure_agent_exists(conn, run_id, &employer).await?;
+            ensure_agent_exists(conn, run_id, &employee).await?;
+            if employer == employee || wage < 1 || pay_every < 1 {
+                return Err(StatusCode::UNPROCESSABLE_ENTITY);
+            }
+            let existing_job: Option<String> =
+                sqlx::query_scalar("SELECT job_id FROM run_jobs WHERE run_id=$1 AND job_id=$2")
+                    .bind(run_id)
+                    .bind(&job_id)
+                    .fetch_optional(&mut *conn)
+                    .await
+                    .map_err(unavailable)?;
+            if existing_job.is_some() {
+                return Err(StatusCode::CONFLICT);
+            }
+            sqlx::query(
+                "INSERT INTO run_jobs (run_id, job_id, employer_id, employee_id, wage, pay_every, started_tick, ended_tick, status) VALUES ($1,$2,$3,$4,$5,$6,$7,NULL,'active')",
+            )
+            .bind(run_id)
+            .bind(&job_id)
+            .bind(&employer)
+            .bind(&employee)
+            .bind(wage)
+            .bind(pay_every)
+            .bind(tick)
+            .execute(&mut *conn)
+            .await
+            .map_err(unavailable)?;
+            for agent_id in [&employer, &employee] {
+                let (text, importance, affect) = if agent_id == &employer {
+                    (
+                        format!(
+                            "I hired {employee} for {wage} units every {pay_every} tick(s) ({job_id})."
+                        ),
+                        0.7,
+                        0.3,
+                    )
+                } else {
+                    (
+                        format!(
+                            "I now work for {employer} at {wage} units every {pay_every} tick(s) ({job_id})."
+                        ),
+                        0.7,
+                        0.4,
+                    )
+                };
+                runtime_create_memory(
+                    conn,
+                    run_id,
+                    &format!("{event_id}_{agent_id}"),
+                    agent_id,
+                    "episodic",
+                    &text,
+                    "direct",
+                    std::slice::from_ref(&event_id),
+                    importance,
+                    affect,
+                    tick,
+                    false,
+                )
+                .await?;
+            }
+        }
+        "fire" => {
+            let job_id = event_str(event, "job_id");
+            let job: Option<(String, String, String)> = sqlx::query_as(
+                "SELECT employer_id, employee_id, status FROM run_jobs WHERE run_id=$1 AND job_id=$2",
+            )
+            .bind(run_id)
+            .bind(&job_id)
+            .fetch_optional(&mut *conn)
+            .await
+            .map_err(unavailable)?;
+            let Some((employer, employee, status)) = job else {
+                return Err(StatusCode::UNPROCESSABLE_ENTITY);
+            };
+            if status != "active" {
+                return Err(StatusCode::CONFLICT);
+            }
+            sqlx::query(
+                "UPDATE run_jobs SET status='ended', ended_tick=$1 WHERE run_id=$2 AND job_id=$3",
+            )
+            .bind(tick)
+            .bind(run_id)
+            .bind(&job_id)
+            .execute(&mut *conn)
+            .await
+            .map_err(unavailable)?;
+            for agent_id in [&employer, &employee] {
+                let (text, importance, affect) = if agent_id == &employer {
+                    (format!("I ended {employee}'s job ({job_id})."), 0.6, 0.2)
+                } else {
+                    (
+                        format!("My job with {employer} ended ({job_id})."),
+                        0.6,
+                        0.4,
+                    )
+                };
+                runtime_create_memory(
+                    conn,
+                    run_id,
+                    &format!("{event_id}_{agent_id}"),
+                    agent_id,
+                    "episodic",
+                    &text,
+                    "direct",
+                    std::slice::from_ref(&event_id),
+                    importance,
+                    affect,
+                    tick,
+                    false,
+                )
+                .await?;
+            }
+        }
+        "sell_property" => {
+            let property_id = event_str(event, "property_id");
+            let property: Option<(String, String)> = sqlx::query_as(
+                "SELECT owner_id, title FROM run_properties WHERE run_id=$1 AND property_id=$2",
+            )
+            .bind(run_id)
+            .bind(&property_id)
+            .fetch_optional(&mut *conn)
+            .await
+            .map_err(unavailable)?;
+            let Some((owner, _title)) = property else {
+                return Err(StatusCode::UNPROCESSABLE_ENTITY);
+            };
+            let seller = event_str(event, "from");
+            let buyer = event_str(event, "to");
+            let price = event_i32(event, "price").unwrap_or(0);
+            if owner != seller || seller == buyer || price < 0 {
+                return Err(StatusCode::CONFLICT);
+            }
+            ensure_agent_exists(conn, run_id, &seller).await?;
+            ensure_agent_exists(conn, run_id, &buyer).await?;
+            transfer_balance(conn, run_id, &buyer, &seller, price).await?;
+            sqlx::query("UPDATE run_properties SET owner_id=$1 WHERE run_id=$2 AND property_id=$3")
+                .bind(&buyer)
+                .bind(run_id)
+                .bind(&property_id)
+                .execute(&mut *conn)
+                .await
+                .map_err(unavailable)?;
+            for agent_id in [&seller, &buyer] {
+                let (text, importance, affect) = if agent_id == &seller {
+                    (
+                        format!("I sold {property_id} to {buyer} for {price} units."),
+                        0.8,
+                        0.2,
+                    )
+                } else {
+                    (
+                        format!("I bought {property_id} from {seller} for {price} units."),
+                        0.8,
+                        0.3,
+                    )
+                };
+                runtime_create_memory(
+                    conn,
+                    run_id,
+                    &format!("{event_id}_{agent_id}"),
+                    agent_id,
+                    "episodic",
+                    &text,
+                    "direct",
+                    std::slice::from_ref(&event_id),
+                    importance,
+                    affect,
+                    tick,
+                    false,
+                )
+                .await?;
+            }
+        }
         _ => return Err(StatusCode::UNPROCESSABLE_ENTITY),
     }
     Ok(dialogues)
+}
+
+async fn ensure_agent_exists(
+    conn: &mut PgConnection,
+    run_id: &str,
+    agent_id: &str,
+) -> Result<(), StatusCode> {
+    let exists: Option<i32> =
+        sqlx::query_scalar("SELECT 1 FROM run_agents WHERE run_id=$1 AND agent_id=$2")
+            .bind(run_id)
+            .bind(agent_id)
+            .fetch_optional(&mut *conn)
+            .await
+            .map_err(unavailable)?;
+    if exists.is_none() {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    Ok(())
+}
+
+async fn scheduled_wage_events(
+    conn: &mut PgConnection,
+    run_id: &str,
+    tick: i32,
+) -> Result<Vec<Value>, StatusCode> {
+    let rows: Vec<(String, String, String, i32, i32, i32)> = sqlx::query_as(
+        "SELECT job_id, employer_id, employee_id, wage, pay_every, started_tick FROM run_jobs WHERE run_id=$1 AND status='active' AND started_tick <= $2 AND (ended_tick IS NULL OR ended_tick >= $2) ORDER BY job_id",
+    )
+    .bind(run_id)
+    .bind(tick)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(unavailable)?;
+    let mut events = Vec::new();
+    for (job_id, employer, employee, wage, pay_every, started_tick) in rows {
+        if (tick - started_tick) % pay_every != 0 {
+            continue;
+        }
+        events.push(json!({
+            "id": format!("wage_{job_id}_{tick}"),
+            "kind": "wage",
+            "tick": tick,
+            "job_id": job_id,
+            "from": employer.clone(),
+            "to": employee.clone(),
+            "amount": wage,
+            "visible_to": [employer, employee],
+        }));
+    }
+    Ok(events)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn apply_tick_event(
+    conn: &mut PgConnection,
+    run_id: &str,
+    scenario: &Scenario,
+    all_events: &[Value],
+    initial_trust: &HashMap<(String, String), f64>,
+    tick: i32,
+    event: &Value,
+) -> Result<(), StatusCode> {
+    let dialogues =
+        process_runtime_event(conn, run_id, scenario, all_events, initial_trust, event).await?;
+    let seq: i32 =
+        sqlx::query_scalar("SELECT COALESCE(MAX(seq), 0) + 1 FROM run_events WHERE run_id=$1")
+            .bind(run_id)
+            .fetch_one(&mut *conn)
+            .await
+            .map_err(unavailable)?;
+    sqlx::query(
+        "INSERT INTO run_events (run_id, seq, tick, event_id, kind, payload) VALUES ($1,$2,$3,$4,$5,$6)",
+    )
+    .bind(run_id)
+    .bind(seq)
+    .bind(tick)
+    .bind(event_str(event, "id"))
+    .bind(event_str(event, "kind"))
+    .bind(event.clone())
+    .execute(&mut *conn)
+    .await
+    .map_err(unavailable)?;
+    append_stream(conn, run_id, tick, "event", event.clone())
+        .await
+        .map_err(unavailable)?;
+    for dialogue in dialogues {
+        let seq: i32 =
+            sqlx::query_scalar("SELECT COALESCE(MAX(seq), 0) + 1 FROM run_events WHERE run_id=$1")
+                .bind(run_id)
+                .fetch_one(&mut *conn)
+                .await
+                .map_err(unavailable)?;
+        sqlx::query(
+            "INSERT INTO run_events (run_id, seq, tick, event_id, kind, payload) VALUES ($1,$2,$3,$4,$5,$6)",
+        )
+        .bind(run_id)
+        .bind(seq)
+        .bind(tick)
+        .bind(val_str(&dialogue, "id"))
+        .bind("dialogue")
+        .bind(dialogue.clone())
+        .execute(&mut *conn)
+        .await
+        .map_err(unavailable)?;
+        append_stream(conn, run_id, tick, "dialogue", dialogue)
+            .await
+            .map_err(unavailable)?;
+    }
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3856,6 +4508,7 @@ async fn process_tick(
     events: &[Value],
     initial_trust: &HashMap<(String, String), f64>,
     tick: i32,
+    intervention_event: Option<&Value>,
 ) -> Result<(), StatusCode> {
     let run_id = run_row.0.clone();
     sqlx::query("UPDATE runs SET current_tick=$1 WHERE run_id=$2")
@@ -3864,57 +4517,43 @@ async fn process_tick(
         .execute(&mut *conn)
         .await
         .map_err(unavailable)?;
-    for event in events {
-        if event_tick(event) != tick {
-            continue;
-        }
-        let dialogues =
-            process_runtime_event(conn, &run_id, scenario, events, initial_trust, event).await?;
-        let seq: i32 =
-            sqlx::query_scalar("SELECT COALESCE(MAX(seq), 0) + 1 FROM run_events WHERE run_id=$1")
-                .bind(&run_id)
-                .fetch_one(&mut *conn)
-                .await
-                .map_err(unavailable)?;
-        sqlx::query(
-            "INSERT INTO run_events (run_id, seq, tick, event_id, kind, payload) VALUES ($1,$2,$3,$4,$5,$6)",
+    let mut all_events: Vec<Value> = events.to_vec();
+    if let Some(intervention) = intervention_event {
+        all_events.push(intervention.clone());
+    }
+    let mut tick_events: Vec<Value> = events
+        .iter()
+        .filter(|event| event_tick(event) == tick)
+        .cloned()
+        .collect();
+    if let Some(intervention) = intervention_event
+        && event_tick(intervention) == tick
+    {
+        tick_events.push(intervention.clone());
+    }
+    for event in &tick_events {
+        apply_tick_event(
+            conn,
+            &run_id,
+            scenario,
+            &all_events,
+            initial_trust,
+            tick,
+            event,
         )
-        .bind(&run_id)
-        .bind(seq)
-        .bind(tick)
-        .bind(event_str(event, "id"))
-        .bind(event_str(event, "kind"))
-        .bind(event.clone())
-        .execute(&mut *conn)
-        .await
-        .map_err(unavailable)?;
-        append_stream(conn, &run_id, tick, "event", event.clone())
-            .await
-            .map_err(unavailable)?;
-        for dialogue in dialogues {
-            let seq: i32 = sqlx::query_scalar(
-                "SELECT COALESCE(MAX(seq), 0) + 1 FROM run_events WHERE run_id=$1",
-            )
-            .bind(&run_id)
-            .fetch_one(&mut *conn)
-            .await
-            .map_err(unavailable)?;
-            sqlx::query(
-                "INSERT INTO run_events (run_id, seq, tick, event_id, kind, payload) VALUES ($1,$2,$3,$4,$5,$6)",
-            )
-            .bind(&run_id)
-            .bind(seq)
-            .bind(tick)
-            .bind(val_str(&dialogue, "id"))
-            .bind("dialogue")
-            .bind(dialogue.clone())
-            .execute(&mut *conn)
-            .await
-            .map_err(unavailable)?;
-            append_stream(conn, &run_id, tick, "dialogue", dialogue)
-                .await
-                .map_err(unavailable)?;
-        }
+        .await?;
+    }
+    for event in scheduled_wage_events(conn, &run_id, tick).await? {
+        apply_tick_event(
+            conn,
+            &run_id,
+            scenario,
+            &all_events,
+            initial_trust,
+            tick,
+            &event,
+        )
+        .await?;
     }
     let retired = runtime_maintenance(conn, &run_id, tick, run_row.4).await?;
     append_stream(
@@ -4011,6 +4650,8 @@ async fn create_run(
             && existing.3 == scenario.seed
             && existing.4 == scenario.ticks_per_day
             && existing.5 == scenario.last_tick
+            && existing.7.is_none()
+            && existing.9.is_none()
         {
             let agents = get_run_agents(&mut tx, &data.run_id)
                 .await
@@ -4047,6 +4688,8 @@ async fn create_run(
             && existing.3 == scenario.seed
             && existing.4 == scenario.ticks_per_day
             && existing.5 == scenario.last_tick
+            && existing.7.is_none()
+            && existing.9.is_none()
         {
             let agents = get_run_agents(&mut tx, &data.run_id)
                 .await
@@ -4064,6 +4707,34 @@ async fn create_run(
         .bind(&agent.id)
         .bind(agent.balance)
         .bind(&agent.persona)
+        .execute(&mut *tx)
+        .await
+        .map_err(unavailable)?;
+    }
+    for job in &scenario.jobs {
+        sqlx::query(
+            "INSERT INTO run_jobs (run_id, job_id, employer_id, employee_id, wage, pay_every, started_tick, ended_tick, status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'active')",
+        )
+        .bind(&data.run_id)
+        .bind(&job.id)
+        .bind(&job.employer)
+        .bind(&job.employee)
+        .bind(job.wage)
+        .bind(job.pay_every)
+        .bind(job.start_tick)
+        .bind(job.end_tick)
+        .execute(&mut *tx)
+        .await
+        .map_err(unavailable)?;
+    }
+    for property in &scenario.properties {
+        sqlx::query(
+            "INSERT INTO run_properties (run_id, property_id, title, owner_id) VALUES ($1,$2,$3,$4)",
+        )
+        .bind(&data.run_id)
+        .bind(&property.id)
+        .bind(&property.title)
+        .bind(&property.owner)
         .execute(&mut *tx)
         .await
         .map_err(unavailable)?;
@@ -4132,7 +4803,7 @@ async fn advance_run(
     }
     let mut tx = db.begin().await.map_err(unavailable)?;
     let mut run_row: RunTuple = sqlx::query_as(
-        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick FROM runs WHERE run_id=$1 FOR UPDATE",
+        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event FROM runs WHERE run_id=$1 FOR UPDATE",
     )
     .bind(&run)
     .fetch_optional(&mut *tx)
@@ -4152,7 +4823,16 @@ async fn advance_run(
             .collect();
         while run_row.6 < data.until_tick {
             let tick = run_row.6 + 1;
-            process_tick(&mut tx, &run_row, &scenario, &events, &initial_trust, tick).await?;
+            process_tick(
+                &mut tx,
+                &run_row,
+                &scenario,
+                &events,
+                &initial_trust,
+                tick,
+                run_row.12.as_ref(),
+            )
+            .await?;
             run_row = get_run_row(&mut tx, &run)
                 .await
                 .map_err(unavailable)?
@@ -4216,7 +4896,7 @@ async fn create_current_checkpoint(
     }
     let mut tx = db.begin().await.map_err(unavailable)?;
     let run_row: RunTuple = sqlx::query_as(
-        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick FROM runs WHERE run_id=$1 FOR UPDATE",
+        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event FROM runs WHERE run_id=$1 FOR UPDATE",
     )
     .bind(&run)
     .fetch_optional(&mut *tx)
@@ -4532,7 +5212,7 @@ async fn run_command(
     }
     let mut tx = db.begin().await.map_err(unavailable)?;
     let run_row: RunTuple = sqlx::query_as(
-        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick FROM runs WHERE run_id=$1 FOR UPDATE",
+        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event FROM runs WHERE run_id=$1 FOR UPDATE",
     )
     .bind(&run)
     .fetch_optional(&mut *tx)
@@ -4761,35 +5441,107 @@ async fn run_command(
 }
 
 #[allow(clippy::too_many_lines)]
-async fn fork_run(
-    State(db): State<PgPool>,
-    Path(run): Path<String>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> Reply {
-    check_headers(&headers)?;
-    let data: ForkRequest =
-        serde_json::from_slice(&body).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
-    if data.version != 1 || !valid_id(&data.run_id) || !valid_id(&data.fork_run_id) || data.tick < 0
-    {
-        return Err(StatusCode::UNPROCESSABLE_ENTITY);
-    }
-    if data
-        .branch
-        .as_deref()
-        .is_some_and(|branch| !valid_id(branch))
-    {
-        return Err(StatusCode::UNPROCESSABLE_ENTITY);
-    }
-    if data.run_id != run || data.fork_run_id == run {
-        return Err(StatusCode::CONFLICT);
-    }
-    let mut tx = db.begin().await.map_err(unavailable)?;
-    let parent: RunTuple = sqlx::query_as(
-        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick FROM runs WHERE run_id=$1 FOR UPDATE",
+struct InterventionSpec {
+    id: String,
+    actor: String,
+    origin: String,
+    event: Value,
+}
+
+async fn rewrite_current_checkpoint(
+    conn: &mut PgConnection,
+    run_row: &RunTuple,
+    tick: i32,
+) -> Result<String, StatusCode> {
+    let snapshot = build_snapshot(&mut *conn, run_row, tick)
+        .await
+        .map_err(unavailable)?;
+    let digest = state_digest(&snapshot);
+    let updated = sqlx::query(
+        "UPDATE checkpoints SET state_digest=$1, snapshot=$2 WHERE run_id=$3 AND tick=$4",
     )
-    .bind(&run)
-    .fetch_optional(&mut *tx)
+    .bind(&digest)
+    .bind(&snapshot)
+    .bind(&run_row.0)
+    .bind(tick)
+    .execute(&mut *conn)
+    .await
+    .map_err(unavailable)?;
+    if updated.rows_affected() == 0 {
+        sqlx::query(
+            "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) VALUES ($1,$2,$3,$4)",
+        )
+        .bind(&run_row.0)
+        .bind(tick)
+        .bind(&digest)
+        .bind(&snapshot)
+        .execute(&mut *conn)
+        .await
+        .map_err(unavailable)?;
+    }
+    append_stream(
+        conn,
+        &run_row.0,
+        tick,
+        "checkpoint",
+        json!({"tick": tick, "state_digest": digest}),
+    )
+    .await
+    .map_err(unavailable)?;
+    Ok(digest)
+}
+
+async fn record_slot_event(
+    conn: &mut PgConnection,
+    run_id: &str,
+    tick: i32,
+    kind: &str,
+    agent_id: &str,
+    controller: &str,
+) -> Result<Value, StatusCode> {
+    let seq: i32 =
+        sqlx::query_scalar("SELECT COALESCE(MAX(seq), 0) + 1 FROM run_events WHERE run_id=$1")
+            .bind(run_id)
+            .fetch_one(&mut *conn)
+            .await
+            .map_err(unavailable)?;
+    let event_id = format!("{kind}_{agent_id}_{seq}");
+    let payload = json!({
+        "id": event_id,
+        "kind": kind,
+        "tick": tick,
+        "agent_id": agent_id,
+        "controller": controller,
+    });
+    sqlx::query(
+        "INSERT INTO run_events (run_id, seq, tick, event_id, kind, payload) VALUES ($1,$2,$3,$4,$5,$6)",
+    )
+    .bind(run_id)
+    .bind(seq)
+    .bind(tick)
+    .bind(&event_id)
+    .bind(kind)
+    .bind(&payload)
+    .execute(&mut *conn)
+    .await
+    .map_err(unavailable)?;
+    append_stream(conn, run_id, tick, "event", payload.clone())
+        .await
+        .map_err(unavailable)?;
+    Ok(payload)
+}
+
+async fn create_fork_run(
+    conn: &mut PgConnection,
+    run: &str,
+    data: &ForkRequest,
+    intervention: Option<&InterventionSpec>,
+) -> Result<Value, StatusCode> {
+    let parent: RunTuple = sqlx::query_as(
+        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event FROM runs WHERE run_id=$1 FOR UPDATE",
+    )
+    .bind(run)
+    .fetch_optional(&mut *conn)
     .await
     .map_err(unavailable)?
     .ok_or(StatusCode::NOT_FOUND)?;
@@ -4799,28 +5551,60 @@ async fn fork_run(
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
     let branch_changed = target_branch != parent.2;
-    if let Some(existing) = get_run_row(&mut tx, &data.fork_run_id)
+    let effective_intervention: Option<(String, String, String, Value)> =
+        if let Some(spec) = intervention {
+            Some((
+                spec.id.clone(),
+                spec.actor.clone(),
+                spec.origin.clone(),
+                spec.event.clone(),
+            ))
+        } else if let (Some(id), Some(actor), Some(origin), Some(event)) =
+            (&parent.9, &parent.10, &parent.11, &parent.12)
+        {
+            Some((id.clone(), actor.clone(), origin.clone(), event.clone()))
+        } else {
+            None
+        };
+    if let Some(existing) = get_run_row(&mut *conn, &data.fork_run_id)
         .await
         .map_err(unavailable)?
     {
-        if existing.7.as_deref() == Some(run.as_str())
+        let same_intervention = match (
+            &effective_intervention,
+            &existing.9,
+            &existing.10,
+            &existing.11,
+            &existing.12,
+        ) {
+            (None, None, _, _, _) => true,
+            (
+                Some((id, actor, origin, event)),
+                Some(rid),
+                Some(ractor),
+                Some(rorigin),
+                Some(revent),
+            ) => id == rid && actor == ractor && origin == rorigin && event == revent,
+            _ => false,
+        };
+        if existing.7.as_deref() == Some(run)
             && existing.8 == Some(data.tick)
             && existing.2 == target_branch
+            && same_intervention
         {
-            let agents = get_run_agents(&mut tx, &data.fork_run_id)
+            let agents = get_run_agents(&mut *conn, &data.fork_run_id)
                 .await
                 .map_err(unavailable)?;
-            tx.commit().await.map_err(unavailable)?;
-            return ok_json(&run_view(&existing, &agents));
+            return Ok(run_view(&existing, &agents));
         }
         return Err(StatusCode::CONFLICT);
     }
     let checkpoint: Option<(String, Value)> = sqlx::query_as(
         "SELECT state_digest, snapshot FROM checkpoints WHERE run_id=$1 AND tick=$2",
     )
-    .bind(&run)
+    .bind(run)
     .bind(data.tick)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut *conn)
     .await
     .map_err(unavailable)?;
     let (original_digest, mut snapshot) = checkpoint.ok_or(StatusCode::NOT_FOUND)?;
@@ -4837,7 +5621,7 @@ async fn fork_run(
         original_digest
     };
     sqlx::query(
-        "INSERT INTO runs (run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+        "INSERT INTO runs (run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",
     )
     .bind(&data.fork_run_id)
     .bind(val_str(&snapshot, "scenario"))
@@ -4846,9 +5630,13 @@ async fn fork_run(
     .bind(val_i32(&snapshot, "ticks_per_day"))
     .bind(parent.5)
     .bind(data.tick)
-    .bind(&run)
+    .bind(run)
     .bind(data.tick)
-    .execute(&mut *tx)
+    .bind(effective_intervention.as_ref().map(|item| item.0.clone()))
+    .bind(effective_intervention.as_ref().map(|item| item.1.clone()))
+    .bind(effective_intervention.as_ref().map(|item| item.2.clone()))
+    .bind(effective_intervention.as_ref().map(|item| item.3.clone()))
+    .execute(&mut *conn)
     .await
     .map_err(unavailable)?;
     if let Some(agents) = snapshot.get("agents").and_then(Value::as_array) {
@@ -4860,7 +5648,54 @@ async fn fork_run(
             .bind(val_str(agent, "agent_id"))
             .bind(val_i32(agent, "balance"))
             .bind(val_str(agent, "persona"))
-            .execute(&mut *tx)
+            .execute(&mut *conn)
+            .await
+            .map_err(unavailable)?;
+        }
+    }
+    if let Some(items) = snapshot.get("jobs").and_then(Value::as_array) {
+        for item in items {
+            sqlx::query(
+                "INSERT INTO run_jobs (run_id, job_id, employer_id, employee_id, wage, pay_every, started_tick, ended_tick, status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+            )
+            .bind(&data.fork_run_id)
+            .bind(val_str(item, "job_id"))
+            .bind(val_str(item, "employer_id"))
+            .bind(val_str(item, "employee_id"))
+            .bind(val_i32(item, "wage"))
+            .bind(val_i32(item, "pay_every"))
+            .bind(val_i32(item, "started_tick"))
+            .bind(val_opt_i32(item, "ended_tick"))
+            .bind(val_str(item, "status"))
+            .execute(&mut *conn)
+            .await
+            .map_err(unavailable)?;
+        }
+    }
+    if let Some(items) = snapshot.get("properties").and_then(Value::as_array) {
+        for item in items {
+            sqlx::query(
+                "INSERT INTO run_properties (run_id, property_id, title, owner_id) VALUES ($1,$2,$3,$4)",
+            )
+            .bind(&data.fork_run_id)
+            .bind(val_str(item, "property_id"))
+            .bind(val_str(item, "title"))
+            .bind(val_str(item, "owner_id"))
+            .execute(&mut *conn)
+            .await
+            .map_err(unavailable)?;
+        }
+    }
+    if let Some(items) = snapshot.get("slots").and_then(Value::as_array) {
+        for item in items {
+            sqlx::query(
+                "INSERT INTO run_slots (run_id, agent_id, controller, claimed_tick) VALUES ($1,$2,$3,$4)",
+            )
+            .bind(&data.fork_run_id)
+            .bind(val_str(item, "agent_id"))
+            .bind(val_str(item, "controller"))
+            .bind(val_i32(item, "claimed_tick"))
+            .execute(&mut *conn)
             .await
             .map_err(unavailable)?;
         }
@@ -4878,7 +5713,7 @@ async fn fork_run(
             .bind(val_str(item, "mode"))
             .bind(&cassette_id)
             .bind(val_i32(item, "updated_tick"))
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await
             .map_err(unavailable)?;
         }
@@ -4897,7 +5732,7 @@ async fn fork_run(
             .bind(val_str(item, "source"))
             .bind(&speaker)
             .bind(&text)
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await
             .map_err(unavailable)?;
         }
@@ -4924,7 +5759,7 @@ async fn fork_run(
             .bind(val_opt_i32(item, "last_used_tick"))
             .bind(val_str(item, "embedding_model"))
             .bind(embedding_literal)
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await
             .map_err(unavailable)?;
         }
@@ -4938,7 +5773,7 @@ async fn fork_run(
             .bind(val_str(item, "memory_id"))
             .bind(val_str(item, "agent_id"))
             .bind(val_str(item, "event_id"))
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await
             .map_err(unavailable)?;
         }
@@ -4952,7 +5787,7 @@ async fn fork_run(
             .bind(val_str(item, "memory_id"))
             .bind(val_str(item, "agent_id"))
             .bind(val_i32(item, "unpinned_tick"))
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await
             .map_err(unavailable)?;
         }
@@ -4973,7 +5808,7 @@ async fn fork_run(
             .bind(val_i32(item, "valid_from_tick"))
             .bind(val_opt_i32(item, "valid_until_tick"))
             .bind(&settles)
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await
             .map_err(unavailable)?;
         }
@@ -4995,7 +5830,7 @@ async fn fork_run(
             .bind(val_f64(item, "affection_delta"))
             .bind(val_f64(item, "attraction_delta"))
             .bind(val_str(item, "evidence_memory_id"))
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await
             .map_err(unavailable)?;
         }
@@ -5014,7 +5849,7 @@ async fn fork_run(
             .bind(val_f64(item, "extraversion"))
             .bind(val_f64(item, "agreeableness"))
             .bind(val_f64(item, "neuroticism"))
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await
             .map_err(unavailable)?;
         }
@@ -5033,7 +5868,7 @@ async fn fork_run(
             .bind(val_str(item, "source_memory_id"))
             .bind(val_f64(item, "valence"))
             .bind(val_f64(item, "arousal"))
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await
             .map_err(unavailable)?;
         }
@@ -5047,7 +5882,7 @@ async fn fork_run(
             .bind(val_str(item, "memory_id"))
             .bind(val_str(item, "agent_id"))
             .bind(val_str(item, "supporting_memory_id"))
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await
             .map_err(unavailable)?;
         }
@@ -5063,7 +5898,7 @@ async fn fork_run(
             .bind(val_str(item, "event_id"))
             .bind(val_str(item, "kind"))
             .bind(item.get("payload").cloned().unwrap_or(Value::Null))
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await
             .map_err(unavailable)?;
         }
@@ -5073,9 +5908,9 @@ async fn fork_run(
             "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) SELECT $1, tick, state_digest, snapshot FROM checkpoints WHERE run_id=$2 AND tick < $3",
         )
         .bind(&data.fork_run_id)
-        .bind(&run)
+        .bind(run)
         .bind(data.tick)
-        .execute(&mut *tx)
+        .execute(&mut *conn)
         .await
         .map_err(unavailable)?;
         sqlx::query(
@@ -5085,7 +5920,7 @@ async fn fork_run(
         .bind(data.tick)
         .bind(&fork_digest)
         .bind(snapshot.clone())
-        .execute(&mut *tx)
+        .execute(&mut *conn)
         .await
         .map_err(unavailable)?;
     } else {
@@ -5093,9 +5928,9 @@ async fn fork_run(
             "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) SELECT $1, tick, state_digest, snapshot FROM checkpoints WHERE run_id=$2 AND tick <= $3",
         )
         .bind(&data.fork_run_id)
-        .bind(&run)
+        .bind(run)
         .bind(data.tick)
-        .execute(&mut *tx)
+        .execute(&mut *conn)
         .await
         .map_err(unavailable)?;
     }
@@ -5103,9 +5938,9 @@ async fn fork_run(
         "INSERT INTO run_stream (run_id, seq, tick, kind, payload) SELECT $1, seq, tick, kind, payload FROM run_stream WHERE run_id=$2 AND tick <= $3 ORDER BY seq",
     )
     .bind(&data.fork_run_id)
-    .bind(&run)
+    .bind(run)
     .bind(data.tick)
-    .execute(&mut *tx)
+    .execute(&mut *conn)
     .await
     .map_err(unavailable)?;
     if branch_changed {
@@ -5115,19 +5950,331 @@ async fn fork_run(
         .bind(data.tick)
         .bind(&fork_digest)
         .bind(&data.fork_run_id)
-        .execute(&mut *tx)
+        .execute(&mut *conn)
         .await
         .map_err(unavailable)?;
     }
-    let fork_row = get_run_row(&mut tx, &data.fork_run_id)
+    let fork_row = get_run_row(&mut *conn, &data.fork_run_id)
         .await
         .map_err(unavailable)?
         .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-    let agents = get_run_agents(&mut tx, &data.fork_run_id)
+    let agents = get_run_agents(&mut *conn, &data.fork_run_id)
         .await
         .map_err(unavailable)?;
+    Ok(run_view(&fork_row, &agents))
+}
+
+#[allow(clippy::too_many_lines)]
+async fn fork_run(
+    State(db): State<PgPool>,
+    Path(run): Path<String>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Reply {
+    check_headers(&headers)?;
+    let data: ForkRequest =
+        serde_json::from_slice(&body).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
+    if data.version != 1 || !valid_id(&data.run_id) || !valid_id(&data.fork_run_id) || data.tick < 0
+    {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    if data
+        .branch
+        .as_deref()
+        .is_some_and(|branch| !valid_id(branch))
+    {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    if data.run_id != run || data.fork_run_id == run {
+        return Err(StatusCode::CONFLICT);
+    }
+    let mut tx = db.begin().await.map_err(unavailable)?;
+    let view = create_fork_run(&mut tx, &run, &data, None).await?;
     tx.commit().await.map_err(unavailable)?;
-    ok_json(&run_view(&fork_row, &agents))
+    ok_json(&view)
+}
+
+async fn claim_slot(
+    State(db): State<PgPool>,
+    Path(run): Path<String>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Reply {
+    check_headers(&headers)?;
+    let data: SlotRequest =
+        serde_json::from_slice(&body).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
+    if data.version != 1
+        || !valid_id(&data.run_id)
+        || !valid_id(&data.agent_id)
+        || !valid_id(&data.controller)
+    {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    if data.run_id != run {
+        return Err(StatusCode::CONFLICT);
+    }
+    let mut tx = db.begin().await.map_err(unavailable)?;
+    let run_row: RunTuple = sqlx::query_as(
+        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event FROM runs WHERE run_id=$1 FOR UPDATE",
+    )
+    .bind(&run)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(unavailable)?
+    .ok_or(StatusCode::NOT_FOUND)?;
+    let agent_exists: Option<i32> =
+        sqlx::query_scalar("SELECT 1 FROM run_agents WHERE run_id=$1 AND agent_id=$2")
+            .bind(&run)
+            .bind(&data.agent_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(unavailable)?;
+    if agent_exists.is_none() {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    let tick = run_row.6;
+    let existing: Option<(String, i32)> = sqlx::query_as(
+        "SELECT controller, claimed_tick FROM run_slots WHERE run_id=$1 AND agent_id=$2",
+    )
+    .bind(&run)
+    .bind(&data.agent_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(unavailable)?;
+    if let Some((controller, _claimed_tick)) = existing {
+        if controller == data.controller {
+            tx.commit().await.map_err(unavailable)?;
+            return ok_json(&json!({
+                "version": 1,
+                "run_id": run,
+                "agent_id": data.agent_id,
+                "controller": data.controller,
+                "status": "claimed",
+                "tick": tick,
+            }));
+        }
+        return Err(StatusCode::CONFLICT);
+    }
+    if tick >= run_row.5 {
+        return Err(StatusCode::CONFLICT);
+    }
+    let other: Option<String> =
+        sqlx::query_scalar("SELECT agent_id FROM run_slots WHERE run_id=$1 AND controller=$2")
+            .bind(&run)
+            .bind(&data.controller)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(unavailable)?;
+    if other.is_some() {
+        return Err(StatusCode::CONFLICT);
+    }
+    sqlx::query(
+        "INSERT INTO run_slots (run_id, agent_id, controller, claimed_tick) VALUES ($1,$2,$3,$4)",
+    )
+    .bind(&run)
+    .bind(&data.agent_id)
+    .bind(&data.controller)
+    .bind(tick)
+    .execute(&mut *tx)
+    .await
+    .map_err(unavailable)?;
+    let event = record_slot_event(
+        &mut tx,
+        &run,
+        tick,
+        "slot_claim",
+        &data.agent_id,
+        &data.controller,
+    )
+    .await?;
+    rewrite_current_checkpoint(&mut tx, &run_row, tick).await?;
+    tx.commit().await.map_err(unavailable)?;
+    ok_json(&json!({
+        "version": 1,
+        "run_id": run,
+        "agent_id": data.agent_id,
+        "controller": data.controller,
+        "status": "claimed",
+        "tick": tick,
+        "event_id": event["id"],
+    }))
+}
+
+async fn release_slot(
+    State(db): State<PgPool>,
+    Path(run): Path<String>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Reply {
+    check_headers(&headers)?;
+    let data: SlotRequest =
+        serde_json::from_slice(&body).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
+    if data.version != 1
+        || !valid_id(&data.run_id)
+        || !valid_id(&data.agent_id)
+        || !valid_id(&data.controller)
+    {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    if data.run_id != run {
+        return Err(StatusCode::CONFLICT);
+    }
+    let mut tx = db.begin().await.map_err(unavailable)?;
+    let run_row: RunTuple = sqlx::query_as(
+        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event FROM runs WHERE run_id=$1 FOR UPDATE",
+    )
+    .bind(&run)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(unavailable)?
+    .ok_or(StatusCode::NOT_FOUND)?;
+    let agent_exists: Option<i32> =
+        sqlx::query_scalar("SELECT 1 FROM run_agents WHERE run_id=$1 AND agent_id=$2")
+            .bind(&run)
+            .bind(&data.agent_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(unavailable)?;
+    if agent_exists.is_none() {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    let existing: Option<String> =
+        sqlx::query_scalar("SELECT controller FROM run_slots WHERE run_id=$1 AND agent_id=$2")
+            .bind(&run)
+            .bind(&data.agent_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(unavailable)?;
+    if existing.as_deref() != Some(data.controller.as_str()) {
+        return Err(StatusCode::CONFLICT);
+    }
+    let tick = run_row.6;
+    sqlx::query("DELETE FROM run_slots WHERE run_id=$1 AND agent_id=$2")
+        .bind(&run)
+        .bind(&data.agent_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(unavailable)?;
+    let event = record_slot_event(
+        &mut tx,
+        &run,
+        tick,
+        "slot_release",
+        &data.agent_id,
+        &data.controller,
+    )
+    .await?;
+    rewrite_current_checkpoint(&mut tx, &run_row, tick).await?;
+    tx.commit().await.map_err(unavailable)?;
+    ok_json(&json!({
+        "version": 1,
+        "run_id": run,
+        "agent_id": data.agent_id,
+        "controller": data.controller,
+        "status": "released",
+        "tick": tick,
+        "event_id": event["id"],
+    }))
+}
+
+async fn create_intervention(
+    State(db): State<PgPool>,
+    Path(run): Path<String>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Reply {
+    check_headers(&headers)?;
+    let data: InterventionRequest =
+        serde_json::from_slice(&body).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
+    if data.version != 1
+        || !valid_id(&data.run_id)
+        || !valid_id(&data.intervention_id)
+        || !valid_id(&data.fork_run_id)
+        || data.tick < 0
+        || data.actor.trim().is_empty()
+        || data.actor.chars().count() > 128
+        || data.origin.trim().is_empty()
+        || data.origin.chars().count() > 256
+        || data
+            .branch
+            .as_deref()
+            .is_some_and(|branch| !valid_id(branch))
+    {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    if data.run_id != run || data.fork_run_id == run {
+        return Err(StatusCode::CONFLICT);
+    }
+    let mut tx = db.begin().await.map_err(unavailable)?;
+    let parent: RunTuple = sqlx::query_as(
+        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event FROM runs WHERE run_id=$1 FOR UPDATE",
+    )
+    .bind(&run)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(unavailable)?
+    .ok_or(StatusCode::NOT_FOUND)?;
+    let scenario = load_scenario(&parent.1)?;
+    let target_branch = data.branch.clone().unwrap_or_else(|| parent.2.clone());
+    if !scenario.branches.contains_key(&target_branch) {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    validate_scenario_event(&data.event, &scenario, data.tick + 1, parent.5)?;
+    let event_id = val_str(&data.event, "id");
+    let scenario_ids: HashSet<String> = scenario
+        .events
+        .iter()
+        .chain(
+            scenario
+                .branches
+                .get(&target_branch)
+                .into_iter()
+                .flat_map(|items| items.iter()),
+        )
+        .map(|item| val_str(item, "id"))
+        .collect();
+    if scenario_ids.contains(&event_id) {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let clash: Option<i32> =
+        sqlx::query_scalar("SELECT 1 FROM run_events WHERE run_id=$1 AND event_id=$2")
+            .bind(&run)
+            .bind(&event_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(unavailable)?;
+    if clash.is_some() {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let mut augmented = data.event.clone();
+    if let Some(object) = augmented.as_object_mut() {
+        object.insert("actor".to_string(), Value::String(data.actor.clone()));
+        object.insert("origin".to_string(), Value::String(data.origin.clone()));
+        object.insert(
+            "intervention_id".to_string(),
+            Value::String(data.intervention_id.clone()),
+        );
+        object.insert(
+            "source".to_string(),
+            Value::String("intervention".to_string()),
+        );
+    }
+    let spec = InterventionSpec {
+        id: data.intervention_id.clone(),
+        actor: data.actor.clone(),
+        origin: data.origin.clone(),
+        event: augmented,
+    };
+    let fork_data = ForkRequest {
+        version: 1,
+        run_id: data.run_id.clone(),
+        fork_run_id: data.fork_run_id.clone(),
+        tick: data.tick,
+        branch: data.branch.clone(),
+    };
+    let view = create_fork_run(&mut tx, &run, &fork_data, Some(&spec)).await?;
+    tx.commit().await.map_err(unavailable)?;
+    ok_json(&view)
 }
 
 const MODEL_SYSTEM_TEXT: &str = "You are an Anga resident. Answer using only your own memories and beliefs. Return JSON with keys action, text, loan_belief, evidence_memory_ids. action is say or wait; loan_belief is unknown, open, overdue or paid; evidence_memory_ids must be IDs from the provided memories.";
@@ -5979,7 +7126,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/runs/{run}/stream", post(query_stream))
         .route("/runs/{run}/stream/ws", get(stream_ws))
         .route("/runs/{run}/commands", post(run_command))
+        .route("/runs/{run}/slots/claim", post(claim_slot))
+        .route("/runs/{run}/slots/release", post(release_slot))
         .route("/runs/{run}/fork", post(fork_run))
+        .route("/runs/{run}/interventions", post(create_intervention))
         .route("/runs/{run}/agents/{agent}/respond", post(model_respond))
         .route("/runs/{run}/agents/{agent}/reply", post(model_reply))
         .route(

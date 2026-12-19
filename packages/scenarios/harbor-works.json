@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "id": "harbor-works",
+  "seed": 77,
+  "ticks_per_day": 1,
+  "last_tick": 8,
+  "agents": [
+    {
+      "id": "ines",
+      "balance": 6000,
+      "persona": "Owner of the harbor bakery who runs payroll and sells equipment."
+    },
+    {
+      "id": "tomas",
+      "balance": 400,
+      "persona": "Baker employed at the bakery who saves for a street cart."
+    },
+    {
+      "id": "lia",
+      "balance": 700,
+      "persona": "Seasonal clerk hired by the bakery and careful with money."
+    }
+  ],
+  "initial_trust": [{ "from": "ines", "to": "tomas", "value": 0.6 }],
+  "properties": [
+    { "id": "bakery", "title": "Padaria do Porto", "owner": "ines" },
+    { "id": "cart", "title": "Carrinho de rua", "owner": "ines" }
+  ],
+  "jobs": [
+    {
+      "id": "baker",
+      "employer": "ines",
+      "employee": "tomas",
+      "wage": 200,
+      "pay_every": 2,
+      "start_tick": 1,
+      "end_tick": 8
+    }
+  ],
+  "events": [
+    {
+      "tick": 1,
+      "id": "hire_clerk",
+      "kind": "hire",
+      "job_id": "clerk",
+      "employer": "ines",
+      "employee": "lia",
+      "wage": 150,
+      "pay_every": 2,
+      "visible_to": ["ines", "lia"]
+    },
+    {
+      "tick": 2,
+      "id": "cart_offer",
+      "kind": "message",
+      "speaker": "ines",
+      "text": "I can sell you the street cart for 300 units, Tomas.",
+      "visible_to": ["ines", "tomas"]
+    },
+    {
+      "tick": 3,
+      "id": "cart_sale",
+      "kind": "sell_property",
+      "property_id": "cart",
+      "from": "ines",
+      "to": "tomas",
+      "price": 300,
+      "visible_to": ["ines", "tomas"]
+    },
+    {
+      "tick": 4,
+      "id": "lia_question",
+      "kind": "message",
+      "speaker": "lia",
+      "text": "Will the bakery keep both of us after the season?",
+      "visible_to": ["lia", "tomas"]
+    }
+  ],
+  "branches": {
+    "steady": [
+      {
+        "tick": 6,
+        "id": "lia_raise",
+        "kind": "message",
+        "speaker": "ines",
+        "text": "Lia, you will stay on as clerk next season.",
+        "visible_to": ["ines", "lia"]
+      }
+    ],
+    "layoff": [
+      {
+        "tick": 6,
+        "id": "fire_clerk",
+        "kind": "fire",
+        "job_id": "clerk",
+        "visible_to": ["ines", "lia"]
+      }
+    ]
+  }
+}

@@ -1,4 +1,4 @@
-# Engine boundary v1 · Phases 1–10 (replay, memory, cognition, appraisal, runtime, models, profiles, auto replies, WebSocket)
+# Engine boundary v1 · Phases 1–10 and 13–14 (replay, memory, cognition, appraisal, runtime, models, profiles, auto replies, WebSocket, society)
 
 ## Implemented subset
 
@@ -143,8 +143,10 @@ fork semantics are in [runtime.md](runtime.md).
 
 - `POST /runs` takes `{version,run_id,scenario,branch}`. Scenarios are loaded
   from validated files under `packages/scenarios/`: `forgotten-debt`
-  (`rumor`/`receipt`, last tick 10) and the non-spatial `escrow-relay`
-  (`settled`/`delayed`, last tick 8); unknown scenarios/branches return `422`.
+  (`rumor`/`receipt`, last tick 10), the non-spatial `escrow-relay`
+  (`settled`/`delayed`, last tick 8) and the non-spatial economy
+  `harbor-works` (`steady`/`layoff`, last tick 8, with jobs/properties);
+  unknown scenarios/branches return `422`.
   It initializes balances, an empty run at tick `0`, the tick-0 checkpoint and
   initial checkpoint stream entry. Identical retries are idempotent;
   conflicting configuration returns `409`.
@@ -167,12 +169,13 @@ fork semantics are in [runtime.md](runtime.md).
 - `POST /runs/{run_id}/fork` takes
   `{version,run_id,fork_run_id,tick,branch?}`; it restores the run from the
   parent checkpoint at `tick`, copies checkpoints and stream entries through
-  `tick`, and returns the new run view. Optional `branch` switches the target
-  branch for future ticks (defaults to the parent branch); a branch-changing
-  fork rewrites the fork-tick checkpoint/stream digest for the target branch.
-  Missing checkpoint or parent returns `404`; conflicting fork
-  IDs/ticks/branches or same run ID return `409`; invalid fields or unknown
-  branch return `422`.
+  `tick` (including jobs, properties and active slots), and returns the new
+  run view. Optional `branch` switches the target branch for future ticks
+  (defaults to the parent branch); a branch-changing fork rewrites the
+  fork-tick checkpoint/stream digest for the target branch. A fork of an
+  intervention run inherits its `intervention` metadata. Missing checkpoint
+  or parent returns `404`; conflicting fork IDs/ticks/branches or same run ID
+  return `409`; invalid fields or unknown branch return `422`.
 - `POST /runs/{run_id}/commands` accepts
   `{version,run_id,command_id,agent_id,kind,to,text?,amount?}` where `kind` is
   `say` (`text` 1..1000 nonblank code points, no `amount`) or `transfer`
@@ -187,6 +190,41 @@ fork semantics are in [runtime.md](runtime.md).
   both agents. Each accepted command rewrites the current-tick checkpoint and
   appends a checkpoint stream entry. Response:
   `{version,run_id,command_id,tick,accepted:true,kind,agent_id,to,event_id}`.
+
+### Phases 13–14: jobs, property, participant slots and interventions
+
+Exact scenario semantics, wage scheduling, snapshot fields and edge cases are
+in [runtime.md](runtime.md).
+
+- Scenario files may add `jobs` (`id`, `employer`, `employee`, `wage`,
+  `pay_every`, `start_tick`, `end_tick`) and `properties` (`id`, `title`,
+  `owner`). Events add `hire`, `fire`, `wage` and `sell_property`; tick
+  processing applies scenario/intervention events first, then automatic wage
+  events (`wage_<job_id>_<tick>`), then maintenance/checkpoint. Both engines
+  validate jobs/properties at creation (`422`).
+- `POST /runs/{run_id}/slots/claim` and `POST /runs/{run_id}/slots/release`
+  take `{version,run_id,agent_id,controller}`. Claim requires a non-completed
+  run, is idempotent for the same controller, fails `409` for another
+  controller or a second slot by the same controller, and `404` for unknown
+  run/agent. Release requires the active controller (`409` otherwise) and is
+  allowed on completed runs. Both append slot events/stream entries,
+  rewrite the current checkpoint/digest and return
+  `{version,run_id,agent_id,controller,status,tick,event_id?}`.
+- `POST /runs/{run_id}/interventions` takes
+  `{version,run_id,intervention_id,fork_run_id,tick,actor,origin,event,branch?}`.
+  It creates a fork from the parent checkpoint at `tick`, marks it with the
+  intervention (`run view intervention: {id,actor,origin,event}`), validates
+  `event` (known kind/agents, `event.tick` in `tick+1..last_tick`, new event
+  ID), augments the stored event with `actor`/`origin`/`intervention_id`/
+  `source: "intervention"`, and never mutates the parent. Same
+  `fork_run_id` retries are idempotent, conflicting payloads `409`, invalid
+  events/fields `422`.
+- BFF (server mode): participants may call only `state`,
+  `checkpoints/query`, `stream`, `commands`, `slots/claim` and
+  `slots/release` for allowed runs; slot requests have `controller` replaced
+  by the authenticated `sub` and reject another `agent_id` with `403`.
+  `POST /api/participant/hand-back` `{engine,run_id}` best-effort releases the
+  bound slot and removes the run from the participant membership allow-list.
 
 ### Phase 7: model providers, structured responses and cassettes
 

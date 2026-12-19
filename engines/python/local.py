@@ -524,6 +524,7 @@ def initialize(db, recordings):
         conn.execute(cast(LiteralString, (ROOT / "database/memory.sql").read_text()))
         conn.execute(cast(LiteralString, (ROOT / "database/cognition.sql").read_text()))
         conn.execute(cast(LiteralString, (ROOT / "database/runtime.sql").read_text()))
+        conn.execute(cast(LiteralString, (ROOT / "database/society.sql").read_text()))
         conn.execute(cast(LiteralString, (ROOT / "database/models.sql").read_text()))
         conn.execute(cast(LiteralString, (ROOT / "database/model_ops.sql").read_text()))
         for _, data, reply in recordings:
@@ -3048,6 +3049,475 @@ def verify_runtime(url, fixture):
     return parity, persisted
 
 
+def slot_payload(run_id, agent_id, controller):
+    return {
+        "version": 1,
+        "run_id": run_id,
+        "agent_id": agent_id,
+        "controller": controller,
+    }
+
+
+def post_slot(url, action, payload, expected=200):
+    return post_json(
+        url, f"/runs/{payload['run_id']}/slots/{action}", payload, expected
+    )
+
+
+def intervention_payload(
+    run_id, intervention_id, fork_run_id, tick, actor, origin, event, branch=None
+):
+    payload = {
+        "version": 1,
+        "run_id": run_id,
+        "intervention_id": intervention_id,
+        "fork_run_id": fork_run_id,
+        "tick": tick,
+        "actor": actor,
+        "origin": origin,
+        "event": event,
+    }
+    if branch is not None:
+        payload["branch"] = branch
+    return payload
+
+
+def post_intervention(url, payload, expected=200):
+    return post_json(url, f"/runs/{payload['run_id']}/interventions", payload, expected)
+
+
+def society_persisted_snapshot(url):
+    return {
+        "hw_steady_cp8": post_checkpoint_query(
+            url, checkpoint_query_payload("hw-steady", 8)
+        ),
+        "hw_layoff_cp8": post_checkpoint_query(
+            url, checkpoint_query_payload("hw-layoff", 8)
+        ),
+        "hw_slots_state": post_run_state(url, "hw-slots"),
+        "hw_slots_cp2": post_checkpoint_query(
+            url, checkpoint_query_payload("hw-slots", 2)
+        ),
+        "hw_slots_fork_cp2": post_checkpoint_query(
+            url, checkpoint_query_payload("hw-slots-fork", 2)
+        ),
+        "hw_iv_state": post_run_state(url, "hw-iv"),
+        "hw_iv_cp8": post_checkpoint_query(url, checkpoint_query_payload("hw-iv", 8)),
+        "hw_iv_child_cp8": post_checkpoint_query(
+            url, checkpoint_query_payload("hw-iv-child", 8)
+        ),
+        "hw_iv_stream": post_stream(url, stream_payload("hw-iv", 0, 100)),
+    }
+
+
+def verify_society(url):
+    parity = {}
+    steady = post_run_create(
+        url, run_create_payload("hw-steady", "steady", "harbor-works")
+    )
+    if (
+        steady["scenario"] != "harbor-works"
+        or steady["current_tick"] != 0
+        or steady["intervention"] is not None
+    ):
+        raise AssertionError(f"harbor-works create wrong: {steady!r}")
+    if (
+        post_run_create(url, run_create_payload("hw-steady", "steady", "harbor-works"))
+        != steady
+    ):
+        raise AssertionError("harbor-works create retry not idempotent")
+    expect_status(
+        url, "/runs", run_create_payload("hw-bad", "other", "harbor-works"), 422
+    )
+    parity["steady_create"] = steady
+    cp0 = post_checkpoint_query(url, checkpoint_query_payload("hw-steady", 0))
+    snap0 = cp0["snapshot"]
+    if (
+        snap0["jobs"]
+        != [
+            {
+                "job_id": "baker",
+                "employer_id": "ines",
+                "employee_id": "tomas",
+                "wage": 200,
+                "pay_every": 2,
+                "started_tick": 1,
+                "ended_tick": 8,
+                "status": "active",
+            }
+        ]
+        or snap0["properties"]
+        != [
+            {"property_id": "bakery", "title": "Padaria do Porto", "owner_id": "ines"},
+            {"property_id": "cart", "title": "Carrinho de rua", "owner_id": "ines"},
+        ]
+        or snap0["slots"] != []
+    ):
+        raise AssertionError(f"harbor-works initial society snapshot wrong: {snap0!r}")
+    parity["steady_cp0"] = cp0
+
+    state4 = post_advance(url, "hw-steady", 4)
+    if {item["agent_id"]: item["balance"] for item in state4["agents"]} != {
+        "ines": 5600,
+        "tomas": 500,
+        "lia": 1000,
+    }:
+        raise AssertionError(f"harbor-works tick4 balances wrong: {state4!r}")
+    cp4 = post_checkpoint_query(url, checkpoint_query_payload("hw-steady", 4))
+    snap4 = cp4["snapshot"]
+    jobs4 = {item["job_id"]: item for item in snap4["jobs"]}
+    props4 = {item["property_id"]: item for item in snap4["properties"]}
+    if (
+        jobs4["baker"]["status"] != "active"
+        or jobs4["clerk"]["status"] != "active"
+        or jobs4["clerk"]["started_tick"] != 1
+        or jobs4["clerk"]["wage"] != 150
+        or props4["cart"]["owner_id"] != "tomas"
+        or props4["bakery"]["owner_id"] != "ines"
+    ):
+        raise AssertionError(f"harbor-works tick4 jobs/properties wrong: {snap4!r}")
+    memory_texts = {item["memory_id"]: item for item in snap4["memories"]}
+    if (
+        memory_texts["hire_clerk_lia"]["text"]
+        != "I now work for ines at 150 units every 2 tick(s) (clerk)."
+        or memory_texts["cart_sale_tomas"]["text"]
+        != "I bought cart from ines for 300 units."
+        or memory_texts["wage_baker_1_tomas"]["text"]
+        != "I received 200 units from ines as wages."
+        or memory_texts["wage_clerk_3_ines"]["text"]
+        != "I paid 150 units to lia as wages."
+    ):
+        raise AssertionError("harbor-works economic memories wrong")
+    event_ids = [item["event_id"] for item in snap4["events"]]
+    if not {
+        "hire_clerk",
+        "cart_sale",
+        "wage_baker_1",
+        "wage_clerk_1",
+        "wage_baker_3",
+        "wage_clerk_3",
+    } <= set(event_ids):
+        raise AssertionError(f"harbor-works tick event ids missing: {event_ids!r}")
+    parity["steady_cp4"] = cp4
+
+    state8 = post_advance(url, "hw-steady", 8)
+    if {item["agent_id"]: item["balance"] for item in state8["agents"]} != {
+        "ines": 4900,
+        "tomas": 900,
+        "lia": 1300,
+    }:
+        raise AssertionError(f"harbor-works steady final balances wrong: {state8!r}")
+    cp8 = post_checkpoint_query(url, checkpoint_query_payload("hw-steady", 8))
+    if {item["job_id"]: item["status"] for item in cp8["snapshot"]["jobs"]} != {
+        "baker": "active",
+        "clerk": "active",
+    }:
+        raise AssertionError("harbor-works steady jobs wrong")
+    parity["steady_cp8"] = cp8
+
+    layoff = post_run_create(
+        url, run_create_payload("hw-layoff", "layoff", "harbor-works")
+    )
+    if layoff["branch"] != "layoff":
+        raise AssertionError("harbor-works layoff create wrong")
+    post_advance(url, "hw-layoff", 8)
+    layoff_state = post_run_state(url, "hw-layoff")
+    if {item["agent_id"]: item["balance"] for item in layoff_state["agents"]} != {
+        "ines": 5050,
+        "tomas": 900,
+        "lia": 1150,
+    }:
+        raise AssertionError(f"harbor-works layoff balances wrong: {layoff_state!r}")
+    layoff_cp8 = post_checkpoint_query(url, checkpoint_query_payload("hw-layoff", 8))
+    layoff_jobs = {item["job_id"]: item for item in layoff_cp8["snapshot"]["jobs"]}
+    if (
+        layoff_jobs["clerk"]["status"] != "ended"
+        or layoff_jobs["clerk"]["ended_tick"] != 6
+        or layoff_jobs["baker"]["status"] != "active"
+        or not any(
+            item["memory_id"] == "fire_clerk_lia"
+            and item["text"] == "My job with ines ended (clerk)."
+            for item in layoff_cp8["snapshot"]["memories"]
+        )
+        or any(
+            item["event_id"] == "wage_clerk_7"
+            for item in layoff_cp8["snapshot"]["events"]
+        )
+    ):
+        raise AssertionError("harbor-works layoff state wrong")
+    parity["layoff_cp8"] = layoff_cp8
+
+    # Participant slots: claim/release, conflicts, fork restore.
+    post_run_create(url, run_create_payload("hw-slots", "steady", "harbor-works"))
+    post_advance(url, "hw-slots", 2)
+    cp2_before = post_checkpoint_query(url, checkpoint_query_payload("hw-slots", 2))
+    claim = post_slot(url, "claim", slot_payload("hw-slots", "tomas", "part-1"))
+    if (
+        claim["status"] != "claimed"
+        or claim["tick"] != 2
+        or not claim["event_id"].startswith("slot_claim_tomas_")
+    ):
+        raise AssertionError(f"slot claim wrong: {claim!r}")
+    parity["slot_claim"] = claim
+    retry_claim = post_slot(url, "claim", slot_payload("hw-slots", "tomas", "part-1"))
+    if retry_claim["status"] != "claimed":
+        raise AssertionError("slot claim retry not idempotent")
+    post_slot(url, "claim", slot_payload("hw-slots", "tomas", "part-2"), 409)
+    claim_other = post_slot(url, "claim", slot_payload("hw-slots", "ines", "part-2"))
+    if claim_other["status"] != "claimed":
+        raise AssertionError("second controller slot claim wrong")
+    post_slot(url, "claim", slot_payload("hw-slots", "ines", "part-1"), 409)
+    post_slot(url, "claim", slot_payload("hw-slots", "missing", "part-3"), 404)
+    cp2_claimed = post_checkpoint_query(url, checkpoint_query_payload("hw-slots", 2))
+    if cp2_claimed["state_digest"] == cp2_before["state_digest"] or cp2_claimed[
+        "snapshot"
+    ]["slots"] != [
+        {"agent_id": "ines", "controller": "part-2", "claimed_tick": 2},
+        {"agent_id": "tomas", "controller": "part-1", "claimed_tick": 2},
+    ]:
+        raise AssertionError("slot claim snapshot/digest wrong")
+    parity["slot_cp2_claimed"] = cp2_claimed
+    post_slot(url, "release", slot_payload("hw-slots", "tomas", "part-2"), 409)
+    released = post_slot(url, "release", slot_payload("hw-slots", "tomas", "part-1"))
+    if released["status"] != "released" or released["tick"] != 2:
+        raise AssertionError(f"slot release wrong: {released!r}")
+    post_slot(url, "release", slot_payload("hw-slots", "tomas", "part-1"), 409)
+    parity["slot_release"] = released
+    post_slot(url, "claim", slot_payload("hw-steady", "tomas", "part-9"), 409)
+    claim_fork = post_slot(url, "claim", slot_payload("hw-slots", "tomas", "part-3"))
+    if claim_fork["status"] != "claimed":
+        raise AssertionError("slot re-claim wrong")
+    fork_slots = post_fork(url, fork_payload("hw-slots", "hw-slots-fork", 2))
+    if fork_slots["parent_run_id"] != "hw-slots":
+        raise AssertionError("slot fork wrong")
+    fork_cp2 = post_checkpoint_query(url, checkpoint_query_payload("hw-slots-fork", 2))
+    if fork_cp2["snapshot"]["slots"] != [
+        {"agent_id": "ines", "controller": "part-2", "claimed_tick": 2},
+        {"agent_id": "tomas", "controller": "part-3", "claimed_tick": 2},
+    ]:
+        raise AssertionError("slot fork snapshot wrong")
+    post_slot(url, "release", slot_payload("hw-slots-fork", "tomas", "part-3"))
+    parent_cp2 = post_checkpoint_query(url, checkpoint_query_payload("hw-slots", 2))
+    if parent_cp2["snapshot"]["slots"] != fork_cp2["snapshot"]["slots"]:
+        raise AssertionError("releasing fork slot mutated parent slot")
+    parity["slot_fork_cp2"] = fork_cp2
+
+    # Administrator intervention creates a fork without touching the baseline.
+    steady_cp5_before = post_checkpoint_query(
+        url, checkpoint_query_payload("hw-steady", 5)
+    )
+    steady_cp8_before = post_checkpoint_query(
+        url, checkpoint_query_payload("hw-steady", 8)
+    )
+    intervention = intervention_payload(
+        "hw-steady",
+        "iv-hire-1",
+        "hw-iv",
+        5,
+        "admin@example.test",
+        "lab-ui",
+        {
+            "id": "night_shift",
+            "kind": "hire",
+            "tick": 6,
+            "job_id": "night_shift",
+            "employer": "ines",
+            "employee": "tomas",
+            "wage": 100,
+            "pay_every": 1,
+            "visible_to": ["ines", "tomas"],
+        },
+    )
+    iv = post_intervention(url, intervention)
+    if (
+        iv["parent_run_id"] != "hw-steady"
+        or iv["fork_tick"] != 5
+        or iv["current_tick"] != 5
+        or iv["intervention"]["id"] != "iv-hire-1"
+        or iv["intervention"]["actor"] != "admin@example.test"
+        or iv["intervention"]["origin"] != "lab-ui"
+        or iv["intervention"]["event"]["tick"] != 6
+        or iv["intervention"]["event"]["source"] != "intervention"
+    ):
+        raise AssertionError(f"intervention fork view wrong: {iv!r}")
+    if post_intervention(url, intervention) != iv:
+        raise AssertionError("intervention retry not idempotent")
+    parity["intervention"] = iv
+    expect_status(
+        url,
+        "/runs/hw-steady/interventions",
+        intervention_payload(
+            "hw-steady",
+            "iv-hire-1",
+            "hw-iv",
+            5,
+            "admin@example.test",
+            "lab-ui",
+            {
+                "id": "night_shift",
+                "kind": "hire",
+                "tick": 6,
+                "job_id": "night_shift",
+                "employer": "ines",
+                "employee": "tomas",
+                "wage": 200,
+                "pay_every": 1,
+            },
+        ),
+        409,
+    )
+    expect_status(
+        url,
+        "/runs/hw-steady/interventions",
+        intervention_payload(
+            "hw-steady",
+            "iv-bad-tick",
+            "hw-iv-bad",
+            5,
+            "admin",
+            "lab",
+            {"id": "too_early", "kind": "observation", "tick": 5, "text": "x"},
+        ),
+        422,
+    )
+    expect_status(
+        url,
+        "/runs/hw-steady/interventions",
+        intervention_payload(
+            "hw-steady",
+            "iv-dup",
+            "hw-iv-dup",
+            5,
+            "admin",
+            "lab",
+            {"id": "cart_offer", "kind": "observation", "tick": 6, "text": "x"},
+        ),
+        422,
+    )
+    expect_status(
+        url,
+        "/runs/hw-steady/interventions",
+        intervention_payload(
+            "hw-steady",
+            "iv-blank",
+            "hw-iv-blank",
+            5,
+            "   ",
+            "lab",
+            {"id": "obs", "kind": "observation", "tick": 6, "text": "x"},
+        ),
+        422,
+    )
+    post_advance(url, "hw-iv", 8)
+    iv_state = post_run_state(url, "hw-iv")
+    if {item["agent_id"]: item["balance"] for item in iv_state["agents"]} != {
+        "ines": 4600,
+        "tomas": 1200,
+        "lia": 1300,
+    }:
+        raise AssertionError(f"intervention balances wrong: {iv_state!r}")
+    iv_cp8 = post_checkpoint_query(url, checkpoint_query_payload("hw-iv", 8))
+    iv_window = {
+        item["event_id"]: item
+        for item in iv_cp8["snapshot"]["events"]
+        if item["event_id"]
+        in {
+            "night_shift",
+            "wage_night_shift_6",
+            "wage_night_shift_7",
+            "wage_night_shift_8",
+        }
+    }
+    if (
+        iv_window["night_shift"]["payload"]["actor"] != "admin@example.test"
+        or iv_window["night_shift"]["payload"]["origin"] != "lab-ui"
+        or iv_window["night_shift"]["payload"]["intervention_id"] != "iv-hire-1"
+        or set(iv_window)
+        != {
+            "night_shift",
+            "wage_night_shift_6",
+            "wage_night_shift_7",
+            "wage_night_shift_8",
+        }
+        or {item["job_id"]: item["wage"] for item in iv_cp8["snapshot"]["jobs"]}
+        != {"baker": 200, "clerk": 150, "night_shift": 100}
+    ):
+        raise AssertionError(f"intervention tick state wrong: {iv_cp8!r}")
+    parity["iv_cp8"] = iv_cp8
+    iv_stream = post_stream(url, stream_payload("hw-iv", 0, 100))
+    intervention_entries = [
+        entry
+        for entry in iv_stream["entries"]
+        if entry["kind"] == "event" and entry["payload"].get("id") == "night_shift"
+    ]
+    if (
+        len(intervention_entries) != 1
+        or intervention_entries[0]["payload"]["actor"] != "admin@example.test"
+        or intervention_entries[0]["payload"]["origin"] != "lab-ui"
+    ):
+        raise AssertionError("intervention stream entry wrong")
+    parity["iv_stream"] = iv_stream
+    steady_cp5_after = post_checkpoint_query(
+        url, checkpoint_query_payload("hw-steady", 5)
+    )
+    steady_cp8_after = post_checkpoint_query(
+        url, checkpoint_query_payload("hw-steady", 8)
+    )
+    if (
+        steady_cp5_after["state_digest"] != steady_cp5_before["state_digest"]
+        or steady_cp8_after["state_digest"] != steady_cp8_before["state_digest"]
+        or canonical(steady_cp8_after["snapshot"])
+        != canonical(steady_cp8_before["snapshot"])
+    ):
+        raise AssertionError("intervention modified baseline run")
+
+    child = post_fork(url, fork_payload("hw-iv", "hw-iv-child", 6))
+    if child["intervention"]["id"] != "iv-hire-1":
+        raise AssertionError("fork of intervention lost provenance")
+    post_advance(url, "hw-iv-child", 8)
+    child_cp8 = post_checkpoint_query(url, checkpoint_query_payload("hw-iv-child", 8))
+    if child_cp8["state_digest"] != iv_cp8["state_digest"]:
+        raise AssertionError("intervention fork child digest differs from parent")
+    parity["iv_child_cp8"] = child_cp8
+    return parity
+
+
+def verify_society_all(instances):
+    parities = {}
+    persisted = {}
+    for engine, (url, _) in instances.items():
+        parities[engine] = verify_society(url)
+        persisted[engine] = society_persisted_snapshot(url)
+        print(f"{engine}: society jobs, property, economy, slots, interventions OK")
+    if canonical(parities["python"]) != canonical(parities["rust"]):
+        for key in parities["python"]:
+            if canonical(parities["python"][key]) != canonical(parities["rust"][key]):
+                raise AssertionError(
+                    f"society parity mismatch in {key}: "
+                    f"python={canonical(parities['python'][key])} "
+                    f"rust={canonical(parities['rust'][key])}"
+                )
+        raise AssertionError("society parity mismatch")
+    if canonical(persisted["python"]) != canonical(persisted["rust"]):
+        for key in persisted["python"]:
+            if canonical(persisted["python"][key]) != canonical(persisted["rust"][key]):
+                raise AssertionError(
+                    f"society snapshot parity mismatch in {key}: "
+                    f"python={canonical(persisted['python'][key])} "
+                    f"rust={canonical(persisted['rust'][key])}"
+                )
+        raise AssertionError("society snapshot parity mismatch")
+    return persisted
+
+
+def verify_society_after_restart(instances, persisted):
+    for engine, (url, _) in instances.items():
+        current = society_persisted_snapshot(url)
+        if canonical(current) != canonical(persisted[engine]):
+            raise AssertionError(f"{engine}: society state did not survive restart")
+        print(f"{engine}: persisted society/slot/intervention state survived restart")
+
+
 def verify_runtime_all(instances, fixture):
     parities = {}
     persisted = {}
@@ -4568,6 +5038,7 @@ def main():
             cognition_snapshots = verify_cognition_all(instances, memory_data)
             phase4_snapshots = verify_phase4_all(instances, memory_data)
             runtime_snapshots = verify_runtime_all(instances, memory_data)
+            society_snapshots = verify_society_all(instances)
             model_snapshots = verify_model_all(instances, fake_model)
             profile_snapshots = verify_model_profile_all(instances, fake_model)
             auto_snapshots = verify_auto_reply_all(instances, fake_model)
@@ -4581,6 +5052,7 @@ def main():
             verify_cognition_after_restart(instances, cognition_snapshots)
             verify_phase4_after_restart(instances, phase4_snapshots)
             verify_runtime_after_restart(instances, runtime_snapshots)
+            verify_society_after_restart(instances, society_snapshots)
             verify_model_after_restart(instances, model_snapshots)
             verify_model_profile_after_restart(instances, profile_snapshots, fake_model)
             verify_auto_reply_after_restart(instances, auto_snapshots, fake_model)
