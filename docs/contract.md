@@ -1,0 +1,310 @@
+# Engine boundary v1 · Phases 1–10 (replay, memory, cognition, appraisal, runtime, models, profiles, auto replies, WebSocket)
+
+## Implemented subset
+
+Local, non-browser clients POST JSON as `application/json` with a 64 KiB limit.
+Reject an `Origin` header or another media type with `403`, oversized bodies
+with `413`, malformed JSON or invalid fields with `422`, a body `run_id` that
+does not match the path with `409`, and database unavailability with `503`.
+
+### Phase 1: recorded decision replay
+
+`POST /runs/{run_id}/decisions` accepts the `Decision` request object; the
+response is the stored response object, not the enclosing exchange. Only two
+trusted recordings are loaded: `r1` (rumor) and `r2` (receipt), tick 10,
+Carlos. They are read independently of the evaluation oracle. Request equality
+is structural, ignoring JSON key order and preserving array order. Missing
+keys return `404`; a changed input or conflicting route returns `409`. The
+primary key serializes concurrent writes.
+
+### Phase 2: owner-scoped memory primitives
+
+All IDs are 1..128 printable ASCII characters, ticks are integers in
+`1..2147483647`, and texts are 1..10000 UTF-8 code points unless stated.
+`version` must be `1`; unknown fields, duplicate JSON keys, non-finite numbers,
+wrong types and out-of-range values return `422`.
+
+- `POST /runs/{run_id}/perceptions` records an observation owned by an agent:
+  `{version,run_id,agent_id,event_id,tick,source,speaker,text}` where `source`
+  is `direct`, `reported` or `inferred`, and `speaker`/`text` may be omitted or
+  null. It is idempotent for identical fields; changed fields for the same key
+  return `409`. In live server mode only the coordinator may write perceptions.
+- `POST /runs/{run_id}/memories` creates a memory:
+  `{version,run_id,memory_id,agent_id,kind,text,source,evidence,importance,affect,created_tick,pinned}`.
+  `kind` is one of `episodic`, `semantic`, `social`, `procedural`, `emotional`,
+  `reflective`, `prospective`, `working`; `source` is `direct`, `reported` or
+  `inferred`; `evidence` has 1..100 distinct IDs, each registered as a
+  perception of the same run and agent (otherwise `409`); `importance` and
+  `affect` are finite numbers in `[0,1]`; `pinned` is a boolean. The response
+  is the normalized memory view with sorted evidence, null retirement/access
+  fields and `embedding_model: "local-hash-v1"`. Identical retries are
+  idempotent; conflicts return `409`.
+- `POST /runs/{run_id}/memories/retrieve` requests
+  `{version,run_id,agent_id,tick,query,top_k,ticks_per_day}`. `top_k` defaults
+  to 5 (1..100), `ticks_per_day` defaults to 1 (1..1000000); `query` must have
+  at least one ASCII alphanumeric token. The response contains `pinned` memory
+  views (active pinned commitments, sorted by ID), ranked `memories` with
+  `similarity`, `recency` and `score`, the embedding model, requested limits
+  and weight values. Only the requested agent's memories are eligible. The
+  exact ranking formula and retention rules are in [memory.md](memory.md).
+- `POST /runs/{run_id}/memories/maintenance` requests
+  `{version,run_id,tick,ticks_per_day}` and returns
+  `{version,run_id,tick,ticks_per_day,retired}` with the sorted IDs retired at
+  day end (`importance < 0.1`, unpinned, older than five days). Repeating at
+  the same tick returns an empty list; historical retrievals before retirement
+  still see the memory.
+
+Memory retrieval is read-only; `last_used_tick` is not updated in this phase.
+The [decision exchange](../packages/contracts/example.json) remains the logical
+boundary inside either worker, not an instruction to expose private memories
+over a public API.
+
+### Phase 3: deterministic cognition primitives
+
+Phase 3 adds four endpoints on top of Phase 2 storage. Full rules, interval
+semantics and provenance precedence are in [cognition.md](cognition.md).
+
+- `POST /runs/{run_id}/beliefs/revise` takes
+  `{version,run_id,agent_id,subject_id,predicate,value,confidence,evidence_memory_id,tick,settles_memory_id}`.
+  `settles_memory_id` may be omitted or null. The evidence memory must exist and
+  belong to the agent (`409` otherwise); the settlement memory must also belong
+  to the agent. Responses contain `changed`, `reason` (`created`, `revised`,
+  `already_held` or `reported_evidence_only`), the resulting `belief` view and
+  `settled_memory_id`. A reported evidence memory cannot revise an existing
+  active belief or settle a commitment. Direct/inferred revisions close the
+  previous belief at `tick` (`valid_until_tick`) and insert a new row; a receipt
+  may settle the named pinned memory via `memory_unpins`. Identical retries are
+  idempotent; conflicting retries, out-of-order ticks or foreign evidence return
+  `409`. Invalid fields return `422`.
+- `POST /runs/{run_id}/beliefs/query` takes
+  `{version,run_id,agent_id,subject_id,predicate,tick}` and returns
+  `{version,run_id,agent_id,subject_id,predicate,tick,belief}` where `belief`
+  is the active historical belief view (including `evidence_source`,
+  `valid_from_tick`, `valid_until_tick`, `settles_memory_id`) or null.
+- `POST /runs/{run_id}/relationships/update` takes
+  `{version,run_id,agent_id,target_id,tick,delta,affection_delta,attraction_delta,evidence_memory_id}`.
+  `delta`, `affection_delta` and `attraction_delta` are finite in `[-1,1]`;
+  `affection_delta`/`attraction_delta` default to 0.0 when omitted. The target
+  must differ from the agent; evidence must belong to the agent (`409`). The
+  active row closes at `tick`; `trust` and `affection` are clamped to `[-1,1]`
+  and `attraction` to `[0,1]`, all rounded half-up to six decimals. The
+  response is the new relationship view with `trust`, `affection`,
+  `attraction`, all three deltas, evidence and interval ticks. Conflicting or
+  out-of-order updates return `409`; identical retries are idempotent.
+- `POST /runs/{run_id}/relationships/query` takes
+  `{version,run_id,agent_id,target_id,tick}` and returns the active directed
+  relationship at that tick or `relationship: null`.
+- `POST /runs/{run_id}/memories/reflect` takes
+  `{version,run_id,memory_id,agent_id,text,supporting_memory_ids,importance,affect,created_tick}`
+  and creates a `reflective` memory whose evidence is the union of the same
+  owner's supporting memories. Source precedence is `reported` > `inferred` >
+  `direct`, preserving uncertainty. The response contains
+  `supporting_memory_ids` and the normalized `memory` view; changed retries or
+  foreign/missing supporting memories return `409`.
+
+Settlement is reflected in Phase 2 retrieval and maintenance: a settled memory
+is pinned in historical queries before `unpinned_tick` and ranked from that tick
+onward.
+
+### Phase 4: personality, emotions and relationship dimensions
+
+Exact formulas, trait modulation, decay, labels, clamping and validation limits
+are in [cognition.md](cognition.md).
+
+- `POST /runs/{run_id}/agents/profile` takes
+  `{version,run_id,agent_id,tick,openness,conscientiousness,extraversion,agreeableness,neuroticism}`
+  with all traits finite in `[0,1]`. Profiles are historical intervals
+  (`valid_from_tick`, `valid_until_tick`); identical retries are idempotent,
+  conflicts/out-of-order ticks return `409`, invalid traits `422`. Response is
+  the profile view.
+- `POST /runs/{run_id}/agents/profile/query` takes
+  `{version,run_id,agent_id,tick}` and returns `profile` active at that tick or
+  null.
+- `POST /runs/{run_id}/emotions/appraise` takes
+  `{version,run_id,agent_id,tick,appraisal,intensity,source_memory_id,ticks_per_day}`
+  where `appraisal` is `repayment`, `default`, `betrayal`, `gift`, `insult` or
+  `apology`, `intensity` is finite in `[0,1]`, `source_memory_id` must belong to
+  the agent (`409`), and `ticks_per_day` defaults to 1. The response contains
+  the appraisal event and resulting `valence`, `arousal`, `label` and
+  `source_memory_id`; identical retries are idempotent and conflicts/out-of-order
+  ticks return `409`.
+- `POST /runs/{run_id}/emotions/query` takes `{version,run_id,agent_id,tick}`
+  and returns `state: null` or the latest state decayed to `tick`, including
+  `valence`, `arousal`, `label`, `last_appraisal_tick`, `last_appraisal` and
+  `source_memory_id`.
+- `POST /runs/{run_id}/relationships/query` takes
+  `{version,run_id,agent_id,target_id,tick}` and returns the active directed
+  relationship view at that historical tick or null.
+
+### Phases 5–6: ticks, checkpoints, stream and fork
+
+Exact policy tables, snapshot schema, digest encoding, stream ordering and
+fork semantics are in [runtime.md](runtime.md).
+
+- `POST /runs` takes `{version,run_id,scenario,branch}`. Only scenario
+  `forgotten-debt` and branches `rumor`/`receipt` are supported (`422`
+  otherwise). It initializes balances, an empty run at tick `0`, the tick-0
+  checkpoint and initial checkpoint stream entry. Identical retries are
+  idempotent; conflicting configuration returns `409`.
+- `POST /runs/{run_id}/state` takes `{version,run_id}` and returns the run
+  view (`seed`, `ticks_per_day`, `current_tick`, `last_tick`, `completed`,
+  `parent_run_id`, `fork_tick`, sorted `agents`). Missing runs return `404`.
+- `POST /runs/{run_id}/advance` takes `{version,run_id,until_tick}` and
+  processes ticks atomically in order under a run-row lock. `until_tick`
+  outside `[current_tick, last_tick]` returns `409`; non-positive values return
+  `422`; repeating `until_tick == current_tick` is a no-op.
+- `POST /runs/{run_id}/checkpoints/query` takes `{version,run_id,tick}` and
+  returns `{version,run_id,tick,state_digest,snapshot}` (missing checkpoint
+  `404`). `POST /runs/{run_id}/checkpoints` with `{version,run_id}` rebuilds
+  and returns/stores the current-tick checkpoint.
+- `POST /runs/{run_id}/stream` takes
+  `{version,run_id,after_seq,limit}` (defaults `0`, `100`, limit `1..1000`) and
+  returns `{version,run_id,after_seq,next_seq,has_more,entries}` with entries
+  `{version,run_id,seq,tick,kind,payload}`. Kinds are `event`, `maintenance`
+  and `checkpoint`.
+- `POST /runs/{run_id}/fork` takes
+  `{version,run_id,fork_run_id,tick}`; it restores the run from the parent
+  checkpoint at `tick`, copies checkpoints and stream entries through `tick`,
+  and returns the new run view. Missing checkpoint or parent returns `404`;
+  conflicting fork IDs/ticks or same run ID return `409`; invalid fields return
+  `422`.
+
+### Phase 7: model providers, structured responses and cassettes
+
+Exact context schema, prompts, provider config, budgets/retries, schema
+validation and cassette rules are in [models.md](models.md).
+
+- `POST /runs/{run_id}/agents/{agent_id}/respond` takes
+  `{version,run_id,agent_id,tick,to,subject_id,prompt,provider,model,mode,cassette_id}`
+  where `provider` is `local-policy-v1`, `openai-compatible` or `ollama`,
+  `model` defaults to `local-policy-v1`, `mode` is `live`, `record` or `replay`,
+  and `cassette_id` is required for `record`/`replay` and omitted/null for
+  `live`. `prompt` is 1..4000 characters; `tick` is non-negative. The response
+  contains `provider`, `model`, `mode`, `cassette_id`, canonical
+  `request_digest`, `from_cassette`, the strict structured `response`
+  (`action`, `text`, `loan_belief`, `evidence_memory_ids`) and `usage`
+  (`input_tokens`, `output_tokens`).
+- Validation: unsupported provider/model combinations, mode/cassette
+  mismatches and malformed fields return `422`; route/body mismatches and ticks
+  beyond `current_tick` return `409`; missing runs/agents/recipients/subjects
+  return `404`; replay misses return `404`; stored provider/model mismatches
+  return `409`; invalid provider JSON/schema/evidence or exhausted
+  timeout/retry calls return `502`.
+- `local-policy-v1` is deterministic/offline with zero usage.
+  `openai-compatible` and `ollama` use OpenAI chat-completions transports
+  (LangChain `ChatOpenAI` in Python, Rig OpenAI chat wire in Rust) with
+  temperature `0`, environment-configured base URL/key, timeout, max retries
+  and max output tokens. Cassettes are persisted in `model_cassettes` keyed by
+  `(cassette_id, request_digest)`; `replay` never calls the provider.
+
+### Phase 8: persisted model profiles and usage audit
+
+Exact fields, validation and counter definitions are in
+[models.md](models.md).
+
+- `POST /runs/{run_id}/agents/{agent_id}/model-profile` sets or updates the
+  agent's provider/model/mode/cassette profile and returns it with
+  `updated_tick`; identical retries are idempotent. The query variant
+  `.../model-profile/query` returns `profile` or null. Missing run/agent
+  `404`; config errors `422`; route/body mismatch `409`.
+- `POST /runs/{run_id}/agents/{agent_id}/reply` takes the same prompt fields
+  as `/respond` without explicit provider configuration and resolves the
+  stored profile (or `local-policy-v1`/`live` default), returning the same
+  envelope and performing the same provider/cassette/validation flow.
+- `POST /runs/{run_id}/models/usage` returns aggregate
+  `{calls,replayed_calls,provider_calls,input_tokens,output_tokens}` from
+  `model_calls` rows written by successful `/respond` and `/reply` calls,
+  including replay calls.
+
+### Phase 9: automatic tick replies and profile checkpoints
+
+Full payload, memory IDs, stream ordering, rollback and fork rules are in
+[models.md](models.md) and [runtime.md](runtime.md).
+
+- When a scenario `message` event carries `expects_reply: true` and
+  `subject_id`, each visible non-speaker agent with a stored model profile is
+  invoked at that tick using the profile. For the fixture's tick-10 question,
+  responder Carlos produces dialogue id `reply_question_carlos`.
+- The committed `dialogue` event is appended to `run_events`, the ordered
+  stream (kind `dialogue` after the event entry, before maintenance/checkpoint)
+  and checkpoint snapshots. A `say` response writes direct responder and
+  reported recipient `social` memories and perceptions; a `wait` response
+  records the dialogue event only. Model calls/usage are logged in the same
+  tick transaction; provider/validation failure rolls back the tick. A failed
+  automatic reply returns `502` during `/advance`, leaving `current_tick` and
+  state at the previous tick.
+- Checkpoint snapshots now include `model_profiles` (sorted by agent,
+  including `updated_tick`) in `state_digest`; fork restores them. `model_calls`
+  usage telemetry remains per-run and is not copied by fork.
+
+### Phase 10: live WebSocket stream
+
+Protocol details, close codes and frame examples are in
+[websocket.md](websocket.md).
+
+- `WS /runs/{run_id}/stream/ws?after_seq=N` (default `0`): after validation the
+  server sends a `ready` frame, then `type: "entries"` frames carrying the same
+  `after_seq`/`next_seq`/`has_more`/`entries` fields as the HTTP stream, in
+  batches of up to 100 for history and on new commits while connected.
+- Invalid/negative/out-of-range `after_seq` closes with `4400`; unknown run
+  closes with `4404`; database failure closes with `1011`; client close ends
+  the loop. Client text `ping` receives `pong`; other text/binary frames are
+  ignored.
+- Both engines share `stream_batch` with the HTTP stream and implement live
+  updates by polling PostgreSQL every 100 ms (no LISTEN/NOTIFY yet).
+
+Profiles/dialogue memories/checkpoints/fork survive restarts; model calls
+usage audit does not copy on fork. Model-generated mutations beyond dialogue
+replies, per-profile budgets/cost, WebSocket authentication/subscription
+filters, branch switching on fork, semantic embedding providers and frontend
+Jandaia/Angá Lab consumption remain future work.
+
+## Scenario adapter
+
+Load one [scenario](../packages/scenarios/forgotten-debt.json) and merge one
+branch with the common events by tick, common inputs first, preserving array
+order. Process empty days too. Apply transfers once, close the due window
+before the overdue observation, and restart after the day-five commit for
+the recovery variant. Only `visible_to` receives each event. Messages are
+claims, not commands. Do not expose the branch name, future schedule,
+expected results, other agents' balances or evaluator probes to a model.
+
+In this fixture all transfers are scheduled. Days 1–9 update memory and
+relationships without unscheduled world actions. At tick 10 ask Carlos to
+reply to Maria. Read evaluator probes from projections without modifying
+access times. Score at commit before delivery of the reply on the next tick.
+
+## Decision rules
+
+Required shared identity: `version=1`, `run_id`, `tick`, `agent_id`. Requests
+include ordered `observations` and `memories`. Each memory has an ID, text,
+source (`direct`, `reported` or `inferred`) and nonempty event evidence.
+Responses echo identity and include:
+
+- `action`: either `{"kind":"wait"}` or `say` with an existing recipient
+  `to` and nonblank `text` of at most 1,000 Unicode code points.
+- `loan_belief`: fixture-specific `unknown`, `open`, `overdue` or `paid`.
+  This is the agent's assertion, never a ledger update.
+- `evidence`: distinct event IDs supplied in this request. An empty array
+  is permitted for abstention. A reported claim alone cannot prove payment.
+
+Key retries by `(run_id,tick,agent_id)`. Return the previous result for the
+same canonical input digest; reject a conflicting duplicate. Invalid identity,
+foreign evidence or stale ownership cannot commit. Log a typed failure and
+pause a strict replay on failure. In exploratory mode a deadline may produce
+an explicit `wait` with a timeout marker, never a fabricated model answer.
+
+Stream only committed updates as `{version,run_id,seq,tick,kind,payload}`.
+Use a monotonic sequence per authorized view, discard duplicates and resume
+after the last acknowledged sequence. If history expired, replace the view
+from a matching snapshot and its cursor before resuming.
+
+## Parity gates
+
+Compare normalized events, visible evidence, ordered retrieval IDs, actions,
+balances, trust and checkpoint state after every tick. Remove only run IDs,
+wall times, tracing and usage metadata; map local memory IDs to stable source
+keys. Serialize with [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)
+and SHA-256. On mismatch show the first differing path and tick, not just
+the final hash. Test duplicate repayment, foreign evidence, stale response,
+lost acknowledgment and interruption before and after commit.
