@@ -281,6 +281,43 @@ hard-coded palette values in route components.
   `jandaia-390x844.png`, `lab-1440x900.png`, `lab-390x844.png`,
   `lab-live-1440x900.png`.
 
+### Slice 3 — live runs + tick advance (2026-12-19)
+
+- Lab topbar `Nova execução` creates a fresh Python/Rust pair with unique ids
+  `live-<branch>-<py|rs>-<suffix>` at tick `0` (Carlos profile configured,
+  `local-policy-v1`), selects the Python run and switches to `ao vivo`. The
+  sidebar/table show the 4 baseline runs plus the active live pair (max 6
+  rows; starting another live pair replaces the previous one in the view).
+- Main header `Avançar tick` and `Até o fim` advance both live-pair runs
+  (`POST /runs/{id}/advance`) and refresh state/checkpoints while the
+  WebSocket subscription stays connected; the feed receives each new
+  `event`/`maintenance`/`checkpoint`/`dialogue` entry live. Baseline demo runs
+  are already complete, so their advance buttons stay disabled with a hint.
+- Timeline/legend/heading reflect live progress (`1 checkpoint`, then
+  `2 checkpoints`, …), parity chip shows `aguardando par` while one engine is
+  ahead, `0 divergências` once both checkpoints match, and the selected tick
+  follows the latest tick when the user was at the live edge.
+- `engine`, `run`, `tick`, `resident`, `mode` and `lang` survive Lab ↔ Jandaia
+  navigation for live runs too; Jandaia loads any run id from the URL and
+  shows `ao vivo` with a connected WS dot when carried in live mode. Long live
+  run ids are ellipsized in the rail/table with the full id in `title`.
+- Captures: `docs/screens/lab-live-1440x900.png` (tick 10 complete),
+  `lab-live-tick0-1440x900.png` (fresh run, controls enabled) and
+  `lab-live-390x844.png`.
+- Verification (2026-12-19): `npm run check` / `lint` / `build` clean after the
+  change; `japu verify` on `/` and `/lab` **PASS exit 0** at 1440/768/390
+  (49 and 74 requests, no console/JS errors; contrast indeterminate
+  52/50/50 and 31/31/31 reported separately). Browser live test (Playwright,
+  final build) **PASS exit 0**: prepare baseline → create live pair → WS
+  `WebSocket conectado` → advance one tick (legend 2 checkpoints, feed shows
+  tick-1 event/maintenance/checkpoint) → advance to end (tick 10, paid
+  dialogue, `0 divergências`, 6 runs, feed includes `diálogo`) → Jandaia
+  `ao vivo tick 10` → return to Lab preserving the live run/pair → create a
+  second live pair (new suffix, tick 0, still 6 runs), zero console/page
+  errors. `japu run` is not used for the live step because its HTTP audit
+  counts expected WebSocket `101` upgrades as failed resources (same quirk
+  noted above).
+
 ### Local checks — 2026-12-19
 
 Engines ran locally with `DOCKER_CONTEXT=rootless make local` and disposable
@@ -314,11 +351,11 @@ state digests on Python and Rust (`9895224d…`).
 
 ## Remaining work
 
-1. Add a control to create/advance runs from the UI (currently the setup
-   button creates/advances the four sample runs; `ao vivo` follows new commits
-   from other clients without a tick-advance control).
+1. Live playback ergonomics: auto-run speed control, pause at a chosen tick and
+   clearer indication when a live pair is ahead of the other engine.
 2. Remote/shared deployment wiring: configure public WS URLs behind a
    same-origin WS proxy, and enforce OIDC/participant restricted states (local
    mode has no auth).
 3. Fork/branch switching UI, non-spatial Lab empty views, keyboard/reduced
-   motion hardening and automated end-to-end tests folded into `make check`.
+   motion hardening and automated end-to-end tests (including the Playwright
+   live flow) folded into `make check`.

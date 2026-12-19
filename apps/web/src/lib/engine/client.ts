@@ -41,8 +41,48 @@ export function findSpec(engine: EngineId, runId: string): RunSpec | undefined {
 	return RUN_SPECS.find((spec) => spec.engine === engine && spec.runId === runId);
 }
 
+export interface LiveRunInfo {
+	branch: Branch;
+	engine: EngineId;
+	suffix: string;
+}
+
+export function liveRunId(branch: Branch, engine: EngineId, suffix: string): string {
+	return `live-${branch}-${engine === 'python' ? 'py' : 'rs'}-${suffix}`;
+}
+
+export function parseLiveRunId(runId: string): LiveRunInfo | null {
+	const match = /^live-(receipt|rumor)-(py|rs)-([a-z0-9]+)$/.exec(runId);
+	if (!match) return null;
+	return {
+		branch: match[1] as Branch,
+		engine: match[2] === 'py' ? 'python' : 'rust',
+		suffix: match[3]
+	};
+}
+
+export function livePairSpecs(branch: Branch, suffix: string): RunSpec[] {
+	return [
+		{ engine: 'python', runId: liveRunId(branch, 'python', suffix), branch },
+		{ engine: 'rust', runId: liveRunId(branch, 'rust', suffix), branch }
+	];
+}
+
+export function extrasForSelection(runId: string): RunSpec[] {
+	const parsed = parseLiveRunId(runId);
+	return parsed ? livePairSpecs(parsed.branch, parsed.suffix) : [];
+}
+
 export function pairSpec(spec: RunSpec): RunSpec {
 	const other: EngineId = spec.engine === 'python' ? 'rust' : 'python';
+	const live = parseLiveRunId(spec.runId);
+	if (live) {
+		return {
+			engine: other,
+			runId: liveRunId(live.branch, other, live.suffix),
+			branch: live.branch
+		};
+	}
 	return (
 		RUN_SPECS.find(
 			(candidate) => candidate.engine === other && candidate.branch === spec.branch
@@ -163,6 +203,31 @@ export async function ensureDemoRuns(): Promise<void> {
 	);
 }
 
+export async function createLivePair(branch: Branch): Promise<RunSpec[]> {
+	const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+	const specs = livePairSpecs(branch, suffix);
+	await Promise.all(
+		specs.map(async (spec) => {
+			await apiPost<RunView>(spec.engine, 'runs', {
+				version: 1,
+				run_id: spec.runId,
+				scenario: 'forgotten-debt',
+				branch: spec.branch
+			});
+			await apiPost(spec.engine, `runs/${spec.runId}/agents/carlos/model-profile`, {
+				version: 1,
+				run_id: spec.runId,
+				agent_id: 'carlos',
+				provider: 'local-policy-v1',
+				model: 'local-policy-v1',
+				mode: 'live',
+				cassette_id: null
+			});
+		})
+	);
+	return specs;
+}
+
 export interface RunLoad {
 	spec: RunSpec;
 	state: RunView | null;
@@ -170,9 +235,15 @@ export interface RunLoad {
 	error: EngineError | null;
 }
 
-export async function loadAllRuns(): Promise<RunLoad[]> {
+export async function loadAllRuns(extraSpecs: RunSpec[] = []): Promise<RunLoad[]> {
+	const specs = [...RUN_SPECS];
+	for (const extra of extraSpecs) {
+		if (!specs.some((spec) => spec.engine === extra.engine && spec.runId === extra.runId)) {
+			specs.push(extra);
+		}
+	}
 	return Promise.all(
-		RUN_SPECS.map(async (spec): Promise<RunLoad> => {
+		specs.map(async (spec): Promise<RunLoad> => {
 			try {
 				const state = await loadRunState(spec.engine, spec.runId);
 				if (!state) {

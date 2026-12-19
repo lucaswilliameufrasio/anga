@@ -17,13 +17,18 @@
 		DEFAULT_SPEC,
 		RUN_SPECS,
 		EngineError,
+		apiPost,
+		createLivePair,
 		engineLabel,
 		ensureDemoRuns,
+		extrasForSelection,
 		findSpec,
 		isEngineId,
+		liveRunId,
 		loadAllRuns,
 		loadStream,
 		pairSpec,
+		parseLiveRunId,
 		subscribeStream,
 		type RunLoad,
 		type RunSpec,
@@ -72,6 +77,9 @@
 	let prepError = $state('');
 	let streamEntries = $state<StreamEntry[]>([]);
 	let streamStatus = $state<StreamStatus>('connecting');
+	let creatingLive = $state(false);
+	let advancing = $state(false);
+	let actionError = $state('');
 
 	const locale = $derived(localeFromUrl(page.url));
 	const t = (key: MessageKey, vars?: Record<string, string | number>) =>
@@ -109,10 +117,17 @@
 	});
 
 	const lanes = $derived.by(() => {
+		const live = parseLiveRunId(selectedSpec.runId);
 		return engineIds.map((laneEngine) => {
-			const spec = RUN_SPECS.find(
-				(candidate) => candidate.engine === laneEngine && candidate.branch === selectedBranch
-			);
+			const spec = live
+				? {
+						engine: laneEngine,
+						runId: liveRunId(live.branch, laneEngine, live.suffix),
+						branch: live.branch
+					}
+				: RUN_SPECS.find(
+						(candidate) => candidate.engine === laneEngine && candidate.branch === selectedBranch
+					);
 			const run = spec
 				? (runs.find(
 						(candidate) =>
@@ -177,17 +192,31 @@
 	});
 
 	const divergenceCount = $derived(tickCells.filter((cell) => cell.divergent).length);
-	const comparedAll = $derived(
-		tickCells.every((cell) => cell.py && cell.rs && !cell.divergent) &&
-			ticks.slice(0, (selectedState?.current_tick ?? 0) + 1).length > 0 &&
-			tickCells
-				.slice(0, (selectedState?.current_tick ?? 0) + 1)
-				.every(
-					(cell) =>
-						Boolean(lanes.find((lane) => lane.engine === 'python')?.run?.checkpoints[cell.tick]) &&
-						Boolean(lanes.find((lane) => lane.engine === 'rust')?.run?.checkpoints[cell.tick])
-				)
-	);
+	const comparedAll = $derived.by(() => {
+		const current = selectedState?.current_tick ?? 0;
+		const scoped = tickCells.slice(0, current + 1);
+		return scoped.length > 0 && scoped.every((cell) => cell.py && cell.rs);
+	});
+	const advanceTargets = $derived.by(() => {
+		const live = parseLiveRunId(selectedSpec.runId);
+		const incomplete = (run: RunLoad, state: NonNullable<RunLoad['state']>) =>
+			state.current_tick < state.last_tick;
+		if (live) {
+			return runs.filter((run): run is RunLoad & { state: NonNullable<RunLoad['state']> } => {
+				const parsed = parseLiveRunId(run.spec.runId);
+				return Boolean(
+					parsed &&
+					parsed.branch === live.branch &&
+					parsed.suffix === live.suffix &&
+					run.state &&
+					incomplete(run, run.state)
+				);
+			});
+		}
+		return selectedLoad?.state && incomplete(selectedLoad, selectedLoad.state)
+			? [selectedLoad]
+			: [];
+	});
 
 	const runRows = $derived.by(() => {
 		return runs
@@ -266,7 +295,7 @@
 		[...streamEntries]
 			.filter((entry) => entry.tick <= tickValue)
 			.sort((a, b) => b.seq - a.seq)
-			.slice(0, 5)
+			.slice(0, 4)
 	);
 
 	const headlineText = $derived(
@@ -415,9 +444,11 @@
 		return fixed === '-0.00' ? '0.00' : fixed;
 	}
 
-	async function load() {
-		status = 'loading';
-		const result = await loadAllRuns();
+	async function load(options: { silent?: boolean; followLatest?: boolean } = {}) {
+		const previousTick = tick;
+		const previousCurrent = selectedState?.current_tick ?? null;
+		if (!options.silent) status = 'loading';
+		const result = await loadAllRuns(extrasForSelection(runId));
 		runs = result;
 		const chosen =
 			result.find((run) => run.spec.engine === engine && run.spec.runId === runId && run.state) ??
@@ -425,7 +456,12 @@
 		if (chosen?.state) {
 			if (chosen.spec.engine !== engine) engine = chosen.spec.engine;
 			if (chosen.spec.runId !== runId) runId = chosen.spec.runId;
-			if (tick === null || tick > chosen.state.current_tick) {
+			const follow =
+				options.followLatest &&
+				previousTick !== null &&
+				previousCurrent !== null &&
+				previousTick >= previousCurrent;
+			if (tick === null || tick > chosen.state.current_tick || follow) {
 				tick = chosen.state.current_tick;
 			}
 			status = 'ready';
@@ -446,6 +482,60 @@
 			prepError = error instanceof EngineError ? error.message : String(error);
 		} finally {
 			preparing = false;
+		}
+	}
+
+	async function createLive() {
+		if (creatingLive) return;
+		creatingLive = true;
+		actionError = '';
+		try {
+			const specs = await createLivePair(selectedBranch);
+			const primary = specs.find((spec) => spec.engine === 'python') ?? specs[0];
+			engine = primary.engine;
+			runId = primary.runId;
+			tick = 0;
+			mode = 'live';
+			await load();
+		} catch (error) {
+			const message = error instanceof EngineError ? error.message : String(error);
+			actionError = t('createError', { message });
+		} finally {
+			creatingLive = false;
+		}
+	}
+
+	async function advanceBy(toEnd: boolean) {
+		if (advancing) return;
+		const targets = advanceTargets;
+		if (targets.length === 0) return;
+		advancing = true;
+		actionError = '';
+		mode = 'live';
+		try {
+			await Promise.all(
+				targets.map(async (target) => {
+					if (!target.state) return;
+					const untilTick = toEnd
+						? target.state.last_tick
+						: Math.min(target.state.current_tick + 1, target.state.last_tick);
+					await apiPost(
+						target.spec.engine,
+						`runs/${encodeURIComponent(target.spec.runId)}/advance`,
+						{
+							version: 1,
+							run_id: target.spec.runId,
+							until_tick: untilTick
+						}
+					);
+				})
+			);
+		} catch (error) {
+			const message = error instanceof EngineError ? error.message : String(error);
+			actionError = t('advanceError', { message });
+		} finally {
+			await load({ silent: true, followLatest: true });
+			advancing = false;
 		}
 	}
 
@@ -494,7 +584,7 @@
 	});
 
 	$effect(() => {
-		if (status !== 'ready' || !selectedLoad?.state) return;
+		if (status !== 'ready') return;
 		const currentEngine = engine;
 		const currentRun = runId;
 		const live = mode === 'live';
@@ -571,6 +661,7 @@
 				<button
 					class={`run${row.selected ? ' selected' : ''}`}
 					type="button"
+					title={row.run.spec.runId}
 					aria-pressed={row.selected}
 					onclick={() => selectRun(row.run.spec)}
 				>
@@ -643,7 +734,11 @@
 					</button>
 				</div>
 				{#if mode === 'live'}
-					<div class={`ws-chip ${streamStatus === 'connected' ? 'on' : 'off'}`} title={wsLabel}>
+					<div
+						class={`ws-chip ${streamStatus === 'connected' ? 'on' : 'off'}`}
+						title={wsLabel}
+						aria-label={wsLabel}
+					>
 						<i aria-hidden="true"></i>
 						<span class="ws-text">{wsLabel}</span>
 					</div>
@@ -654,8 +749,16 @@
 				<button class="ghost-btn" type="button" disabled={!selectedCheckpoint} onclick={exportJson}>
 					{t('labExport')}
 				</button>
-				<button class="primary-btn" type="button" onclick={() => void load()}>
+				<button class="ghost-btn" type="button" onclick={() => void load()}>
 					{t('labRefresh')}
+				</button>
+				<button
+					class="primary-btn"
+					type="button"
+					disabled={creatingLive}
+					onclick={() => void createLive()}
+				>
+					{creatingLive ? t('creatingLive') : t('newLiveRun')}
 				</button>
 			</div>
 		</header>
@@ -711,6 +814,11 @@
 						</button>
 					</div>
 				{/if}
+				{#if actionError}
+					<div class="alert" role="alert">
+						<span>{actionError}</span>
+					</div>
+				{/if}
 
 				<div class="main-head">
 					<div>
@@ -719,39 +827,40 @@
 						<p class="sub">{t('compareSubtitle', { ticks: selectedState.last_tick + 1 })}</p>
 					</div>
 					<div class="head-side">
-						{#if engineErrors.length > 0 || !comparedAll}
-							{#if divergenceCount > 0}
-								<div class="ok-chip warn">
-									{t(divergenceCount === 1 ? 'divergenceOne' : 'divergenceMany', {
-										count: divergenceCount
-									})}
-								</div>
-							{:else if engineErrors.length > 0}
-								<div class="ok-chip warn">
-									{t('engineUnavailableShort', {
-										engine: engineErrors.map((item) => engineLabel(item.engine)).join(', ')
-									})}
-								</div>
-							{:else}
-								<div class="ok-chip ok">
-									<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-										<path
-											d="M2.2 6.3 4.8 8.9 9.8 3.4"
-											stroke="currentColor"
-											stroke-width="1.9"
-											stroke-linecap="round"
-											stroke-linejoin="round"
-										/>
-									</svg>
-									{t('divergencesZero')}
-								</div>
-							{/if}
-						{:else if divergenceCount > 0}
+						<div class="advance-group">
+							<button
+								class="advance-btn"
+								type="button"
+								disabled={advancing || advanceTargets.length === 0}
+								title={advanceTargets.length === 0 ? t('runCompleteHint') : undefined}
+								onclick={() => void advanceBy(false)}
+							>
+								{advancing ? t('advancing') : t('advanceTick')}
+							</button>
+							<button
+								class="advance-btn"
+								type="button"
+								disabled={advancing || advanceTargets.length === 0}
+								title={advanceTargets.length === 0 ? t('runCompleteHint') : undefined}
+								onclick={() => void advanceBy(true)}
+							>
+								{t('advanceToEnd')}
+							</button>
+						</div>
+						{#if divergenceCount > 0}
 							<div class="ok-chip warn">
 								{t(divergenceCount === 1 ? 'divergenceOne' : 'divergenceMany', {
 									count: divergenceCount
 								})}
 							</div>
+						{:else if engineErrors.length > 0}
+							<div class="ok-chip warn">
+								{t('engineUnavailableShort', {
+									engine: engineErrors.map((item) => engineLabel(item.engine)).join(', ')
+								})}
+							</div>
+						{:else if !comparedAll}
+							<div class="ok-chip warn">{t('awaitingPair')}</div>
 						{:else}
 							<div class="ok-chip ok">
 								<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
@@ -776,7 +885,11 @@
 						<div class="panel-legend">
 							<span><i class="dot-p"></i>{t('legendPython')}</span>
 							<span><i class="dot-r"></i>{t('legendRust')}</span>
-							<span class="muted">{t('checkpointsCount', { count: ticks.length })}</span>
+							<span class="muted">
+								{t(selectedState.current_tick + 1 === 1 ? 'checkpointOne' : 'checkpointsCount', {
+									count: selectedState.current_tick + 1
+								})}
+							</span>
 						</div>
 					</div>
 					<div class="tl-scroll">
@@ -1027,6 +1140,7 @@
 									<button
 										type="button"
 										class={`trow${row.selected ? ' sel' : ''}`}
+										title={row.run.spec.runId}
 										aria-pressed={row.selected}
 										onclick={() => selectRun(row.run.spec)}
 									>
@@ -1605,6 +1719,32 @@
 		padding-bottom: 2px;
 		flex-wrap: wrap;
 		justify-content: flex-end;
+	}
+
+	.advance-group {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.advance-btn {
+		height: 32px;
+		padding: 0 11px;
+		border-radius: 8px;
+		border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+		background: var(--accent-soft);
+		color: var(--text);
+		font: 600 11.5px var(--font-ui);
+		white-space: nowrap;
+	}
+
+	.advance-btn:hover:not(:disabled) {
+		background: color-mix(in srgb, var(--accent) 20%, var(--panel));
+	}
+
+	.advance-btn:disabled {
+		opacity: 0.45;
+		cursor: not-allowed;
 	}
 
 	.ok-chip {
@@ -2808,6 +2948,32 @@
 
 		.chain-arrow {
 			display: none;
+		}
+		.top-actions {
+			gap: 6px;
+		}
+
+		.top-actions .ghost-btn {
+			padding: 0 9px;
+		}
+
+		.mode-seg button {
+			padding: 0 8px;
+		}
+
+		.ws-chip {
+			flex: none;
+			width: 38px;
+			padding: 0;
+			justify-content: center;
+		}
+
+		.ws-chip .ws-text {
+			display: none;
+		}
+
+		.top-actions .primary-btn {
+			flex: 1 1 100%;
 		}
 	}
 </style>

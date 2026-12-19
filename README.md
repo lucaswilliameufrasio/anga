@@ -102,7 +102,12 @@ directly):
   `lang` in the URL. If no sample runs exist yet, the UI offers
   `Preparar experimento`, which idempotently creates `fd-receipt-py`,
   `fd-receipt-rs`, `fd-rumor-py` and `fd-rumor-rs`, configures Carlos with
-  `local-policy-v1` and advances them to tick 10.
+  `local-policy-v1` and advances them to tick 10 for replay.
+- `Nova execução` in the Lab creates a fresh Python/Rust pair at tick 0
+  (`live-<branch>-<py|rs>-<suffix>`) and switches to `ao vivo`. `Avançar tick`
+  and `Até o fim` advance both engines and the WebSocket feed receives the new
+  events, maintenance and checkpoint entries live; live runs preserve
+  selection across the Jandaia ↔ Lab switch.
 
 ```sh
 # terminal 1: engines + disposable PostgreSQL stores (:8101 Python, :8102 Rust)
