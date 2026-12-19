@@ -23,7 +23,7 @@ web-install:
 	cd apps/web && npm ci --no-audit --no-fund
 
 web-check: web-install
-	cd apps/web && npm run check && npm run lint && npm run build
+	cd apps/web && npm run check && npm run lint && npm test && npm run build
 
 web-e2e: build web-check
 	bash scripts/e2e-web.sh

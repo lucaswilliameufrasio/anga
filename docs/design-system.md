@@ -438,9 +438,8 @@ hard-coded palette values in route components.
   (~9.3 s) through the proxy; `docker build -t anga-web:local apps/web`
   **exit 0**; `docker compose -f compose.web.yaml config` valid. No local
   containers/ports left after tests.
-- OIDC login, session cookies, participant membership/role checks and
-  restricted views are not implemented yet; this remains the next server-mode
-  slice before exposing the UI beyond loopback.
+- Implementation is covered by Slice 8 below (OIDC login, session cookies,
+  participant membership/role checks and restricted views).
 
 ### Local checks — 2026-12-19
 
@@ -473,14 +472,54 @@ state digests on Python and Rust (`9895224d…`).
   upgrade responses as failed resources; this is a japu monitor limitation,
   reported separately rather than claimed as PASS.
 
+### Slice 8 — server-mode OIDC, roles and restricted participant views (2026-12-19)
+
+- `AUTH_MODE=local` (default) is loopback-only: `server.js` defaults `HOST` to
+  `127.0.0.1`, refuses non-loopback binds, and hooks check loopback `Host`
+  plus same-origin browser commands. `AUTH_MODE=oidc` adds a SvelteKit BFF:
+  `GET /auth/login` (PKCE S256 + state/nonce signed transaction cookie),
+  `GET /auth/callback` (code exchange at the discovered token endpoint,
+  RS256/JWKS with one unknown-`kid` refresh, `iss`/`aud`/`exp`/`nonce`
+  verification), signed HttpOnly SameSite=Lax `anga_session` (8 h, Secure on
+  HTTPS), `GET /auth/session`, `POST /auth/logout` and localized
+  `/auth/denied`/`/auth/signed-out` pages. Env: `AUTH_MODE`,
+  `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`,
+  `OIDC_REDIRECT_URI`, `OIDC_SCOPES`, `SESSION_SECRET`,
+  `ANGA_MEMBERSHIP_FILE`, `ORIGIN` (see [auth.md](auth.md)).
+- `ANGA_MEMBERSHIP_FILE` maps `sub` to `evaluator` (all runs, Lab and
+  mutations) or `participant` (bound `agentId` + explicit `runs` allow-list;
+  deny by default, re-read on every request/WS upgrade). `server.js` enforces
+  session and run access on the WebSocket upgrade too and strips upstream
+  cookies/authorization/origin.
+- Participants get Jandaia only (`/lab` redirects, Lab link hidden, resident
+  selector locked, map hotspots limited to the bound resident; auth chip in
+  Jandaia/Lab top bars shows name + role and logout). The engine proxy
+  permits only `ready`, `state`, `checkpoints/query` and `stream` for the
+  participant's allowed runs and filters responses: own-agent rows only for
+  agents/perceptions/memories/evidence/unpins/beliefs/relationships/profiles/
+  emotions/reflection_sources, empty `model_profiles`, `state_digest: null`,
+  visible events/dialogues only, dialogue model/usage/evidence telemetry
+  stripped, stream checkpoint/maintenance entries dropped while preserving
+  cursors, and WebSocket frames rewritten live (upstream compression disabled).
+  Mutations return `403`; body/path `run_id` mismatch returns `409`;
+  unauthenticated pages redirect to login and API/WS return `401`.
+- Validation (2026-12-19): `npm test` 10/10 unit tests; `make web-e2e` passes
+  both local live tests and both OIDC Playwright tests (fake RS256 issuer in
+  `e2e/fake-idp.mjs`: login/PKCE/JWKS/nonce, bad nonce rejected, evaluator
+  full/Lab, logout, participant restricted UI/API/WS and forbidden WS run).
+  Real local Muira against `https://ursoc.tailb475ac.ts.net:8444` validated
+  discovery, authorize→choose-account `from`, real code/token exchange,
+  RS256/JWKS verification, membership role switch evaluator→participant,
+  filtered checkpoint/state, WS frame filtering and logout; test rows cleaned.
+  `AUTH_MODE=local HOST=0.0.0.0 node server.js` and incomplete `AUTH_MODE=oidc`
+  startup both fail fast with exit 1. Details in [auth.md](auth.md).
+
 ## Remaining work
 
 1. Backend/contract extension for branch-changing forks and a non-spatial
    experiment scenario so the Lab can render experiments without a city (the
    current contract only accepts `forgotten-debt`).
-2. Server-mode auth: OIDC authorization code + PKCE (Muira), signed HttpOnly
-   sessions, run membership/roles, participant-restricted views (no foreign
-   memories/evaluator data) and auth on HTTP/WS proxy paths; local mode stays
-   unauthenticated loopback-only.
-3. Keyboard/reduced-motion and touch-target (≥ 44 px) hardening; optional CI
-   cache optimization and container build check; reverse-proxy/TLS runbook.
+2. Keyboard/reduced-motion and touch-target (≥ 44 px) hardening; optional CI
+   cache optimization and container build check; reverse-proxy/TLS runbook
+   (auth contract and env are documented in [auth.md](auth.md); TLS termination
+   itself is still to be runbooked).

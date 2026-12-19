@@ -1,6 +1,9 @@
 # Web client container. Engines run on the host loopback in local/server mode.
 # network_mode: host lets the Node proxy reach 127.0.0.1:8101/8102 and serve
 # HTTP + same-origin WebSocket proxy on port 3000.
+# Local mode binds loopback only. For OIDC server mode set WEB_HOST=0.0.0.0 (or
+# behind a reverse proxy), AUTH_MODE=oidc and the OIDC_*/SESSION_SECRET vars;
+# mount the membership file and point ANGA_MEMBERSHIP_FILE at it.
 services:
   web:
     build:
@@ -8,11 +11,19 @@ services:
       dockerfile: Dockerfile
     network_mode: host
     environment:
-      HOST: 0.0.0.0
+      AUTH_MODE: ${AUTH_MODE:-local}
+      HOST: ${WEB_HOST:-127.0.0.1}
       PORT: 3000
       ANGA_PYTHON_URL: ${ANGA_PYTHON_URL:-http://127.0.0.1:8101}
       ANGA_RUST_URL: ${ANGA_RUST_URL:-http://127.0.0.1:8102}
       ORIGIN: ${WEB_ORIGIN:-http://127.0.0.1:3000}
       PUBLIC_PYTHON_WS_URL: ${PUBLIC_PYTHON_WS_URL:-}
       PUBLIC_RUST_WS_URL: ${PUBLIC_RUST_WS_URL:-}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
+      OIDC_SCOPES: ${OIDC_SCOPES:-openid profile email}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      ANGA_MEMBERSHIP_FILE: ${ANGA_MEMBERSHIP_FILE:-}
     restart: unless-stopped

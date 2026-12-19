@@ -37,6 +37,7 @@
 	} from '#lib/engine/client';
 	import type { Branch, EngineId, StreamEntry } from '#lib/engine/types';
 	import { buildResidentView } from '#lib/engine/view';
+	import AuthChip from '#lib/components/AuthChip.svelte';
 	import BrandMark from '#lib/components/BrandMark.svelte';
 
 	const validIdPattern = /^[A-Za-z0-9._~-]{1,128}$/;
@@ -915,6 +916,7 @@
 				<a class="lang-btn ghost-btn" href={languageHref} aria-label={t('switchLang')}>
 					{t('langButton')}
 				</a>
+				<AuthChip {locale} />
 				<button class="ghost-btn" type="button" disabled={!selectedCheckpoint} onclick={exportJson}>
 					{t('labExport')}
 				</button>

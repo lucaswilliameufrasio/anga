@@ -23,6 +23,9 @@ The server accepts the WebSocket and then validates:
 Invalid/missing query values use the same close-code behavior in Python and
 Rust (`4400` and `4404`). Authentication is not enabled in local mode; remote
 deployment is expected to sit behind the server-mode authentication boundary.
+In OIDC server mode `apps/web/server.js` authenticates the upgrade, checks run
+membership and filters participant frames; the engines themselves remain
+loopback-only and unauthenticated.
 
 ## Message protocol
 
@@ -96,7 +99,8 @@ ready frame is sent until new entries commit.
   canonical Python/Rust frame parity.
 
 Limits: the WebSocket currently awaits live updates by polling PostgreSQL every
-100 ms rather than `LISTEN/NOTIFY`; there are no per-kind subscription filters
-or WebSocket-level authentication; clients resume with `after_seq` from either
-HTTP or WebSocket streams. Frontend Jandaia/Angá Lab consumption remains future
-work.
+100 ms rather than `LISTEN/NOTIFY`; the engines have no per-kind subscription
+filters or WebSocket-level authentication of their own (the OIDC-mode web proxy
+authenticates upgrades and filters participant frames); clients resume with
+`after_seq` from either HTTP or WebSocket streams. Frontend Jandaia/Angá Lab
+consumption remains future work.

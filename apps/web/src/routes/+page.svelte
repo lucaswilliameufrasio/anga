@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { localeFromUrl, translate, type MessageKey } from '#lib/i18n';
 	import { RESIDENTS, isResidentId, residentById, type ResidentId } from '#lib/data/jandaia';
+	import { auth } from '#lib/auth.svelte';
 	import {
 		DEFAULT_SPEC,
 		EngineError,
@@ -20,6 +21,7 @@
 	import type { CheckpointResponse, EngineId, RunView } from '#lib/engine/types';
 	import { buildResidentView } from '#lib/engine/view';
 	import BrandMark from '#lib/components/BrandMark.svelte';
+	import AuthChip from '#lib/components/AuthChip.svelte';
 	import CityScene from '#lib/components/CityScene.svelte';
 	import Inspector from '#lib/components/Inspector.svelte';
 	import Timeline from '#lib/components/Timeline.svelte';
@@ -71,13 +73,30 @@
 	const t = (key: MessageKey, vars?: Record<string, string | number>) =>
 		translate(locale, key, vars);
 
-	const selectedResident = $derived(residentById(selectedId));
+	const lockedResidentId = $derived(
+		auth.mode === 'oidc' &&
+			auth.membership?.role === 'participant' &&
+			isResidentId(auth.membership.agentId)
+			? auth.membership.agentId
+			: null
+	);
+	const isParticipant = $derived(lockedResidentId !== null);
+	const effectiveSelectedId = $derived(lockedResidentId ?? selectedId);
+	const selectedResident = $derived(residentById(effectiveSelectedId));
 	const snapshot = $derived(tick !== null ? (checkpoints[tick]?.snapshot ?? null) : null);
-	const view = $derived(snapshot ? buildResidentView(selectedId, snapshot) : null);
+	const view = $derived(snapshot ? buildResidentView(effectiveSelectedId, snapshot) : null);
 
 	const markers = $derived(
-		RESIDENTS.map((resident) => ({ ...resident, selected: resident.id === selectedId }))
+		RESIDENTS.filter((resident) => !lockedResidentId || resident.id === lockedResidentId).map(
+			(resident) => ({ ...resident, selected: resident.id === effectiveSelectedId })
+		)
 	);
+
+	$effect(() => {
+		if (lockedResidentId && selectedId !== lockedResidentId) {
+			selectedId = lockedResidentId;
+		}
+	});
 
 	const frame = $derived.by(() => {
 		const scale = Math.max(mapW / 1440, mapH / 900);
@@ -286,7 +305,9 @@
 		<div class="top-right">
 			<nav class="switch glass" aria-label={t('workspaces')}>
 				<a class="active" href={jandaiaHref} aria-current="page">{t('jandaia')}</a>
-				<a href={labHref}>{t('lab')}</a>
+				{#if !isParticipant}
+					<a href={labHref}>{t('lab')}</a>
+				{/if}
 			</nav>
 			<button
 				class="status glass"
@@ -304,6 +325,7 @@
 			<a class="lang-btn glass" href={languageHref} aria-label={t('switchLang')}>
 				{t('langButton')}
 			</a>
+			<AuthChip {locale} />
 		</div>
 	</header>
 
@@ -373,18 +395,22 @@
 	{:else if status === 'empty'}
 		<div class="state-card glass" role="status">
 			<h2>{t('noRunTitle')}</h2>
-			<p>{t('noRunBody')}</p>
-			{#if prepError}
-				<p class="state-error" role="alert">{t('prepareError', { message: prepError })}</p>
+			{#if isParticipant}
+				<p>{t('participantNoRuns')}</p>
+			{:else}
+				<p>{t('noRunBody')}</p>
+				{#if prepError}
+					<p class="state-error" role="alert">{t('prepareError', { message: prepError })}</p>
+				{/if}
+				<button
+					class="state-btn"
+					type="button"
+					disabled={preparing}
+					onclick={() => void prepareDemo()}
+				>
+					{preparing ? t('preparingDemo') : t('prepareDemo')}
+				</button>
 			{/if}
-			<button
-				class="state-btn"
-				type="button"
-				disabled={preparing}
-				onclick={() => void prepareDemo()}
-			>
-				{preparing ? t('preparingDemo') : t('prepareDemo')}
-			</button>
 		</div>
 	{/if}
 

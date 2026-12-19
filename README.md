@@ -143,6 +143,23 @@ Environment (declared in `apps/web/src/env.ts`): `ANGA_PYTHON_URL`
 optional `PUBLIC_PYTHON_WS_URL` / `PUBLIC_RUST_WS_URL` overrides for
 split-origin setups.
 
+### Server-mode authentication
+
+Local mode is unauthenticated and loopback-only: `HOST` defaults to
+`127.0.0.1`, non-loopback binds fail fast, and browser requests must stay
+same-origin. Remote exposure uses `AUTH_MODE=oidc` with a Muira-compatible
+OIDC Authorization Code + PKCE flow handled by the SvelteKit BFF (signed
+HttpOnly session cookie, no tokens in the browser) and a membership JSON file
+mapping `sub` to `evaluator` or `participant` (bound resident + allowed run
+IDs). Participants only reach Jandaia for their resident; the proxy and
+WebSocket boundary filter snapshots/streams to their own agent, hide model
+profiles and digests, reject mutations (`403`) and redirect `/lab`. Set
+`OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI`,
+`SESSION_SECRET`, `ANGA_MEMBERSHIP_FILE`, `ORIGIN` (and optionally
+`OIDC_SCOPES`); see [docs/auth.md](docs/auth.md) for the full contract, env
+table, membership format and evidence. `make web-e2e` also runs the OIDC
+Playwright flow against a local fake issuer.
+
 Containerised web client (Linux; engines run on host loopback or point the
 URLs at reachable engines):
 
@@ -154,8 +171,10 @@ Local checks: `make web-check`, `make web-e2e` (install Chromium once with
 `cd apps/web && npx playwright install chromium`), `japu verify
 http://127.0.0.1:3000` and `japu verify http://127.0.0.1:3000/lab`. Captures
 live in `docs/screens/`. E2E lives in `apps/web/e2e/` and starts its own
-disposable engines/stores, web server and Playwright browser checks. Server
-mode OIDC authentication and participant-restricted views are still pending.
+disposable engines/stores, web server and Playwright browser checks; it covers
+local live flows plus an OIDC server-mode flow with a fake issuer.
+Server-mode OIDC authentication and participant-restricted views are
+implemented and documented in [docs/auth.md](docs/auth.md).
 
 For the payment variant use [receipt.json](packages/contracts/receipt.json)
 and `r2` in both URLs. The endpoints for Phase 2 are `POST
@@ -188,6 +207,7 @@ vector extension and nearest neighbor.
 8. [Engine contract](docs/contract.md) and [sample exchange](packages/contracts/example.json)
 9. [Research and evaluation protocol](docs/evaluation.md) and [held-out checks](evaluations/forgotten-debt.json)
 10. [Jandaia and Angá Lab workspaces](docs/design.md) and [design system](docs/design-system.md)
+11. [Authentication, server mode and participant restrictions](docs/auth.md)
 
 Code and documentation use English; the interface targets Brazilian Portuguese
 and English. Licensed under [Apache-2.0](LICENSE).
