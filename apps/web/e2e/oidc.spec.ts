@@ -560,6 +560,24 @@ test('participant commands: own agent only, message and transfer', async ({ page
 	expect(forgedAgent.status).toBe(403);
 	expect((forgedAgent.data as { error?: string }).error).toBe('agent_forbidden');
 
+	// Commands through a claimed slot still work: the BFF injects the session sub as controller.
+	await page.locator('.composer .kind-switch button').filter({ hasText: 'Mensagem' }).click();
+	await page.locator('#participant-text').fill('Command through the claimed slot.');
+	await page.locator('.composer .send').click();
+	await expect(page.locator('.composer .feedback.ok')).toContainText('Mensagem enviada no tick 1.');
+	const slotCommand = await apiPost(page.request, 'python', `runs/${commandRun}/commands`, {
+		version: 1,
+		run_id: commandRun,
+		command_id: 'cmd-slot-controller',
+		agent_id: 'carlos',
+		kind: 'say',
+		to: 'joao',
+		text: 'BFF owns the slot controller.',
+		controller: 'spoofed-controller'
+	});
+	expect(slotCommand.status).toBe(200);
+	expect((slotCommand.data as { accepted?: boolean }).accepted).toBe(true);
+
 	// Hand back control: releases the engine slot and revokes the run grant immediately.
 	let handBackBody: { released: boolean; slot_released: boolean; runs: string[] } | null = null;
 	await page.route('**/api/participant/hand-back', async (route) => {

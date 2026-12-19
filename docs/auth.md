@@ -238,6 +238,7 @@ reuse, while multiple web instances still need a shared store/coordinator;
 step-up MFA depends on the issuer honoring `acr_values=mfa` and returning
 `amr` containing `mfa`; the Lab remains evaluator-only; participant commands
 cover messages/transfers at active ticks and slot claim/hand-back, without
-model auto-replies; engine slots record active control but commands are
-gated at the BFF membership boundary; TLS termination and operations are
-documented in [deploy.md](deploy.md).
+model auto-replies; engine slots gate commands by `controller` while occupied
+(the BFF injects the session `sub`) and hand-back revokes the BFF run grant;
+a released/vacant slot returns to baseline/evaluator access; TLS termination
+and operations are documented in [deploy.md](deploy.md).

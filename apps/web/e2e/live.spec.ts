@@ -456,6 +456,9 @@ test('Harbor Works economy and administrator intervention fork keep baseline int
 	await expect(page.locator('.head-side .ok-chip')).toContainText('0 divergências');
 	await expect(society).toContainText('clerk');
 	await expect(society).toContainText('Carrinho de rua · dono Tomás');
+	await expect(society).toContainText('Banca da praça');
+	await expect(society).toContainText('inquilino Tomás');
+	await expect(society).toContainText('bread · 40 unidades');
 	const baselineResponse = await page.request.post(`/api/engine/python/runs/${steadyRunId}/state`, {
 		data: { version: 1, run_id: steadyRunId }
 	});
@@ -485,6 +488,17 @@ test('Harbor Works economy and administrator intervention fork keep baseline int
 	await intervention.locator('#iv-job').fill('night_shift');
 	await intervention.locator('#iv-wage').fill('100');
 	await intervention.locator('#iv-period').fill('1');
+	await intervention
+		.locator('.fork-actions .ghost-btn')
+		.filter({ hasText: 'Adicionar evento' })
+		.click();
+	await expect(intervention.locator('.pending-row')).toHaveCount(1);
+	await expect(intervention.locator('.pending-row')).toContainText('bonus_hire');
+	await intervention.locator('#intervention-event-tick').fill('7');
+	await intervention.locator('#intervention-event-id').fill('bread_price');
+	await intervention.locator('#intervention-kind').selectOption('price');
+	await intervention.locator('#iv-good').fill('bread');
+	await intervention.locator('#iv-price').fill('55');
 	await intervention.locator('.fork-actions .primary-btn').click();
 	await expect(intervention).toHaveCount(0);
 	await expect(page.locator('.run.selected .run-text em')).toHaveText(/^fork-steady-py-/);
@@ -494,7 +508,8 @@ test('Harbor Works economy and administrator intervention fork keep baseline int
 	await expect(society).toContainText('Intervenção');
 	await expect(society).toContainText('admin-ui');
 	await expect(society).toContainText('e2e-test');
-	await expect(society).toContainText('tick 6');
+	await expect(society).toContainText('2 evento(s)');
+	await expect(society).toContainText('ticks 6, 7');
 	await expect(digestLabel).toHaveText(/tick 5$/);
 	const interventionRunId = (await page.locator('.run.selected .run-text em').textContent())
 		?.trim()
@@ -506,6 +521,7 @@ test('Harbor Works economy and administrator intervention fork keep baseline int
 	await expect(page.locator('.head-side .ok-chip')).toContainText('0 divergências');
 	await expect(society).toContainText('night_shift');
 	await expect(society).toContainText('100 a cada 1 tick(s)');
+	await expect(society).toContainText('bread · 55 unidades');
 	await expect(page.locator('.run.selected .run-text em')).toContainText('intervenção');
 
 	const interventionResponse = await page.request.post(
@@ -515,10 +531,19 @@ test('Harbor Works economy and administrator intervention fork keep baseline int
 	expect(interventionResponse.status()).toBe(200);
 	const interventionState = (await interventionResponse.json()) as {
 		agents: Array<{ agent_id: string; balance: number }>;
-		intervention: { id: string; actor: string; origin: string };
+		intervention: {
+			id: string;
+			actor: string;
+			origin: string;
+			events: Array<{ id: string; tick: number }>;
+		};
 	};
 	expect(interventionState.intervention.actor).toBe('admin-ui');
 	expect(interventionState.intervention.origin).toBe('e2e-test');
+	expect(interventionState.intervention.events.map((event) => event.id)).toEqual([
+		'bonus_hire',
+		'bread_price'
+	]);
 	expect(
 		interventionState.agents.map((agent) => [agent.agent_id, agent.balance]).sort()
 	).not.toEqual(baselineBalances);

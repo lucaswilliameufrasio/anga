@@ -623,12 +623,49 @@ state digests on Python and Rust (`9895224d…`).
   separately: 52/50/50, 33/33/33, 4/4/4, 4/4/4); no leftover ports or
   containers.
 
+### Slice 12 — resolve Phase 13–14 limits: slot command gate, market/rent, multi-event interventions and benchmark runner (2026-12-19)
+
+- **Slot command gate**: `POST /runs/{id}/commands` accepts optional
+  `controller`; while the target resident has an active slot, a missing or
+  mismatched controller returns `403` before mutation (idempotent retries
+  still return the original response). The BFF injects the session `sub` for
+  both participant commands and slot requests. `run_slots` remains restored
+  by forks and persisted.
+- **Market, rent and leases**: properties carry `rent`/`rent_every`/
+  `rent_started_tick`/`tenant_id`, scenarios may declare `market` goods, and
+  the event vocabulary adds `lease`, automatic `rent` (`rent_<property>_<tick>`),
+  `price` and `trade`. Tick order is scenario/intervention events → rents →
+  wages; sales clear leases. Harbor Works now exercises lease + rent + market
+  price change + trade, with updated balances and parity tests; the society
+  panel shows rent/tenant and a market column.
+- **Multi-event interventions**: `/interventions` accepts `event` or
+  `events` (1..20, exactly one field), validates/sorts all events, stores and
+  returns `intervention.events` (plus `event` alias for the first event) and
+  keeps `intervention_id`. The Lab modal queues multiple events with
+  add/remove controls before creating the paired fork.
+- **Benchmark exclusion**: `POST /runs/{id}/benchmark` returns an eligible
+  run summary or `409` for intervention runs. `scripts/benchmark_pairs.py`
+  (`make benchmark`) creates fresh Python/Rust pairs (or takes explicit runs),
+  compares per-tick checkpoint digests/snapshots and benchmark fields, and
+  reports intervention runs as `excluded` / `intervention_excluded`. The
+  local suite invokes both the fresh-pair and intervention-exclusion paths.
+- **Validation**: `npm test` 14/14; `DOCKER_CONTEXT=rootless make check`
+  passed Rust/Python fmt/clippy/tests/ty and web checks + parity/local suite
+  including market/rent, slot command gating, multi-event interventions,
+  benchmark runner and restart persistence; `make web-e2e` passed 7 local +
+  4 OIDC tests (Harbor Works tick-8 market/rent, multi-event intervention,
+  participant slot command via BFF); `make web-container-check` passed
+  (`runtime ok`); `japu verify` PASS exit 0 for `/`, `/lab`,
+  `/auth/signed-out` and `/auth/denied` (contrast indeterminate reported
+  separately: 52/50/50, 33/33/33, 4/4/4, 4/4/4).
+
 ## Remaining work
 
 No open work from the design-system, hardening, scenario/fork, auth,
-participant-command or Phase 13–14 society/control tracks. Further roadmap
-phases (world needs/time/movement/pixel art, paired/mixed ownership and
-telemetry, family/education/health/elections/religion/disasters/reputation/
-culture, semantic embeddings, model budgets/policy snapshots, LISTEN/NOTIFY
-streaming and reproducible distribution) are tracked in
-[jandaia.md](jandaia.md).
+participant-command or Phase 13–14 society/control tracks (including the
+slot-gating, market/rent, multi-event intervention and benchmark-runner
+limits). Further roadmap phases (world needs/time/movement/pixel art,
+paired/mixed ownership and telemetry, family/education/health/elections/
+religion/disasters/reputation/culture, semantic embeddings, model budgets/
+policy snapshots, LISTEN/NOTIFY streaming and reproducible distribution) are
+tracked in [jandaia.md](jandaia.md).

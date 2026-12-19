@@ -13,7 +13,8 @@ export interface RunIntervention {
 	id: string;
 	actor: string;
 	origin: string;
-	event: Record<string, unknown>;
+	events: Array<Record<string, unknown>>;
+	event?: Record<string, unknown>;
 }
 
 export interface RunView {
@@ -47,6 +48,15 @@ export interface PropertyRow {
 	property_id: string;
 	title: string;
 	owner_id: string;
+	rent?: number;
+	rent_every?: number;
+	rent_started_tick?: number;
+	tenant_id?: string | null;
+}
+
+export interface MarketRow {
+	good_id: string;
+	price: number;
 }
 
 export interface SlotRow {
@@ -123,6 +133,7 @@ export interface Snapshot {
 	reflection_sources?: Array<Record<string, unknown>>;
 	jobs?: JobRow[];
 	properties?: PropertyRow[];
+	market?: MarketRow[];
 	slots?: SlotRow[];
 	events: SnapshotEvent[];
 	model_profiles: Array<{

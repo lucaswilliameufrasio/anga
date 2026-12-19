@@ -52,14 +52,19 @@ PostgreSQL 19 + pgvector 1.0.0 stores:
 - **Phase 10:** WebSocket live stream at `/runs/{id}/stream/ws` with ready and
   paginated entries frames, history replay, live tick updates, ping/pong and
   close codes, matching the HTTP stream payloads in both engines.
-- **Phases 13–14:** yet another non-spatial scenario, `harbor-works`
-  (`steady`/`layoff`), adds validated jobs/properties, automatic scheduled
-  wages, `hire`/`fire`/`sell_property` events, protected property sales and
-  deterministic memories for both engines; explicit participant slots
-  (`/slots/claim`, `/slots/release`) with conflict/idempotency rules, fork
-  restore and labeled `slot_claim`/`slot_release` events; administrator
-  intervention forks (`/interventions`) recording actor, origin and tick
-  without touching the parent; and participant hand-back through the BFF.
+- **Phases 13–14:** the non-spatial `harbor-works` (`steady`/`layoff`)
+  scenario adds validated jobs/properties/market, automatic scheduled rents
+  and wages, `hire`/`fire`/`wage`/`sell_property`/`lease`/`price`/`trade`
+  events, protected property sales and deterministic memories in both
+  engines; explicit participant slots (`/slots/claim`, `/slots/release`) with
+  conflict/idempotency rules, fork restore, labeled slot events and engine
+  command gating by `controller` while a slot is occupied; multi-event
+  administrator intervention forks (`/interventions`) recording actor,
+  origin and tick without touching the parent; `POST /runs/{id}/benchmark`
+  plus the standalone paired runner `scripts/benchmark_pairs.py`
+  (`make benchmark`) that compares Python/Rust pairs and excludes
+  intervention runs (`intervention_excluded`); and participant hand-back
+  through the BFF.
 
 The embedder is a dependency-free lexical baseline for offline parity; it is
 not a semantic model. No provider keys or paid inference are used. See
@@ -81,7 +86,10 @@ make web-e2e    # build, start disposable engines + web, run Playwright live flo
 ```
 
 `make check` is the complete local gate (backend + web). `make backend-check`
-runs only the Rust/Python checks and integration suite. Public GitHub Actions
+runs only the Rust/Python checks and integration suite. With `make local`
+running, `make benchmark` runs the paired Python/Rust benchmark runner (fresh
+scenario pairs, per-tick digest/snapshot parity and intervention-exclusion
+report). Public GitHub Actions
 (`.github/workflows/ci.yml`) runs both `make check` and the Playwright E2E job.
 
 Each session creates two disposable PostgreSQL 19 stores with pgvector 1.0.0.
@@ -141,8 +149,8 @@ directly):
   parent state up to the fork tick and apply the target branch's future events
   (rumor@5 → receipt reaches the uninterrupted receipt tick-10 state).
   `Intervir` creates a labeled intervention fork pair with `actor`, `origin`,
-  fork tick and the injected event; the original run is never modified and the
-  run list marks intervention runs.
+  fork tick and up to 20 queued events; the original run is never modified and
+  the run list marks intervention runs.
 
 ```sh
 # terminal 1: engines + disposable PostgreSQL stores (:8101 Python, :8102 Rust)
@@ -188,8 +196,8 @@ SQLite store), `ORIGIN` (and optionally `OIDC_SCOPES`); see
 format and evidence. Evaluators with step-up MFA manage members at
 `/admin/members`; sessions slide from an encrypted rotating refresh cookie.
 `make web-e2e` also runs the OIDC Playwright flow (admin/MFA, refresh rotation
-and reuse rejection, participant restrictions, commands, slot claim and
-hand-back) against a local fake issuer; concurrent refreshes are
+and reuse rejection, participant restrictions, commands, slot claim/command
+gating and hand-back) against a local fake issuer; concurrent refreshes are
 single-flighted in the BFF.
 
 Containerised web client (Linux; engines run on host loopback or point the
@@ -227,9 +235,9 @@ Phase 7 adds `POST /runs/{id}/agents/{agent}/respond`; Phase 8 adds
 `.../model-profile`, `.../model-profile/query`, `.../reply` and
 `/runs/{id}/models/usage`; Phase 10 adds the
 `WS /runs/{id}/stream/ws?after_seq=N` live stream; Phases 13–14 add
-`POST /runs/{id}/commands`, `/slots/claim`, `/slots/release` and
-`/interventions`. Request fields, status codes and response fields are
-specified in [contract.md](docs/contract.md) and
+`POST /runs/{id}/commands`, `/slots/claim`, `/slots/release`,
+`/interventions` and `/benchmark`. Request fields, status codes and response
+fields are specified in [contract.md](docs/contract.md) and
 [websocket.md](docs/websocket.md).
 The Python graph uses LangGraph
 and LangChain Core; the Rust service uses Axum/Tokio and Rig's cosine metric

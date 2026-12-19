@@ -104,6 +104,7 @@
 	let interventionOrigin = $state('lab-ui');
 	let interventionEventId = $state('');
 	let interventionKind = $state('observation');
+	let interventionEvents = $state<Array<Record<string, unknown>>>([]);
 	let ivText = $state('');
 	let ivSpeaker = $state('');
 	let ivFrom = $state('');
@@ -116,6 +117,10 @@
 	let ivPayEvery = $state(1);
 	let ivPropertyId = $state('cart');
 	let ivPrice = $state(100);
+	let ivGoodId = $state('bread');
+	let ivQuantity = $state(1);
+	let ivBuyer = $state('');
+	let ivSeller = $state('');
 	let intervening = $state(false);
 	let interventionError = $state('');
 	let focusReturn: HTMLElement | null = null;
@@ -128,7 +133,10 @@
 		'overdue',
 		'hire',
 		'fire',
-		'sell_property'
+		'sell_property',
+		'lease',
+		'price',
+		'trade'
 	] as const;
 	const interventionKindKeys: Record<string, MessageKey> = {
 		observation: 'kindObservation',
@@ -138,7 +146,10 @@
 		overdue: 'kindOverdue',
 		hire: 'kindHire',
 		fire: 'kindFire',
-		sell_property: 'kindSellProperty'
+		sell_property: 'kindSellProperty',
+		lease: 'kindLease',
+		price: 'kindPrice',
+		trade: 'kindTrade'
 	};
 
 	const locale = $derived(localeFromUrl(page.url));
@@ -867,6 +878,11 @@
 		ivPayEvery = 1;
 		ivPropertyId = 'cart';
 		ivPrice = 100;
+		ivGoodId = 'bread';
+		ivQuantity = 1;
+		ivBuyer = second;
+		ivSeller = first;
+		interventionEvents = [];
 		interventionError = '';
 		interventionOpen = true;
 		requestAnimationFrame(() => {
@@ -961,7 +977,77 @@
 				price
 			};
 		}
+		if (interventionKind === 'lease') {
+			if (!ivPropertyId.trim() || !ivFrom.trim() || !ivTo.trim()) return null;
+			return {
+				...base,
+				property_id: ivPropertyId.trim(),
+				from: ivFrom.trim(),
+				to: ivTo.trim()
+			};
+		}
+		if (interventionKind === 'price') {
+			const price = integer(Number(ivPrice), 0);
+			if (!ivGoodId.trim() || price === null) return null;
+			return { ...base, good_id: ivGoodId.trim(), price };
+		}
+		if (interventionKind === 'trade') {
+			const quantity = integer(Number(ivQuantity), 1);
+			if (!ivBuyer.trim() || !ivSeller.trim() || !ivGoodId.trim() || quantity === null) {
+				return null;
+			}
+			return {
+				...base,
+				buyer: ivBuyer.trim(),
+				seller: ivSeller.trim(),
+				good_id: ivGoodId.trim(),
+				quantity
+			};
+		}
 		return null;
+	}
+
+	function interventionEventsOf(intervention: {
+		events?: Array<Record<string, unknown>>;
+		event?: Record<string, unknown>;
+	}): Array<Record<string, unknown>> {
+		return intervention.events ?? (intervention.event ? [intervention.event] : []);
+	}
+
+	function interventionTicksText(intervention: {
+		events?: Array<Record<string, unknown>>;
+		event?: Record<string, unknown>;
+	}): string {
+		return interventionEventsOf(intervention)
+			.map((event) => interventionTickLabel(event.tick))
+			.join(', ');
+	}
+
+	function addInterventionEvent() {
+		if (!selectedState) return;
+		if (interventionEvents.length >= 20) {
+			interventionError = t('interventionInvalid');
+			return;
+		}
+		const event = buildInterventionEvent();
+		if (!event) {
+			interventionError = t('interventionInvalid');
+			return;
+		}
+		if (interventionEvents.some((item) => item.id === event.id)) {
+			interventionError = t('interventionInvalid');
+			return;
+		}
+		interventionEvents = [...interventionEvents, event];
+		interventionError = '';
+		interventionEventId = `event_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 4)}`;
+		if (interventionKind === 'observation' || interventionKind === 'message') {
+			ivText = '';
+		}
+	}
+
+	function removeInterventionEvent(index: number) {
+		interventionEvents = interventionEvents.filter((_, itemIndex) => itemIndex !== index);
 	}
 
 	async function submitIntervention() {
@@ -975,12 +1061,30 @@
 			python: parents.python,
 			rust: parents.rust
 		};
-		const event = buildInterventionEvent();
-		if (!event) {
+		const currentEvent = buildInterventionEvent();
+		const events = [...interventionEvents];
+		if (currentEvent) events.push(currentEvent);
+		if (events.length === 0 || events.length > 20) {
 			interventionError = t('interventionInvalid');
 			return;
 		}
 		const forkTick = Number(interventionTick);
+		const lastTick = selectedState.last_tick;
+		if (
+			events.some((event) => {
+				const eventTick = event.tick;
+				return (
+					typeof eventTick !== 'number' ||
+					!Number.isInteger(eventTick) ||
+					eventTick <= forkTick ||
+					eventTick > lastTick
+				);
+			}) ||
+			new Set(events.map((event) => String(event.id))).size !== events.length
+		) {
+			interventionError = t('interventionInvalid');
+			return;
+		}
 		const branch = interventionBranch;
 		intervening = true;
 		interventionError = '';
@@ -999,7 +1103,7 @@
 						tick: forkTick,
 						actor: interventionActor.trim(),
 						origin: interventionOrigin.trim(),
-						event,
+						events,
 						branch: spec.branch
 					});
 				})
@@ -1834,7 +1938,11 @@
 									id: selectedState.intervention.id,
 									actor: selectedState.intervention.actor,
 									origin: selectedState.intervention.origin,
-									tick: interventionTickLabel(selectedState.intervention.event.tick)
+									tick: interventionTicksText(selectedState.intervention)
+								})}
+								· {t('interventionEventsCount', {
+									count: interventionEventsOf(selectedState.intervention).length,
+									ticks: interventionTicksText(selectedState.intervention)
 								})}
 							</p>
 						{/if}
@@ -1872,10 +1980,37 @@
 													owner: agentName(property.owner_id)
 												})}
 											</span>
+											{#if (property.rent ?? 0) > 0 || property.tenant_id}
+												<em>
+													{property.tenant_id
+														? t('propertyLease', {
+																rent: property.rent ?? 0,
+																period: property.rent_every ?? 1,
+																tenant: agentName(property.tenant_id)
+															})
+														: t('propertyRentVacant', {
+																rent: property.rent ?? 0,
+																period: property.rent_every ?? 1
+															})}
+												</em>
+											{/if}
 										</div>
 									{/each}
 								{:else}
 									<p class="empty-inline">{t('noProperties')}</p>
+								{/if}
+							</div>
+							<div>
+								<div class="mini-label">{t('marketLabel')}</div>
+								{#if (snapshot.market ?? []).length > 0}
+									{#each snapshot.market ?? [] as good (good.good_id)}
+										<div class="society-row">
+											<code>{good.good_id}</code>
+											<span>{t('marketLine', { good: good.good_id, price: good.price })}</span>
+										</div>
+									{/each}
+								{:else}
+									<p class="empty-inline">{t('noMarket')}</p>
 								{/if}
 							</div>
 							<div>
@@ -2295,11 +2430,144 @@
 						disabled={intervening}
 						bind:value={ivJobId}
 					/>
+				{:else if interventionKind === 'lease'}
+					<label class="fork-field" for="iv-property">{t('ivPropertyIdLabel')}</label>
+					<input
+						id="iv-property"
+						class="fork-input"
+						type="text"
+						disabled={intervening}
+						bind:value={ivPropertyId}
+					/>
+					<div class="fork-input-row">
+						<div>
+							<label class="fork-field" for="iv-from">{t('ivFromLabel')}</label>
+							<input
+								id="iv-from"
+								class="fork-input"
+								type="text"
+								disabled={intervening}
+								bind:value={ivFrom}
+							/>
+						</div>
+						<div>
+							<label class="fork-field" for="iv-to">{t('ivToLabel')}</label>
+							<input
+								id="iv-to"
+								class="fork-input"
+								type="text"
+								disabled={intervening}
+								bind:value={ivTo}
+							/>
+						</div>
+					</div>
+				{:else if interventionKind === 'price'}
+					<div class="fork-input-row">
+						<div>
+							<label class="fork-field" for="iv-good">{t('ivGoodLabel')}</label>
+							<input
+								id="iv-good"
+								class="fork-input"
+								type="text"
+								disabled={intervening}
+								bind:value={ivGoodId}
+							/>
+						</div>
+						<div>
+							<label class="fork-field" for="iv-price">{t('ivPriceLabel')}</label>
+							<input
+								id="iv-price"
+								class="fork-input"
+								type="number"
+								min="0"
+								step="1"
+								disabled={intervening}
+								bind:value={ivPrice}
+							/>
+						</div>
+					</div>
+				{:else if interventionKind === 'trade'}
+					<div class="fork-input-row">
+						<div>
+							<label class="fork-field" for="iv-buyer">{t('ivBuyerLabel')}</label>
+							<input
+								id="iv-buyer"
+								class="fork-input"
+								type="text"
+								disabled={intervening}
+								bind:value={ivBuyer}
+							/>
+						</div>
+						<div>
+							<label class="fork-field" for="iv-seller">{t('ivSellerLabel')}</label>
+							<input
+								id="iv-seller"
+								class="fork-input"
+								type="text"
+								disabled={intervening}
+								bind:value={ivSeller}
+							/>
+						</div>
+					</div>
+					<div class="fork-input-row">
+						<div>
+							<label class="fork-field" for="iv-good">{t('ivGoodLabel')}</label>
+							<input
+								id="iv-good"
+								class="fork-input"
+								type="text"
+								disabled={intervening}
+								bind:value={ivGoodId}
+							/>
+						</div>
+						<div>
+							<label class="fork-field" for="iv-quantity">{t('ivQuantityLabel')}</label>
+							<input
+								id="iv-quantity"
+								class="fork-input"
+								type="number"
+								min="1"
+								step="1"
+								disabled={intervening}
+								bind:value={ivQuantity}
+							/>
+						</div>
+					</div>
+				{/if}
+				{#if interventionEvents.length > 0}
+					<div class="pending-events">
+						<div class="mini-label">
+							{t('interventionPendingLabel', { count: interventionEvents.length })}
+						</div>
+						{#each interventionEvents as pending, index (String(pending.id))}
+							<div class="pending-row">
+								<code>{String(pending.id)}</code>
+								<span>{interventionKindLabel(String(pending.kind))}</span>
+								<em>{t('tickChip', { tick: Number(pending.tick) })}</em>
+								<button
+									class="ghost-btn"
+									type="button"
+									disabled={intervening}
+									onclick={() => removeInterventionEvent(index)}
+								>
+									{t('interventionRemoveEvent')}
+								</button>
+							</div>
+						{/each}
+					</div>
 				{/if}
 				{#if interventionError}
 					<p class="state-error" role="alert">{interventionError}</p>
 				{/if}
 				<div class="fork-actions">
+					<button
+						class="ghost-btn"
+						type="button"
+						disabled={intervening || interventionEvents.length >= 20}
+						onclick={addInterventionEvent}
+					>
+						{t('interventionAddEvent')}
+					</button>
 					<button
 						class="ghost-btn"
 						type="button"
@@ -4001,9 +4269,43 @@
 
 	.society-grid {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: repeat(4, minmax(0, 1fr));
 		gap: 16px;
 		margin-top: 10px;
+	}
+
+	.pending-events {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding: 8px 10px;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--panel-2);
+	}
+
+	.pending-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		font: 500 11.5px/1.3 var(--font-ui);
+		color: var(--muted);
+	}
+
+	.pending-row code {
+		color: var(--text);
+		font: 600 11px/1.2 var(--font-mono);
+	}
+
+	.pending-row em {
+		font-style: normal;
+		font-family: var(--font-mono);
+		color: var(--faint);
+	}
+
+	.pending-row button {
+		margin-left: auto;
 	}
 
 	.society-row {
@@ -4031,6 +4333,12 @@
 	.society-intervention {
 		margin: 8px 0 0;
 		color: var(--text);
+	}
+
+	@media (max-width: 1180px) and (min-width: 921px) {
+		.society-grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
 	}
 
 	@media (max-width: 920px) {

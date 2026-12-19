@@ -107,9 +107,12 @@ async function forward(event: Parameters<RequestHandler>[0], method: 'GET' | 'PO
 					) {
 						return jsonError(403, 'agent_forbidden');
 					}
-					if (participantFilter.kind === 'slot' && auth.user?.sub) {
+					if (
+						(participantFilter.kind === 'slot' || participantFilter.kind === 'command') &&
+						auth.user?.sub
+					) {
 						// The server owns the slot controller identity; browser input cannot
-						// claim or release a slot on behalf of another account.
+						// claim, release or command through a slot for another account.
 						record.controller = auth.user.sub;
 						body = JSON.stringify(record);
 					}
