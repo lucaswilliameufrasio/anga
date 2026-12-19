@@ -69,6 +69,9 @@ test('live run autoplay, lagging recovery, reconnect and workspace state', async
 
 	// Create a fresh Python/Rust live pair at tick 0 and switch to live mode.
 	await page.locator('.topbar .primary-btn').click();
+	await expect(page.locator('.new-run-modal')).toBeVisible();
+	await page.locator('.new-run-modal .fork-actions .primary-btn').click();
+	await expect(page.locator('.new-run-modal')).toHaveCount(0);
 	await expect(page.locator('.ws-chip')).toHaveClass(/on/, { timeout: 20_000 });
 	await expect(page.locator('.ws-chip .ws-text')).toHaveText('WebSocket conectado');
 	await expect(page.locator('.run.selected .run-text em')).toHaveText(/^live-receipt-py-/);
@@ -124,6 +127,9 @@ test('live run autoplay, lagging recovery, reconnect and workspace state', async
 
 	// A second live pair replaces the active pair; WebSocket reconnects after drop.
 	await page.locator('.topbar .primary-btn').click();
+	await expect(page.locator('.new-run-modal')).toBeVisible();
+	await page.locator('.new-run-modal .fork-actions .primary-btn').click();
+	await expect(page.locator('.new-run-modal')).toHaveCount(0);
 	await expect(page.locator('.run.selected .run-text em')).not.toHaveText(liveRunId);
 	await expect(page.locator('.run.selected .run-text em')).toHaveText(/^live-receipt-py-/);
 	await expect(digestLabel).toHaveText(/tick 0$/);
@@ -268,6 +274,119 @@ test('fork pair at chosen tick and branch switch', async ({ page }) => {
 		'aria-pressed',
 		'true'
 	);
+
+	expect(errors).toEqual([]);
+});
+
+test('non-spatial Escrow Relay scenario and branch-changing fork', async ({ page }) => {
+	const errors: string[] = [];
+	let allowMissingRuns = true;
+	page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
+	page.on('console', (message) => {
+		if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) {
+			const location = message.location();
+			errors.push(`console: ${message.text()} @ ${location.url || 'unknown'}`);
+		}
+	});
+	page.on('response', (response) => {
+		if (response.status() < 400) return;
+		const expectedMissing =
+			allowMissingRuns &&
+			response.status() === 404 &&
+			/\/api\/engine\/(python|rust)\/runs\/[^/]+\/state$/.test(response.url());
+		if (!expectedMissing) errors.push(`http ${response.status()} ${response.url()}`);
+	});
+
+	const quote = page.locator('.dialogue-card blockquote');
+	const prepare = page.locator('.state-panel .primary-btn');
+	const digestLabel = page.locator('.digest-box .side-label');
+	const engineTicks = page.locator('.engine-cell .engine-tick');
+
+	await page.goto('/lab');
+	await expect(prepare.or(quote)).toBeVisible();
+	if (await prepare.isVisible()) {
+		await prepare.click();
+	}
+	await expect(quote).toBeVisible({ timeout: 30_000 });
+	allowMissingRuns = false;
+
+	// New-run dialog chooses the non-spatial scenario.
+	await page.locator('.topbar .primary-btn').click();
+	const modal = page.locator('.new-run-modal');
+	await expect(modal).toBeVisible();
+	await expect(modal.locator('.scenario-option')).toHaveCount(2);
+	await modal.locator('.scenario-option').filter({ hasText: 'Escrow Relay' }).click();
+	await expect(modal.locator('.branch-option')).toHaveText(['settled', 'delayed']);
+	await expect(modal.locator('.branch-option').filter({ hasText: 'settled' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await modal.locator('.fork-actions .primary-btn').click();
+	await expect(modal).toHaveCount(0);
+	await expect(page.locator('.exp-title')).toHaveText('Escrow Relay');
+	await expect(page.locator('.run.selected .run-text em')).toHaveText(/^live-settled-py-/);
+	const escrowRunId = (await page.locator('.run.selected .run-text em').textContent())?.trim();
+	if (!escrowRunId) throw new Error('missing escrow run id');
+	await expect(page.locator('.ws-chip .ws-text')).toHaveText('WebSocket conectado');
+	await expect(digestLabel).toHaveText(/tick 0$/);
+	await expect(page.locator('a.side-brand')).toHaveCount(0);
+	await expect(page.locator('.jump-btn')).toHaveCount(0);
+	await expect(page.locator('.non-spatial-note')).toBeVisible();
+	await expect(page.locator('.lineage-chip.non-spatial')).toContainText('Experimento não espacial');
+	await expect(page.locator('.resident-tab')).toHaveText(['Ada', 'Bruno', 'Cora']);
+	await expect(page.locator('.resident-tab.active')).toContainText('Ada');
+	await expect(page.locator('.resident-tab img')).toHaveCount(3);
+	const branchButtons = page.locator('.branch-switch button');
+	await expect(branchButtons).toHaveText(['settled', 'delayed']);
+	await expect(branchButtons.filter({ hasText: 'delayed' })).toBeDisabled();
+	await expect(page.locator('.tick-num')).toHaveCount(9);
+
+	await page.locator('.advance-btn').filter({ hasText: 'Até o fim' }).click();
+	await expect(digestLabel).toHaveText(/tick 8$/, { timeout: 30_000 });
+	await expect(quote).toContainText('bruno has repaid me');
+	await expect(page.locator('.belief-chip')).toContainText('pago');
+	await expect(page.locator('.head-side .ok-chip')).toContainText('0 divergências');
+	await expect(engineTicks.nth(0)).toHaveText('t8');
+	await expect(engineTicks.nth(1)).toHaveText('t8');
+
+	// Jandaia explains that a non-spatial run belongs in the Lab.
+	await page.goto(`/?engine=python&run=${encodeURIComponent(escrowRunId)}&tick=8&resident=ada`);
+	await expect(page.locator('.state-card h2')).toHaveText('Experimento não espacial');
+	await expect(page.locator('.state-card .state-btn')).toContainText('Abrir no Angá Lab');
+	await expect(page.locator('.inspector-slot')).toHaveCount(0);
+	await expect(page.locator('.hotspot')).toHaveCount(0);
+
+	// Fork from the rumor branch at tick 5 and switch the target to receipt.
+	await page.goto('/lab?engine=python&run=fd-rumor-py&tick=5&resident=carlos');
+	await expect(quote).toBeVisible({ timeout: 30_000 });
+	await expect(page.locator('.run.selected .run-text em')).toHaveText('fd-rumor-py');
+	await page.locator('.fork-open').click();
+	const forkModal = page.locator('.fork-modal');
+	await expect(forkModal).toBeVisible();
+	await expect(forkModal.locator('.branch-option')).toHaveText(['receipt', 'rumor']);
+	await expect(forkModal.locator('.branch-option').filter({ hasText: 'rumor' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await forkModal.locator('.branch-option').filter({ hasText: 'receipt' }).click();
+	await expect(forkModal.locator('.fork-branch-hint')).toContainText(
+		'Troca rumor → receipt no tick 5.'
+	);
+	await forkModal.locator('#fork-tick').fill('5');
+	await forkModal.locator('.fork-actions .primary-btn').click();
+	await expect(forkModal).toHaveCount(0);
+	await expect(page.locator('.run.selected .run-text em')).toHaveText(/^fork-receipt-py-/);
+	await expect(page.locator('.lineage-chip')).toHaveText('fork de fd-rumor-py · tick 5');
+	await expect(digestLabel).toHaveText(/tick 5$/);
+	await expect(page.locator('.head-side .ok-chip')).toContainText('0 divergências');
+
+	await page.locator('.advance-btn').filter({ hasText: 'Até o fim' }).click();
+	await expect(digestLabel).toHaveText(/tick 10$/, { timeout: 45_000 });
+	await expect(quote).toContainText('joao has repaid me');
+	await expect(page.locator('.belief-chip')).toContainText('pago');
+	await expect(page.locator('.head-side .ok-chip')).toContainText('0 divergências');
+	await expect(engineTicks.nth(0)).toHaveText('t10');
+	await expect(engineTicks.nth(1)).toHaveText('t10');
 
 	expect(errors).toEqual([]);
 });

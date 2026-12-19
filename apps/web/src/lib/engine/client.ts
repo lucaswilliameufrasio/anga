@@ -1,5 +1,6 @@
 import { browser } from '$app/env';
 import { PUBLIC_PYTHON_WS_URL, PUBLIC_RUST_WS_URL } from '$app/env/public';
+import { scenarioSpec } from '#lib/data/scenarios';
 import type {
 	Branch,
 	CheckpointResponse,
@@ -14,6 +15,7 @@ export interface RunSpec {
 	engine: EngineId;
 	runId: string;
 	branch: Branch;
+	scenario?: string;
 }
 
 export const RUN_SPECS: RunSpec[] = [
@@ -30,7 +32,7 @@ export function isEngineId(value: string | null | undefined): value is EngineId 
 }
 
 export function isBranch(value: string | null | undefined): value is Branch {
-	return value === 'receipt' || value === 'rumor';
+	return typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,31}$/.test(value);
 }
 
 export function engineLabel(engine: EngineId): string {
@@ -60,20 +62,30 @@ export function pairRunId(
 }
 
 export function parsePairRunId(runId: string): PairRunInfo | null {
-	const match = /^(live|fork)-(receipt|rumor)-(py|rs)-([a-z0-9]+)$/.exec(runId);
+	const match = /^(live|fork)-([a-z0-9]+(?:-[a-z0-9]+)*)-(py|rs)-([a-z0-9]+)$/.exec(runId);
 	if (!match) return null;
 	return {
 		kind: match[1] as PairKind,
-		branch: match[2] as Branch,
+		branch: match[2],
 		engine: match[3] === 'py' ? 'python' : 'rust',
 		suffix: match[4]
 	};
 }
 
-export function pairRunSpecs(kind: PairKind, branch: Branch, suffix: string): RunSpec[] {
+export function pairRunSpecs(
+	kind: PairKind,
+	branch: Branch,
+	suffix: string,
+	scenario?: string
+): RunSpec[] {
 	return [
-		{ engine: 'python', runId: pairRunId(kind, branch, 'python', suffix), branch },
-		{ engine: 'rust', runId: pairRunId(kind, branch, 'rust', suffix), branch }
+		{
+			engine: 'python',
+			runId: pairRunId(kind, branch, 'python', suffix),
+			branch,
+			scenario
+		},
+		{ engine: 'rust', runId: pairRunId(kind, branch, 'rust', suffix), branch, scenario }
 	];
 }
 
@@ -212,26 +224,31 @@ export async function ensureDemoRuns(): Promise<void> {
 	);
 }
 
-export async function createLivePair(branch: Branch): Promise<RunSpec[]> {
+export async function createLivePair(scenarioId: string, branch: Branch): Promise<RunSpec[]> {
+	const scenario = scenarioSpec(scenarioId);
 	const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-	const specs = pairRunSpecs('live', branch, suffix);
+	const specs = pairRunSpecs('live', branch, suffix, scenario.id);
 	await Promise.all(
 		specs.map(async (spec) => {
 			await apiPost<RunView>(spec.engine, 'runs', {
 				version: 1,
 				run_id: spec.runId,
-				scenario: 'forgotten-debt',
+				scenario: scenario.id,
 				branch: spec.branch
 			});
-			await apiPost(spec.engine, `runs/${spec.runId}/agents/carlos/model-profile`, {
-				version: 1,
-				run_id: spec.runId,
-				agent_id: 'carlos',
-				provider: 'local-policy-v1',
-				model: 'local-policy-v1',
-				mode: 'live',
-				cassette_id: null
-			});
+			await apiPost(
+				spec.engine,
+				`runs/${spec.runId}/agents/${scenario.responderAgentId}/model-profile`,
+				{
+					version: 1,
+					run_id: spec.runId,
+					agent_id: scenario.responderAgentId,
+					provider: 'local-policy-v1',
+					model: 'local-policy-v1',
+					mode: 'live',
+					cassette_id: null
+				}
+			);
 		})
 	);
 	return specs;
@@ -245,10 +262,11 @@ export interface ForkParents {
 export async function createForkPair(
 	branch: Branch,
 	parents: ForkParents,
-	tick: number
+	tick: number,
+	scenarioId?: string
 ): Promise<RunSpec[]> {
 	const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-	const specs = pairRunSpecs('fork', branch, suffix);
+	const specs = pairRunSpecs('fork', branch, suffix, scenarioId);
 	await Promise.all(
 		specs.map(async (spec) => {
 			const parentRunId = spec.engine === 'python' ? parents.python : parents.rust;
@@ -256,7 +274,8 @@ export async function createForkPair(
 				version: 1,
 				run_id: parentRunId,
 				fork_run_id: spec.runId,
-				tick
+				tick,
+				branch: spec.branch
 			});
 		})
 	);

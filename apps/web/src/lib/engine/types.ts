@@ -1,5 +1,5 @@
 export type EngineId = 'python' | 'rust';
-export type Branch = 'receipt' | 'rumor';
+export type Branch = string;
 export type Provenance = 'direct' | 'reported' | 'inferred';
 export type BeliefValue = 'paid' | 'open' | 'overdue' | 'none';
 

@@ -1,4 +1,10 @@
-import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
+import {
+	test,
+	expect,
+	request as playwrightRequest,
+	type Page,
+	type APIRequestContext
+} from '@playwright/test';
 
 const IDP_ORIGIN = process.env.E2E_IDP_ORIGIN ?? 'http://127.0.0.1:3998';
 const BASE_URL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:3001';
@@ -60,12 +66,13 @@ test('OIDC login, logout, roles and participant-restricted views', async ({ page
 	const evaluatorBody = (await evaluatorSession.json()) as {
 		mode: string;
 		authenticated: boolean;
-		user: { email: string };
+		user: { email: string; mfa: boolean };
 		membership: { role: string; runs: string[] | null };
 	};
 	expect(evaluatorBody.mode).toBe('oidc');
 	expect(evaluatorBody.authenticated).toBe(true);
 	expect(evaluatorBody.user.email).toBe('evaluator@anga.test');
+	expect(evaluatorBody.user.mfa).toBe(false);
 	expect(evaluatorBody.membership.role).toBe('evaluator');
 	expect(evaluatorBody.membership.runs).toBeNull();
 
@@ -100,6 +107,53 @@ test('OIDC login, logout, roles and participant-restricted views', async ({ page
 	await expect(page.locator('.sidebar')).toContainText('Forgotten Debt');
 	await expect(page.locator('.auth-chip')).toContainText('Ava Evaluator');
 
+	// Member administration requires step-up MFA, then edits the membership store.
+	const adminBlocked = await page.request.get('/api/admin/members');
+	expect(adminBlocked.status()).toBe(403);
+	expect(((await adminBlocked.json()) as { error: string }).error).toBe('mfa_required');
+	await page.goto('/admin/members');
+	await expect(page.locator('.mfa-gate')).toContainText('Verificação em dois fatores necessária');
+	await page.locator('.mfa-gate a.primary').click();
+	await expect(page).toHaveURL(new RegExp(`^${IDP_ORIGIN}/oauth/authorize`));
+	await expect(page).toHaveURL(/acr_values=mfa/);
+	await page.locator('[data-role="evaluator"]').click();
+	await expect(page).toHaveURL(new RegExp(`^${BASE_URL}/admin/members$`));
+	await expect(page.locator('.mfa-gate')).toHaveCount(0);
+	const elevatedSession = (await (await page.request.get('/auth/session')).json()) as {
+		user: { mfa: boolean };
+	};
+	expect(elevatedSession.user.mfa).toBe(true);
+	await page.locator('#member-sub').fill('sub-admin-test');
+	await page.locator('#member-role').selectOption('participant');
+	await page.locator('#member-agent').fill('maria');
+	await page.locator('#member-runs').fill('fd-receipt-py, fd-rumor-rs');
+	await page.getByRole('button', { name: 'Salvar membro' }).click();
+	await expect(page.locator('.member-row').filter({ hasText: 'sub-admin-test' })).toContainText(
+		'maria'
+	);
+	const adminList = (await (await page.request.get('/api/admin/members')).json()) as {
+		members: Array<{ sub: string; role: string; agentId: string | null; runs: string[] | null }>;
+	};
+	expect(adminList.members.find((member) => member.sub === 'sub-admin-test')).toEqual({
+		sub: 'sub-admin-test',
+		role: 'participant',
+		agentId: 'maria',
+		runs: ['fd-receipt-py', 'fd-rumor-rs']
+	});
+	await expect(
+		page
+			.locator('.member-row')
+			.filter({ hasText: 'sub-evaluator' })
+			.getByRole('button', { name: 'Remover' })
+	).toBeDisabled();
+	page.once('dialog', (dialog) => void dialog.accept());
+	await page
+		.locator('.member-row')
+		.filter({ hasText: 'sub-admin-test' })
+		.getByRole('button', { name: 'Remover' })
+		.click();
+	await expect(page.locator('.member-row').filter({ hasText: 'sub-admin-test' })).toHaveCount(0);
+
 	// Logout clears the session and lands on the signed-out page.
 	await page.locator('.auth-chip button[type="submit"]').click();
 	await expect(page).toHaveURL(new RegExp(`^${BASE_URL}/auth/signed-out$`));
@@ -131,6 +185,10 @@ test('OIDC login, logout, roles and participant-restricted views', async ({ page
 	expect(participantBody.membership.role).toBe('participant');
 	expect(participantBody.membership.agentId).toBe('carlos');
 	expect(participantBody.membership.runs).toEqual(RUNS);
+	const participantAdmin = await page.request.get('/api/admin/members');
+	expect(participantAdmin.status()).toBe(403);
+	await page.goto('/admin/members');
+	await expect(page).toHaveURL(new RegExp(`^${BASE_URL}/\\?auth_denied=admin$`));
 
 	await page.goto('/lab');
 	await expect(page).toHaveURL(new RegExp(`^${BASE_URL}/\\?auth_denied=lab$`));
@@ -333,6 +391,55 @@ test('OIDC login, logout, roles and participant-restricted views', async ({ page
 	expect(errors).toEqual([]);
 });
 
+test('OIDC refresh token rotation rejects reuse', async ({ page }) => {
+	test.setTimeout(60_000);
+	await signIn(page, 'evaluator');
+	await expect(page).toHaveURL(new RegExp(`^${BASE_URL}/$`));
+	const before = (await page.context().cookies()).find((cookie) => cookie.name === 'anga_refresh');
+	expect(before?.value).toBeTruthy();
+	const refreshResponse = await page.request.post('/auth/refresh', {
+		headers: { 'content-type': 'application/json' },
+		data: {}
+	});
+	expect(refreshResponse.status()).toBe(200);
+	const refreshBody = (await refreshResponse.json()) as {
+		mode: string;
+		authenticated: boolean;
+		user: { email: string; mfa: boolean };
+		membership: { role: string };
+	};
+	expect(refreshBody.mode).toBe('oidc');
+	expect(refreshBody.authenticated).toBe(true);
+	expect(refreshBody.user.email).toBe('evaluator@anga.test');
+	expect(refreshBody.user.mfa).toBe(false);
+	expect(refreshBody.membership.role).toBe('evaluator');
+	const after = (await page.context().cookies()).find((cookie) => cookie.name === 'anga_refresh');
+	expect(after?.value).toBeTruthy();
+	expect(after?.value).not.toBe(before?.value);
+
+	// Expiring the short session cookie slides it from the refresh cookie.
+	await page.context().clearCookies({ name: 'anga_session' });
+	await page.goto('/');
+	await expect(page).toHaveURL(new RegExp(`^${BASE_URL}/$`));
+	await expect(page.locator('.inspector .name')).toContainText('Carlos');
+	expect(
+		(await page.context().cookies()).find((cookie) => cookie.name === 'anga_session')?.value
+	).toBeTruthy();
+
+	const raw = await playwrightRequest.newContext({
+		baseURL: BASE_URL,
+		extraHTTPHeaders: {
+			cookie: `anga_refresh=${encodeURIComponent(before?.value ?? '')}`,
+			'content-type': 'application/json'
+		}
+	});
+	const reuse = await raw.post('/auth/refresh', { data: {} });
+	expect(reuse.status()).toBe(401);
+	expect(((await reuse.json()) as { error: string }).error).toBe('refresh_failed');
+	await raw.dispose();
+	expect((await page.request.get('/auth/session')).status()).toBe(200);
+});
+
 test('OIDC rejects an id_token with the wrong nonce', async ({ page, context }) => {
 	test.setTimeout(60_000);
 	await context.addCookies([{ name: 'fake_idp_bad_nonce', value: '1', url: IDP_ORIGIN }]);
@@ -346,4 +453,83 @@ test('OIDC rejects an id_token with the wrong nonce', async ({ page, context }) 
 	);
 	const session = await page.request.get('/auth/session');
 	expect(session.status()).toBe(401);
+});
+
+test('participant commands: own agent only, message and transfer', async ({ page }) => {
+	test.setTimeout(90_000);
+	const commandRun = 'live-part-cmd-py';
+
+	// Evaluator elevates with MFA, opens a live run and grants it to the participant.
+	await signIn(page, 'evaluator');
+	await page.goto('/auth/step-up?returnTo=%2Fadmin%2Fmembers');
+	await expect(page).toHaveURL(new RegExp(`^${IDP_ORIGIN}/oauth/authorize`));
+	await expect(page).toHaveURL(/acr_values=mfa/);
+	await page.locator('[data-role="evaluator"]').click();
+	await expect(page).toHaveURL(new RegExp(`^${BASE_URL}/admin/members$`));
+	const created = await page.request.post('/api/engine/python/runs', {
+		headers: { 'content-type': 'application/json' },
+		data: {
+			version: 1,
+			run_id: commandRun,
+			scenario: 'forgotten-debt',
+			branch: 'receipt'
+		}
+	});
+	expect(created.status()).toBe(200);
+	const advanced = await page.request.post(`/api/engine/python/runs/${commandRun}/advance`, {
+		headers: { 'content-type': 'application/json' },
+		data: { version: 1, run_id: commandRun, until_tick: 1 }
+	});
+	expect(advanced.status()).toBe(200);
+	const updated = await page.request.put('/api/admin/members/sub-participant', {
+		headers: { 'content-type': 'application/json' },
+		data: { role: 'participant', agentId: 'carlos', runs: [...RUNS, commandRun] }
+	});
+	expect(updated.status()).toBe(200);
+	await page.locator('.auth-chip button[type="submit"]').click();
+	await expect(page).toHaveURL(new RegExp(`^${BASE_URL}/auth/signed-out$`));
+
+	await signIn(page, 'participant');
+	await page.goto(`/?engine=python&run=${commandRun}&tick=1&resident=carlos`);
+	await expect(page.locator('.inspector .name')).toHaveText('Carlos');
+	await expect(page.locator('.composer')).toBeVisible();
+	await expect(page.locator('a.cta')).toHaveCount(0);
+
+	await page.locator('#participant-text').fill('Hello from the participant.');
+	await page.locator('.composer .send').click();
+	await expect(page.locator('.composer .feedback.ok')).toContainText('Mensagem enviada no tick 1.');
+	await expect(page.locator('.inspector .quote p')).toContainText('Hello from the participant.');
+
+	const spoof = await apiPost(page.request, 'python', `runs/${commandRun}/commands`, {
+		version: 1,
+		run_id: commandRun,
+		command_id: 'cmd-spoof-1',
+		agent_id: 'joao',
+		kind: 'say',
+		to: 'carlos',
+		text: 'Spoofed message'
+	});
+	expect(spoof.status).toBe(403);
+	expect((spoof.data as { error?: string }).error).toBe('agent_forbidden');
+
+	await page.locator('.composer .kind-switch button').filter({ hasText: 'Transferência' }).click();
+	await page.locator('#participant-amount').fill('250');
+	await page.locator('.composer .send').click();
+	await expect(page.locator('.composer .feedback.ok')).toContainText(
+		'Transferência aceita no tick 1.'
+	);
+	const state = await apiPost<{ agents: Array<{ agent_id: string; balance: number }> }>(
+		page.request,
+		'python',
+		`runs/${commandRun}/state`,
+		{ version: 1, run_id: commandRun }
+	);
+	expect(state.status).toBe(200);
+	expect(
+		state.data.agents.map((agent) => ({ id: agent.agent_id, balance: agent.balance }))
+	).toEqual([{ id: 'carlos', balance: 7750 }]);
+
+	await page.locator('#participant-amount').fill('999999999');
+	await page.locator('.composer .send').click();
+	await expect(page.locator('.composer .feedback.error')).toContainText('Transferência recusada');
 });

@@ -28,8 +28,9 @@ token and stores only an HMAC-signed session cookie.
 | `OIDC_CLIENT_SECRET` | `oidc` | Client secret used with `client_secret_post` at the token endpoint. Keep server-side. |
 | `OIDC_REDIRECT_URI` | `oidc` | Exact registered callback URL, e.g. `https://anga.example/auth/callback`. HTTPS sets `Secure` on auth/session cookies. |
 | `OIDC_SCOPES` | no | Default `openid profile email`. |
-| `SESSION_SECRET` | `oidc` | At least 32 characters; signs session and login-transaction cookies. |
-| `ANGA_MEMBERSHIP_FILE` | `oidc` | Path to the JSON membership/role file described below. |
+| `SESSION_SECRET` | `oidc` | At least 32 characters; signs session/login-transaction cookies and derives the AES-GCM key for the encrypted refresh cookie. |
+| `ANGA_MEMBERSHIP_FILE` | `oidc` unless DB set | Path to the JSON membership/role file described below. Atomic writes with `0600` permissions. |
+| `ANGA_MEMBERSHIP_DB` | no | Optional path to a SQLite database (Node built-in `node:sqlite`) used instead of the JSON file when set; table `members(sub, role, agent_id, runs)` is created automatically. Use a persisted volume in containers and a single writer/instance. |
 | `ANGA_PYTHON_URL`, `ANGA_RUST_URL` | no | Loopback engine base URLs (`http://127.0.0.1:8101`, `:8102` by default). |
 | `PUBLIC_PYTHON_WS_URL`, `PUBLIC_RUST_WS_URL` | no | Optional public WebSocket URL overrides (default is same-origin proxy). |
 
@@ -64,24 +65,42 @@ Implemented by server routes under `src/routes/auth/`:
    taken only from `sub`; `email_verified` is preserved as a claim.
 4. `sub` must resolve to a membership entry (below). On success the response
    sets `anga_session` (Path `/`, HttpOnly, SameSite=Lax, Secure for HTTPS
-   redirect URIs, 8 h lifetime, HMAC-SHA256) and clears the transaction
-   cookie, then redirects to `returnTo`. Failures redirect to
-   `/auth/denied?reason=...` with localized copy (PT-BR/EN).
+   redirect URIs, 8 h lifetime, HMAC-SHA256) and, when the provider returned a
+   refresh token, `anga_refresh` (Path `/`, HttpOnly, SameSite=Lax, Secure,
+   30 d, AES-256-GCM encrypted with a key derived from `SESSION_SECRET`),
+   clears the transaction cookie, then redirects to `returnTo`. Failures
+   redirect to `/auth/denied?reason=...` with localized copy (PT-BR/EN).
 5. `GET /auth/session` returns `{mode, authenticated, user, membership}` for
    the frontend auth chip or `401`/`403` without a valid session/membership.
-6. `POST /auth/logout` requires same-origin `Origin` (when present), expires
-   both cookies and redirects to `/auth/signed-out`.
+6. `POST /auth/logout` requires same-origin `Origin` (when present), best-effort
+   revokes the refresh token at the discovered `revocation_endpoint`, expires
+   session/refresh/transaction cookies and redirects to `/auth/signed-out`.
+7. `POST /auth/refresh` (JSON request, same-origin) decrypts `anga_refresh`,
+   exchanges it with `grant_type=refresh_token`, verifies the rotated `id_token`
+   (`iss`/`aud`/`exp`/`alg`, no nonce on refresh) and requires the provider to
+   return a new refresh token. It replaces both cookies atomically; a reused or
+   revoked refresh token fails with `401` and clears cookies. Hooks also use
+   the refresh cookie to slide an expired short session transparently on the
+   next page/API request, and `loadAuth` retries `/auth/refresh` on `401`.
+8. `GET /auth/step-up?returnTo=/admin/members` starts a second authorization
+   with `acr_values=mfa`; the callback requires `amr` to include `mfa` and marks
+   the session `user.mfa=true`. If the current session lacks MFA the provider
+   is asked for a fresh sign-in; the transaction cookie carries
+   `purpose:"step_up"`. Refreshing never promotes MFA (the issuer repeats the
+   original `amr` context).
+9. `/auth/denied` and `/auth/signed-out` are public SvelteKit pages for clear
+   sign-in failures and logout confirmation.
 
-The BFF does not request or persist Muira refresh tokens; after the 8 h session
-expires the person signs in again. Session validity is stateless, but the
-membership file is re-read on every HTTP request and every WebSocket upgrade,
-so removing a member or changing their role/runs takes effect immediately.
-`/auth/denied` and `/auth/signed-out` are public SvelteKit pages for clear
-sign-in failures and logout confirmation.
+Session validity is stateless, but the membership store (JSON file or SQLite)
+is read on every request and every WebSocket upgrade, so removing a member or
+changing their role/runs takes effect immediately. The refresh cookie is
+encrypted rather than signed-only so its token value is never exposed to
+browser scripts.
 
 ## Membership and roles
 
-`ANGA_MEMBERSHIP_FILE` is JSON keyed by Muira `sub`:
+`ANGA_MEMBERSHIP_DB` (SQLite) takes precedence when set; otherwise
+`ANGA_MEMBERSHIP_FILE` JSON is used. The JSON format is keyed by Muira `sub`:
 
 ```json
 {
@@ -99,12 +118,21 @@ sign-in failures and logout confirmation.
 ```
 
 - **evaluator** — full access to `/lab`, all runs and all engine proxy
-  endpoints (create/advance/fork, model profiles, responses, stream).
+  endpoints (create/advance/fork, model profiles, responses, stream). After
+  step-up MFA (`user.mfa=true`) the evaluator can open `/admin/members` from
+  the `Membros`/`Members` auth-chip link or call `/api/admin/members` to list,
+  upsert (`PUT /api/admin/members/{sub}`) and delete
+  (`DELETE /api/admin/members/{sub}`) memberships in the active store. The
+  admin API is deny-by-default (`403` without evaluator role or MFA; `409`
+  for self-delete/self-demotion; `422` for invalid subs/participants without
+  runs). File writes use a temp file + rename with mode `0600`.
 - **participant** — must name a bound resident `agentId` and an explicit
   `runs` allow-list. A missing/invalid `agentId` or `runs` array makes the
   membership invalid (deny by default). The participant UI is Jandaia only:
-  `/lab` redirects to `/?auth_denied=lab`, the resident selector is locked to
-  the bound agent, and the Lab link is hidden.
+  `/lab` and `/admin` redirect to restricted Jandaia, the resident selector
+  is locked to the bound agent, the Lab link is hidden and the Jandaia
+  inspector exposes the participant composer (message/transfer) for active
+  runs (`1 <= current_tick < last_tick`).
 - Unknown subjects, malformed entries, missing files and revoked memberships
   are denied (`403`); requests without a valid session are `401` on API/WS and
   redirect to `/auth/login` on pages.
@@ -117,11 +145,13 @@ including reconnects.
 
 | Surface | Evaluator | Participant |
 | --- | --- | --- |
-| Pages | `/`, `/lab`, auth pages | `/` (restricted), auth pages; `/lab` → redirect |
+| Pages | `/`, `/lab`, `/admin/members` | `/` (restricted); `/lab` and `/admin/members` → redirect |
 | `GET /api/engine/*/ready` | allowed | allowed |
 | `POST .../runs/{id}/state`, `checkpoints/query`, `stream` | full response | only runs in `runs`; filtered response |
+| `POST .../runs/{id}/commands` | allowed | only runs in `runs` and body `agent_id` must equal bound resident (`403 agent_forbidden` otherwise) |
 | Run creation, `advance`, `fork`, checkpoint creation, profile/respond/reply, model usage, all other engine paths | allowed | `403` |
 | `WS /api/ws/{engine}/runs/{id}/stream/ws` | allowed | run must be in `runs`; upstream frames filtered |
+| `GET /api/admin/members`, `PUT/DELETE /api/admin/members/{sub}` | evaluator + `mfa=true` only | `403`; admin page redirects |
 
 A participant request whose body `run_id` does not match the path `run_id`
 returns `409` before forwarding. Engine proxy responses are `Cache-Control:
@@ -156,19 +186,24 @@ deployment. Local mode remains unauthenticated loopback-only.
 
 ## Validation and evidence
 
-- Unit tests: `cd apps/web && npm test` (`node --test tests`, 10 passing)
+- Unit tests: `cd apps/web && npm test` (`node --test tests`, 12 passing)
   cover token signing/tamper/expiry, cookie attributes, `returnTo`
-  sanitization, membership parsing/deny-by-default, all projection fields,
-  stream cursor preservation, origin/loopback checks, session/membership
-  authentication and OIDC config validation. `make web-check` runs these with
-  Svelte check, Prettier/ESLint and the adapter-node build.
+  sanitization, membership parsing/deny-by-default, JSON-file and SQLite
+  membership stores, encrypted refresh token roundtrip/tamper/expiry, all
+  projection fields, stream cursor preservation, origin/loopback checks,
+  session/membership/MFA authentication and OIDC config validation.
+  `make web-check` runs these with Svelte check, Prettier/ESLint and the
+  adapter-node build.
 - Playwright OIDC E2E: `make web-e2e` runs the existing local live tests plus
   `e2e/oidc.spec.ts` against a real `server.js` in `AUTH_MODE=oidc` and a local
-  fake OIDC issuer (`e2e/fake-idp.mjs`) that signs real RS256 tokens. It
+  fake OIDC issuer (`e2e/fake-idp.mjs`) that signs real RS256 tokens and
+  models refresh rotation/reuse revocation and `amr`/`acr_values=mfa`. It
   covers the full login/consent-page redirect, PKCE/token exchange/JWKS/nonce
-  verification, evaluator access, logout, wrong-nonce rejection, participant
-  Jandaia layout lock/API filtering/mutation denial/WS filtering and WS
-  rejection for unassigned runs.
+  verification, evaluator access, logout, wrong-nonce rejection, step-up MFA
+  gate, admin membership CRUD, refresh rotation + reuse rejection + sliding
+  session renewal, participant Jandaia layout lock/API filtering/mutation
+  denial/WS filtering, participant message/transfer commands and own-agent
+  enforcement, and WS rejection for unassigned runs.
 - Real local Muira validation (2026-12-19): against the locally cloned and
   running Muira issuer (`https://ursoc.tailb475ac.ts.net:8444`, discovery +
   JWKS + authorization/token endpoints), with a disposable test client/user
@@ -190,9 +225,13 @@ deployment. Local mode remains unauthenticated loopback-only.
   1 explaining loopback-only local mode; `AUTH_MODE=oidc` without required
   variables exits 1 naming the missing configuration.
 
-Limits and follow-ups: membership is a server-side JSON file rather than a
-database/admin UI; revocation works on the next request/upgrade but there is
-no central session denylist; refresh tokens/step-up MFA are not implemented;
-the Lab remains evaluator-only and participant write actions (messages,
-transfers) are future engine/UI work; TLS termination/reverse-proxy runbook is
-still tracked in [design-system.md](design-system.md).
+Limits and follow-ups: JSON-file and SQLite membership stores are
+single-writer shared storage rather than a clustered database service (use one
+web instance or shared volume); revocation/membership changes apply on the
+next request/upgrade and there is no central session denylist, though rotating
+`SESSION_SECRET` invalidates all sessions and refresh reuse revokes the token
+family; step-up MFA depends on the issuer honoring `acr_values=mfa` and
+returning `amr` containing `mfa`; the Lab remains evaluator-only; participant
+commands cover messages/transfers at active ticks without model auto-replies,
+jobs or property; TLS termination and operations are documented in
+[deploy.md](deploy.md).

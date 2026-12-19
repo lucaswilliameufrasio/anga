@@ -241,20 +241,26 @@
 		}
 
 		.play {
-			width: 40px;
-			height: 40px;
+			width: 44px;
+			height: 44px;
 		}
 
 		.ticks {
-			gap: 1px;
-			height: 38px;
+			display: grid;
+			grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+			gap: 4px;
+			height: auto;
+			overflow: visible;
+			flex: 1;
+			min-width: 0;
 		}
 
 		.tick {
-			min-width: 0;
-			flex: 1;
-			height: 38px;
-			padding: 2px 1px;
+			flex: none;
+			width: 100%;
+			min-width: 44px;
+			height: 44px;
+			padding: 2px 4px;
 		}
 
 		.tick span {

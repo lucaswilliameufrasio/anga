@@ -99,26 +99,34 @@ browser `Origin` headers and omit CORS, so the browser never calls them
 directly):
 
 - `/` — **Jandaia**: PixiJS pixel-art scene, selectable residents, real
-  belief/relationship/memory inspector, checkpoint timeline and PT-BR/EN.
+  belief/relationship/memory inspector, checkpoint timeline and PT-BR/EN. In
+  OIDC participant mode the resident is locked to the bound agent, the Lab
+  link is hidden and the inspector includes a participant composer to send a
+  message or propose a transfer on active runs.
 - `/lab` — **Angá Lab**: Python × Rust timeline with per-tick checkpoint
   digests, divergence count, dialogue/evidence card, runs table, stream feed,
   replay/`ao vivo` WebSocket toggle, JSON export and empty/error/partial
-  states.
+  states. Experiments support the spatial **Forgotten Debt** scenario
+  (Jandaia residents) and the non-spatial **Escrow Relay** scenario (Ada,
+  Bruno and Cora; no city/Jandaia links), with scenario and branch selection
+  when creating a run.
 - Workspace switches carry `engine`, `run`, `tick`, `resident`, `mode` and
   `lang` in the URL. If no sample runs exist yet, the UI offers
   `Preparar experimento`, which idempotently creates `fd-receipt-py`,
   `fd-receipt-rs`, `fd-rumor-py` and `fd-rumor-rs`, configures Carlos with
   `local-policy-v1` and advances them to tick 10 for replay.
-- `Nova execução` in the Lab creates a fresh Python/Rust pair at tick 0
+- `Nova execução` in the Lab opens a dialog to choose scenario and branch,
+  creates a fresh Python/Rust pair at tick 0
   (`live-<branch>-<py|rs>-<suffix>`) and switches to `ao vivo`. `Avançar tick`
   and `Até o fim` advance both engines (with autoplay, `Parar no evento`,
   lagging-engine recovery and WebSocket feed updates); live runs preserve
   selection across the Jandaia ↔ Lab switch.
-- The Lab rail switches between `receipt` and `rumor`, and `Fork` creates a
-  comparable `fork-<branch>-<py|rs>-<suffix>` pair from any chosen tick via
-  `POST /runs/{id}/fork`, showing its lineage and preserving parity with the
-  parent checkpoint. Fork keeps the parent branch (branch-changing forks are
-  future engine work).
+- The Lab rail switches branches for the selected scenario, and `Fork` creates
+  a comparable `fork-<branch>-<py|rs>-<suffix>` pair from any chosen tick via
+  `POST /runs/{id}/fork`, with a target-branch selector. Same-branch forks
+  preserve parity with the parent checkpoint; branch-changing forks keep the
+  parent state up to the fork tick and apply the target branch's future events
+  (rumor@5 → receipt reaches the uninterrupted receipt tick-10 state).
 
 ```sh
 # terminal 1: engines + disposable PostgreSQL stores (:8101 Python, :8102 Rust)
@@ -155,10 +163,14 @@ IDs). Participants only reach Jandaia for their resident; the proxy and
 WebSocket boundary filter snapshots/streams to their own agent, hide model
 profiles and digests, reject mutations (`403`) and redirect `/lab`. Set
 `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI`,
-`SESSION_SECRET`, `ANGA_MEMBERSHIP_FILE`, `ORIGIN` (and optionally
-`OIDC_SCOPES`); see [docs/auth.md](docs/auth.md) for the full contract, env
-table, membership format and evidence. `make web-e2e` also runs the OIDC
-Playwright flow against a local fake issuer.
+`SESSION_SECRET`, `ANGA_MEMBERSHIP_FILE` (or `ANGA_MEMBERSHIP_DB` for the
+SQLite store), `ORIGIN` (and optionally `OIDC_SCOPES`); see
+[docs/auth.md](docs/auth.md) for the full contract, env table, membership
+format and evidence. Evaluators with step-up MFA manage members at
+`/admin/members`; sessions slide from an encrypted rotating refresh cookie.
+`make web-e2e` also runs the OIDC Playwright flow (admin/MFA, refresh rotation
+and reuse rejection, participant restrictions, commands) against a local fake
+issuer.
 
 Containerised web client (Linux; engines run on host loopback or point the
 URLs at reachable engines):
@@ -168,13 +180,20 @@ docker compose -f compose.web.yaml up --build -d
 ```
 
 Local checks: `make web-check`, `make web-e2e` (install Chromium once with
-`cd apps/web && npx playwright install chromium`), `japu verify
-http://127.0.0.1:3000` and `japu verify http://127.0.0.1:3000/lab`. Captures
-live in `docs/screens/`. E2E lives in `apps/web/e2e/` and starts its own
-disposable engines/stores, web server and Playwright browser checks; it covers
-local live flows plus an OIDC server-mode flow with a fake issuer.
+`cd apps/web && npx playwright install chromium`), `make web-container-check`,
+`japu verify http://127.0.0.1:3000` and `japu verify
+http://127.0.0.1:3000/lab`. Captures live in `docs/screens/`. E2E lives in
+`apps/web/e2e/` and starts its own disposable engines/stores, web server and
+Playwright browser checks; it covers local live flows, mobile ≥44px touch
+targets/keyboard/focus/reduced-motion hardening, the non-spatial scenario and
+branch-changing fork, plus OIDC server-mode flows with a fake issuer
+(MFA-gated admin membership UI, refresh rotation/reuse, participant restricted
+views and participant message/transfer commands).
 Server-mode OIDC authentication and participant-restricted views are
-implemented and documented in [docs/auth.md](docs/auth.md).
+implemented and documented in [docs/auth.md](docs/auth.md); production TLS
+reverse-proxy deployment is in [docs/deploy.md](docs/deploy.md). CI pins
+`astral-sh/setup-uv`, `Swatinem/rust-cache` and `actions/cache` revisions and
+caches uv, Rust builds and Playwright Chromium (see `.github/workflows/ci.yml`).
 
 For the payment variant use [receipt.json](packages/contracts/receipt.json)
 and `r2` in both URLs. The endpoints for Phase 2 are `POST
@@ -208,6 +227,7 @@ vector extension and nearest neighbor.
 9. [Research and evaluation protocol](docs/evaluation.md) and [held-out checks](evaluations/forgotten-debt.json)
 10. [Jandaia and Angá Lab workspaces](docs/design.md) and [design system](docs/design-system.md)
 11. [Authentication, server mode and participant restrictions](docs/auth.md)
+12. [Server deployment: TLS reverse proxy, OIDC and operations](docs/deploy.md)
 
 Code and documentation use English; the interface targets Brazilian Portuguese
 and English. Licensed under [Apache-2.0](LICENSE).

@@ -1,5 +1,5 @@
 import { SESSION_COOKIE, parseCookies, verifyToken } from './session.js';
-import { resolveMembership } from './membership.js';
+import { resolveMembershipFromConfig } from './membership-store.js';
 
 /**
  * @typedef {import('./config.js').AuthConfig} AuthConfig
@@ -10,6 +10,7 @@ import { resolveMembership } from './membership.js';
  * @property {string | null} email
  * @property {boolean} email_verified
  * @property {string | null} name
+ * @property {boolean} mfa
  *
  * @typedef {Object} AuthContext
  * @property {'local' | 'oidc'} mode
@@ -125,7 +126,7 @@ export function authenticate(cookieHeader, config) {
 	) {
 		return { ok: false, reason: 'unauthenticated' };
 	}
-	const membership = resolveMembership(config.membershipFile, payload.sub);
+	const membership = resolveMembershipFromConfig(config, payload.sub);
 	if (!membership) {
 		return { ok: false, reason: 'not_member' };
 	}
@@ -134,7 +135,8 @@ export function authenticate(cookieHeader, config) {
 		sub: payload.sub,
 		email: typeof payload.email === 'string' ? payload.email : null,
 		email_verified: payload.email_verified === true,
-		name: typeof payload.name === 'string' ? payload.name : null
+		name: typeof payload.name === 'string' ? payload.name : null,
+		mfa: payload.mfa === true
 	};
 	return {
 		ok: true,

@@ -122,12 +122,13 @@ export interface VerifiedIdentity {
 	email: string | null;
 	emailVerified: boolean;
 	name: string | null;
+	amr: string[];
 }
 
 export async function verifyIdToken(
 	idToken: string,
 	config: AuthConfig,
-	nonce: string
+	expectedNonce: string | null = null
 ): Promise<VerifiedIdentity> {
 	const { decodeProtectedHeader, jwtVerify } = await import('jose');
 	const discovery = await getDiscovery(config);
@@ -143,7 +144,10 @@ export async function verifyIdToken(
 		algorithms: ['RS256'],
 		clockTolerance: 30
 	});
-	if (typeof payload.nonce !== 'string' || payload.nonce !== nonce) {
+	if (
+		expectedNonce !== null &&
+		(typeof payload.nonce !== 'string' || payload.nonce !== expectedNonce)
+	) {
 		throw new Error('id_token nonce mismatch');
 	}
 	const sub = payload.sub;
@@ -152,7 +156,10 @@ export async function verifyIdToken(
 	const verifiedRaw = payload.email_verified;
 	const emailVerified = verifiedRaw === true || verifiedRaw === 'true';
 	const name = typeof payload.name === 'string' && payload.name ? payload.name : null;
-	return { sub, email, emailVerified, name };
+	const amr = Array.isArray(payload.amr)
+		? payload.amr.filter((value): value is string => typeof value === 'string')
+		: [];
+	return { sub, email, emailVerified, name, amr };
 }
 
 export function createPkce(): { verifier: string; challenge: string } {
@@ -169,7 +176,8 @@ export async function buildAuthorizeUrl(
 	config: AuthConfig,
 	state: string,
 	nonce: string,
-	challenge: string
+	challenge: string,
+	options: { acrValues?: string } = {}
 ): Promise<string> {
 	const discovery = await getDiscovery(config);
 	const url = new URL(discovery.authorization_endpoint);
@@ -181,6 +189,7 @@ export async function buildAuthorizeUrl(
 	url.searchParams.set('nonce', nonce);
 	url.searchParams.set('code_challenge', challenge);
 	url.searchParams.set('code_challenge_method', 'S256');
+	if (options.acrValues) url.searchParams.set('acr_values', options.acrValues);
 	return url.toString();
 }
 
@@ -193,27 +202,20 @@ interface TokenResponse {
 	error_description?: unknown;
 }
 
-export async function exchangeCodeForIdToken(
-	config: AuthConfig,
-	code: string,
-	verifier: string
-): Promise<string> {
+export interface TokenSet {
+	idToken: string;
+	refreshToken: string | null;
+}
+
+async function tokenRequest(config: AuthConfig, form: URLSearchParams): Promise<TokenSet> {
 	const discovery = await getDiscovery(config);
-	const body = new URLSearchParams({
-		grant_type: 'authorization_code',
-		code,
-		redirect_uri: config.redirectUri,
-		client_id: config.clientId,
-		client_secret: config.clientSecret,
-		code_verifier: verifier
-	});
 	const response = await fetch(discovery.token_endpoint, {
 		method: 'POST',
 		headers: {
 			'content-type': 'application/x-www-form-urlencoded',
 			accept: 'application/json'
 		},
-		body,
+		body: form,
 		signal: AbortSignal.timeout(10_000)
 	});
 	const raw: unknown = await response.json().catch(() => ({}));
@@ -226,7 +228,64 @@ export async function exchangeCodeForIdToken(
 	if (typeof data.id_token !== 'string' || !data.id_token) {
 		throw new Error('token endpoint response missing id_token');
 	}
-	return data.id_token;
+	return {
+		idToken: data.id_token,
+		refreshToken:
+			typeof data.refresh_token === 'string' && data.refresh_token ? data.refresh_token : null
+	};
+}
+
+export async function exchangeCodeForTokens(
+	config: AuthConfig,
+	code: string,
+	verifier: string
+): Promise<TokenSet> {
+	return tokenRequest(
+		config,
+		new URLSearchParams({
+			grant_type: 'authorization_code',
+			code,
+			redirect_uri: config.redirectUri,
+			client_id: config.clientId,
+			client_secret: config.clientSecret,
+			code_verifier: verifier
+		})
+	);
+}
+
+export async function refreshTokenSet(config: AuthConfig, refreshToken: string): Promise<TokenSet> {
+	const tokens = await tokenRequest(
+		config,
+		new URLSearchParams({
+			grant_type: 'refresh_token',
+			refresh_token: refreshToken,
+			client_id: config.clientId,
+			client_secret: config.clientSecret
+		})
+	);
+	if (!tokens.refreshToken) {
+		throw new Error('token endpoint response missing rotated refresh_token');
+	}
+	return tokens;
+}
+
+export async function revokeRefreshToken(config: AuthConfig, refreshToken: string): Promise<void> {
+	const discovery = await getDiscovery(config);
+	if (!discovery.revocation_endpoint) return;
+	const response = await fetch(discovery.revocation_endpoint, {
+		method: 'POST',
+		headers: {
+			'content-type': 'application/x-www-form-urlencoded',
+			accept: 'application/json'
+		},
+		body: new URLSearchParams({
+			token: refreshToken,
+			client_id: config.clientId,
+			client_secret: config.clientSecret
+		}),
+		signal: AbortSignal.timeout(5_000)
+	});
+	if (!response.ok) throw new Error(`revocation endpoint returned ${response.status}`);
 }
 
 export type { JWTPayload };

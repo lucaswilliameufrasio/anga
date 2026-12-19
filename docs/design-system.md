@@ -405,17 +405,16 @@ hard-coded palette values in route components.
 - **Generic pair ids**: client parsing now covers `live-*` and `fork-*`
   (`parsePairRunId`, `pairRunId`, `pairRunSpecs`, `extrasForSelection`,
   `pairSpec`), so URLs/workspace switches reload dynamic fork pairs too.
-  Per the engine contract, fork keeps the parent branch; a branch-changing
-  fork is still future backend work (the UI can fork either branch after
-  switching to it).
+  Per the engine contract at that time fork kept the parent branch; Slice 9
+  adds branch-changing forks and the non-spatial scenario.
 - **E2E**: second Playwright test covers invalid/valid fork tick, modal
   close, fork lineage/digest parity with the parent at tick 5, branch
   switching receipt ↔ rumor and selected-run assertions.
 - **Validation**: `DOCKER_CONTEXT=rootless make web-e2e`: **2 passed** (~9 s);
   `japu verify /` and `/lab`: **PASS exit 0** at the three widths; screenshots
   added (`docs/screens/lab-fork-1440x900.png`, `lab-fork-modal-1440x900.png`).
-  Non-spatial Lab content remains gated on engine scenario support because the
-  engine contract currently accepts only `forgotten-debt`.
+  Non-spatial Lab content was added in Slice 9 once the engine contract
+  accepted `escrow-relay`.
 
 ### Slice 7 — same-origin WebSocket proxy + web container (2026-12-19)
 
@@ -503,10 +502,11 @@ state digests on Python and Rust (`9895224d…`).
   cursors, and WebSocket frames rewritten live (upstream compression disabled).
   Mutations return `403`; body/path `run_id` mismatch returns `409`;
   unauthenticated pages redirect to login and API/WS return `401`.
-- Validation (2026-12-19): `npm test` 10/10 unit tests; `make web-e2e` passes
-  both local live tests and both OIDC Playwright tests (fake RS256 issuer in
+- Validation (2026-12-19): `npm test` 12/12 unit tests; `make web-e2e` passes
+  local live/hardening tests and OIDC Playwright tests (fake RS256 issuer in
   `e2e/fake-idp.mjs`: login/PKCE/JWKS/nonce, bad nonce rejected, evaluator
-  full/Lab, logout, participant restricted UI/API/WS and forbidden WS run).
+  full/Lab, logout, step-up MFA + membership admin, refresh rotation/reuse,
+  participant restricted UI/API/WS, commands and forbidden WS run).
   Real local Muira against `https://ursoc.tailb475ac.ts.net:8444` validated
   discovery, authorize→choose-account `from`, real code/token exchange,
   RS256/JWKS verification, membership role switch evaluator→participant,
@@ -514,12 +514,75 @@ state digests on Python and Rust (`9895224d…`).
   `AUTH_MODE=local HOST=0.0.0.0 node server.js` and incomplete `AUTH_MODE=oidc`
   startup both fail fast with exit 1. Details in [auth.md](auth.md).
 
+### Slice 9 — non-spatial scenario, branch-changing fork, hardening and deploy runbook (2026-12-19)
+
+- **Engine contract** (Python + Rust parity): scenario files are discovered
+  under `packages/scenarios/` by validated ID; `forgotten-debt`
+  (`receipt`/`rumor`, 10 ticks) is joined by non-spatial `escrow-relay`
+  (`settled`/`delayed`, 8 ticks, agents Ada/Bruno/Cora, tick-8 automatic
+  reply from Ada). `POST /runs/{id}/fork` accepts optional `branch`: target
+  branch validated (`422`), idempotency/conflict checks include branch,
+  fork-tick checkpoint snapshot + digest and its stream checkpoint payload
+  are rewritten for the target branch, later ticks use the target schedule;
+  earlier copied checkpoints stay parent history. Local suite adds both
+  scenarios, retirement/balances/replies and branch-changing forks in both
+  directions with canonical Python/Rust parity.
+- **Lab**: new-run dialog chooses scenario (Forgotten Debt / Escrow Relay)
+  and branch; scenario metadata drives title, seed/ticks/residents, branch
+  buttons, dynamic agent tabs/names and Jandaia link visibility. Non-spatial
+  runs show "Experimento não espacial", hide Jandaia nav/brand/link, and a
+  direct Jandaia URL explains that the run belongs in the Lab. Fork dialog
+  adds target-branch selection with live "Troca rumor → receipt no tick N"
+  hint; created fork pairs use the target branch IDs. New original pixel
+  avatar assets for Ada/Bruno/Cora.
+- **Hardening**: mobile ≤920px touch-target contract (interactive controls
+  ≥44px; Lab timeline scrolls horizontally at 44px cells; Jandaia timeline
+  ticks 44px; auth chip/logout 44px); modal focus trap, initial focus and
+  focus return for new-run/fork dialogs, Escape close, `aria-modal`; keyboard
+  map/timeline checks; reduced-motion pulse/transition test. New
+  `e2e/hardening.spec.ts` runs in `make web-e2e`.
+- **CI/containers**: new `make web-container-check` (`compose config` + Docker
+  build + remove) runs in the CI `check` job; `astral-sh/setup-uv@v10.4.2`
+  cache, `Swatinem/rust-cache@v2.9.3`, npm cache and Playwright Chromium cache
+  with pinned SHAs.
+- **Runbook**: [`docs/deploy.md`](deploy.md) plus
+  `deploy/Caddyfile.example` and `deploy/nginx-anga.conf.example` cover
+  topology, secrets/membership files, Muira client registration, systemd web
+  service, Caddy/Nginx TLS + WebSocket proxy, container env, smoke checks,
+  rotation and rollback, troubleshooting.
+- **Validation**: `DOCKER_CONTEXT=rootless make check`; `DOCKER_CONTEXT=rootless
+  make web-e2e` → 6 local tests (3 live + 3 hardening) + 4 OIDC tests passed;
+  `make web-container-check` passed (image removed); `japu verify` passes
+  for `/`, `/lab`, `/auth/signed-out` and `/auth/denied`.
+
+### Slice 10 — auth follow-ups and participant commands (2026-12-19)
+
+- **Membership store/admin**: `ANGA_MEMBERSHIP_DB` (Node `node:sqlite`, table
+  `members`) joins the JSON file store; live updates are re-read each request/
+  WS upgrade. Evaluator-only `/admin/members` and `/api/admin/members` list,
+  upsert and delete members with validation, self-lock protection, atomic
+  `0600` file writes and an auth-chip `Membros` link. Admin API/page require
+  step-up MFA (`user.mfa=true` from `acr_values=mfa` + `amr` check); the admin
+  page shows a gate linking `/auth/step-up`.
+- **Refresh tokens/MFA**: callback stores the provider refresh token encrypted
+  (AES-256-GCM, HttpOnly SameSite=Lax `anga_refresh`, Path `/`, 30 d);
+  `POST /auth/refresh` rotates it, rejects reuse/revocation (clearing cookies),
+  verifies the refreshed ID token and preserves `amr`; hooks slide expired
+  sessions from the refresh cookie; logout calls the issuer revocation endpoint.
+- **Participant commands**: engine contract adds idempotent
+  `POST /runs/{id}/commands` (`say`/`transfer`, active ticks `1..last_tick-1`,
+  atomic balance validation, event/stream/memories/checkpoint updates) in both
+  Python and Rust with parity tests. BFF allows participants only for their own
+  `agent_id` (`403 agent_forbidden` otherwise); Jandaia inspector renders the
+  participant composer with localized acceptance/rejection feedback and hides
+  the Lab link; direct Jandaia links keep the inspector/composer in sync after
+  updates.
+- **Validation**: unit tests 12/12 (JSON + SQLite stores, refresh crypto, MFA
+  session); `make test` (backend parity including commands, scenarios,
+  branch-changing forks) passed; `make web-e2e` 6 local + 4 OIDC tests passed.
+
 ## Remaining work
 
-1. Backend/contract extension for branch-changing forks and a non-spatial
-   experiment scenario so the Lab can render experiments without a city (the
-   current contract only accepts `forgotten-debt`).
-2. Keyboard/reduced-motion and touch-target (≥ 44 px) hardening; optional CI
-   cache optimization and container build check; reverse-proxy/TLS runbook
-   (auth contract and env are documented in [auth.md](auth.md); TLS termination
-   itself is still to be runbooked).
+No open work from the design-system, hardening, scenario/fork or auth
+follow-up tracks. Further society phases (jobs, property, economy, family,
+education, health, elections, etc.) are tracked in [jandaia.md](jandaia.md).

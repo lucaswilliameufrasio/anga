@@ -24,7 +24,9 @@
 									? 'deniedIdpUnavailable'
 									: reason === 'idp_error'
 										? 'deniedIdpError'
-										: 'deniedDefault'
+										: reason === 'mfa_required'
+											? 'deniedMfaRequired'
+											: 'deniedDefault'
 	);
 	const signInHref = $derived(
 		resolve(`/auth/login?returnTo=${encodeURIComponent(locale === 'en' ? '/?lang=en' : '/')}`)

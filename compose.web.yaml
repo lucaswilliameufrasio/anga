@@ -26,4 +26,5 @@ services:
       OIDC_SCOPES: ${OIDC_SCOPES:-openid profile email}
       SESSION_SECRET: ${SESSION_SECRET:-}
       ANGA_MEMBERSHIP_FILE: ${ANGA_MEMBERSHIP_FILE:-}
+      ANGA_MEMBERSHIP_DB: ${ANGA_MEMBERSHIP_DB:-}
     restart: unless-stopped

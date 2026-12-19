@@ -9,6 +9,7 @@ export class AuthConfigError extends Error {}
  * @property {string} redirectUri
  * @property {string} sessionSecret
  * @property {string} membershipFile
+ * @property {string} membershipDb
  * @property {string} scopes
  * @property {string} origin
  */
@@ -26,6 +27,7 @@ export function getAuthConfig() {
 			redirectUri: '',
 			sessionSecret: '',
 			membershipFile: '',
+			membershipDb: '',
 			scopes: 'openid profile email',
 			origin
 		};
@@ -36,6 +38,7 @@ export function getAuthConfig() {
 	const redirectUri = process.env.OIDC_REDIRECT_URI ?? '';
 	const sessionSecret = process.env.SESSION_SECRET ?? '';
 	const membershipFile = process.env.ANGA_MEMBERSHIP_FILE ?? '';
+	const membershipDb = process.env.ANGA_MEMBERSHIP_DB ?? '';
 	const scopes = process.env.OIDC_SCOPES ?? 'openid profile email';
 	const missing = [
 		!issuer && 'OIDC_ISSUER',
@@ -43,7 +46,7 @@ export function getAuthConfig() {
 		!clientSecret && 'OIDC_CLIENT_SECRET',
 		!redirectUri && 'OIDC_REDIRECT_URI',
 		!sessionSecret && 'SESSION_SECRET',
-		!membershipFile && 'ANGA_MEMBERSHIP_FILE'
+		!membershipFile && !membershipDb && 'ANGA_MEMBERSHIP_FILE or ANGA_MEMBERSHIP_DB'
 	].filter(Boolean);
 	if (missing.length > 0) {
 		throw new AuthConfigError(`missing OIDC configuration: ${missing.join(', ')}`);
@@ -62,6 +65,7 @@ export function getAuthConfig() {
 		redirectUri,
 		sessionSecret,
 		membershipFile,
+		membershipDb,
 		scopes,
 		origin
 	};

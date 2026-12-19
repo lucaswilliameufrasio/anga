@@ -1,4 +1,4 @@
-.PHONY: build local test backend-check check web-install web-check web-e2e
+.PHONY: build local test backend-check check web-install web-check web-e2e web-container-check
 
 build:
 	cargo build --locked --manifest-path engines/rust/Cargo.toml
@@ -27,5 +27,11 @@ web-check: web-install
 
 web-e2e: build web-check
 	bash scripts/e2e-web.sh
+
+web-container-check:
+	docker compose -f compose.web.yaml config >/dev/null
+	docker build -t anga-web:check apps/web
+	docker run --rm --entrypoint node anga-web:check -e "import('./src/lib/server/membership-store.js').then(() => console.log('runtime ok'))"
+	docker image rm anga-web:check >/dev/null
 
 check: backend-check web-check

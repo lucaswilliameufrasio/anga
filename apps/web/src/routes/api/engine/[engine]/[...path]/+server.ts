@@ -32,9 +32,12 @@ function validPath(path: string): boolean {
 	return segments[0] === 'runs' || path === 'ready';
 }
 
-function participantReadPath(
-	path: string
-): { kind: 'state' | 'checkpoint' | 'stream'; runId: string } | null {
+type ParticipantPath = {
+	kind: 'state' | 'checkpoint' | 'stream' | 'command';
+	runId: string;
+};
+
+function participantReadPath(path: string): ParticipantPath | null {
 	const segments = path.split('/');
 	if (segments[0] !== 'runs' || !segments[1]) return null;
 	const runId = segments[1];
@@ -43,6 +46,7 @@ function participantReadPath(
 		return { kind: 'checkpoint', runId };
 	}
 	if (segments.length === 3 && segments[2] === 'stream') return { kind: 'stream', runId };
+	if (segments.length === 3 && segments[2] === 'commands') return { kind: 'command', runId };
 	return null;
 }
 
@@ -55,7 +59,7 @@ async function forward(event: Parameters<RequestHandler>[0], method: 'GET' | 'PO
 	const auth = event.locals.auth;
 	if (!auth) return jsonError(401, 'unauthenticated');
 	const participant = auth.mode === 'oidc' && auth.role === 'participant';
-	let participantFilter: { kind: 'state' | 'checkpoint' | 'stream'; runId: string } | null = null;
+	let participantFilter: ParticipantPath | null = null;
 	let agentId: string | null = null;
 
 	if (participant) {
@@ -84,13 +88,14 @@ async function forward(event: Parameters<RequestHandler>[0], method: 'GET' | 'PO
 		if (participant && participantFilter) {
 			try {
 				const parsed: unknown = JSON.parse(body);
-				if (
-					typeof parsed === 'object' &&
-					parsed !== null &&
-					typeof (parsed as { run_id?: unknown }).run_id === 'string' &&
-					(parsed as { run_id: string }).run_id !== participantFilter.runId
-				) {
-					return jsonError(409, 'run_id_mismatch');
+				if (typeof parsed === 'object' && parsed !== null) {
+					const record = parsed as { run_id?: unknown; agent_id?: unknown };
+					if (typeof record.run_id === 'string' && record.run_id !== participantFilter.runId) {
+						return jsonError(409, 'run_id_mismatch');
+					}
+					if (participantFilter.kind === 'command' && agentId && record.agent_id !== agentId) {
+						return jsonError(403, 'agent_forbidden');
+					}
 				}
 			} catch {
 				// Let the engine return its canonical 422 for malformed JSON.
@@ -127,6 +132,12 @@ async function forward(event: Parameters<RequestHandler>[0], method: 'GET' | 'PO
 			parsed = JSON.parse(text);
 		} catch {
 			return jsonError(502, 'invalid_engine_response');
+		}
+		if (participantFilter.kind === 'command') {
+			return new Response(JSON.stringify(parsed), {
+				status: upstream.status,
+				headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }
+			});
 		}
 		let filtered: unknown;
 		if (participantFilter.kind === 'state') {

@@ -8,6 +8,7 @@
 		residentName,
 		type Resident
 	} from '#lib/data/jandaia';
+	import type { Snippet } from 'svelte';
 	import type { EngineId } from '#lib/engine/types';
 	import type { ResidentView } from '#lib/engine/view';
 
@@ -19,9 +20,21 @@
 		engine: EngineId;
 		runId: string;
 		mode: 'replay' | 'live';
+		showLabLink?: boolean;
+		children?: Snippet;
 	}
 
-	let { locale, tick, resident, view, engine, runId, mode }: Props = $props();
+	let {
+		locale,
+		tick,
+		resident,
+		view,
+		engine,
+		runId,
+		mode,
+		showLabLink = true,
+		children
+	}: Props = $props();
 
 	const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string | number>) =>
 		translate(locale, key, vars);
@@ -49,6 +62,12 @@
 			return `${resident.name} · ${t(kindKey(headline.memoryKind))}`;
 		}
 		if (headline.isSpeaker) {
+			if (!headline.subjectId) {
+				return t('dialogueReported', {
+					from: residentName(headline.speakerId),
+					to: residentName(headline.toId)
+				});
+			}
 			return t('dialogueAbout', {
 				from: residentName(headline.speakerId),
 				to: residentName(headline.toId),
@@ -184,25 +203,31 @@
 		{/if}
 	</div>
 
-	<a
-		class="cta"
-		href={resolve(
-			locale === 'en'
-				? `/lab?engine=${engine}&run=${encodeURIComponent(runId)}&tick=${tick}&resident=${resident.id}&lang=en${mode === 'live' ? '&mode=live' : ''}`
-				: `/lab?engine=${engine}&run=${encodeURIComponent(runId)}&tick=${tick}&resident=${resident.id}${mode === 'live' ? '&mode=live' : ''}`
-		)}
-	>
-		{t('openInLab')}
-		<svg width="16" height="16" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-			<path
-				d="M2 7h10M8 3l4 4-4 4"
-				stroke="currentColor"
-				stroke-width="1.7"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-			/>
-		</svg>
-	</a>
+	{#if children}
+		{@render children()}
+	{/if}
+
+	{#if showLabLink}
+		<a
+			class="cta"
+			href={resolve(
+				locale === 'en'
+					? `/lab?engine=${engine}&run=${encodeURIComponent(runId)}&tick=${tick}&resident=${resident.id}&lang=en${mode === 'live' ? '&mode=live' : ''}`
+					: `/lab?engine=${engine}&run=${encodeURIComponent(runId)}&tick=${tick}&resident=${resident.id}${mode === 'live' ? '&mode=live' : ''}`
+			)}
+		>
+			{t('openInLab')}
+			<svg width="16" height="16" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+				<path
+					d="M2 7h10M8 3l4 4-4 4"
+					stroke="currentColor"
+					stroke-width="1.7"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				/>
+			</svg>
+		</a>
+	{/if}
 </aside>
 
 <style>

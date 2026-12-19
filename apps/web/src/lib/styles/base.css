@@ -91,3 +91,18 @@ svg {
 		transition-duration: 0.01ms !important;
 	}
 }
+
+@media (max-width: 920px) {
+	button,
+	a[href],
+	input,
+	select,
+	textarea {
+		min-height: 44px;
+	}
+
+	button,
+	a[href] {
+		min-width: 44px;
+	}
+}

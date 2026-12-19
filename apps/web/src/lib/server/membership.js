@@ -19,10 +19,12 @@ const RUN_ID = /^[A-Za-z0-9._~-]{1,128}$/;
  */
 export function resolveMembership(file, sub) {
 	if (!file) return null;
-	/** @type {unknown} */
+	/** @type {Record<string, unknown>} */
 	let parsed;
 	try {
-		parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+		const raw = /** @type {unknown} */ (JSON.parse(fs.readFileSync(file, 'utf8')));
+		if (typeof raw !== 'object' || raw === null) return null;
+		parsed = /** @type {Record<string, unknown>} */ (raw);
 	} catch {
 		return null;
 	}
@@ -30,7 +32,28 @@ export function resolveMembership(file, sub) {
 	const members = /** @type {{members?: unknown}} */ (parsed).members;
 	if (typeof members !== 'object' || members === null) return null;
 	const entry = /** @type {Record<string, unknown>} */ (members)[sub];
-	if (typeof entry !== 'object' || entry === null) return null;
+	return normalizeMemberEntry(entry);
+}
+
+const SUB_ID = /^[A-Za-z0-9._~-]{1,128}$/;
+
+/**
+ * @param {unknown} sub
+ * @returns {sub is string}
+ */
+export function isValidSub(sub) {
+	return typeof sub === 'string' && SUB_ID.test(sub);
+}
+
+/**
+ * Normalize one membership entry from a file, database row or admin request.
+ * Participants require a bound resident and an explicit run allow-list.
+ *
+ * @param {unknown} entry
+ * @returns {Membership | null}
+ */
+export function normalizeMemberEntry(entry) {
+	if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return null;
 	const record = /** @type {Record<string, unknown>} */ (entry);
 	if (record.role === 'evaluator') {
 		return { role: 'evaluator', agentId: null, runs: null };

@@ -1,0 +1,97 @@
+import type { MessageKey } from '#lib/i18n';
+
+export interface ScenarioAgentSpec {
+	id: string;
+	name: string;
+	roleKey: MessageKey;
+	avatar: string;
+}
+
+export interface ScenarioSpec {
+	id: string;
+	nameKey: MessageKey;
+	spatial: boolean;
+	seed: number;
+	lastTick: number;
+	branches: string[];
+	defaultBranch: string;
+	responderAgentId: string;
+	agents: ScenarioAgentSpec[];
+}
+
+export const SCENARIOS: Record<string, ScenarioSpec> = {
+	'forgotten-debt': {
+		id: 'forgotten-debt',
+		nameKey: 'scenarioForgottenDebt',
+		spatial: true,
+		seed: 42,
+		lastTick: 10,
+		branches: ['receipt', 'rumor'],
+		defaultBranch: 'receipt',
+		responderAgentId: 'carlos',
+		agents: [
+			{ id: 'carlos', name: 'Carlos', roleKey: 'roleCarlos', avatar: '/avatars/carlos.png' },
+			{ id: 'joao', name: 'João', roleKey: 'roleJoao', avatar: '/avatars/joao.png' },
+			{ id: 'maria', name: 'Maria', roleKey: 'roleMaria', avatar: '/avatars/maria.png' }
+		]
+	},
+	'escrow-relay': {
+		id: 'escrow-relay',
+		nameKey: 'scenarioEscrowRelay',
+		spatial: false,
+		seed: 11,
+		lastTick: 8,
+		branches: ['settled', 'delayed'],
+		defaultBranch: 'settled',
+		responderAgentId: 'ada',
+		agents: [
+			{ id: 'ada', name: 'Ada', roleKey: 'roleAda', avatar: '/avatars/ada.svg' },
+			{ id: 'bruno', name: 'Bruno', roleKey: 'roleBruno', avatar: '/avatars/bruno.svg' },
+			{ id: 'cora', name: 'Cora', roleKey: 'roleCora', avatar: '/avatars/cora.svg' }
+		]
+	}
+};
+
+export const SCENARIO_IDS = Object.keys(SCENARIOS);
+export const DEFAULT_SCENARIO_ID = 'forgotten-debt';
+
+export function scenarioSpec(id: string | null | undefined): ScenarioSpec {
+	return SCENARIOS[id ?? ''] ?? SCENARIOS[DEFAULT_SCENARIO_ID];
+}
+
+export function isScenarioId(value: string | null | undefined): value is string {
+	return typeof value === 'string' && value in SCENARIOS;
+}
+
+export interface AgentDisplay {
+	id: string;
+	name: string;
+	roleKey: MessageKey | null;
+	role: string | null;
+	avatar: string;
+}
+
+export function scenarioAgents(
+	scenarioId: string | null | undefined,
+	agentIds: string[] = []
+): AgentDisplay[] {
+	const spec = scenarioSpec(scenarioId);
+	const agents: AgentDisplay[] = spec.agents.map((agent) => ({
+		id: agent.id,
+		name: agent.name,
+		roleKey: agent.roleKey,
+		role: null,
+		avatar: agent.avatar
+	}));
+	for (const id of agentIds) {
+		if (agents.some((agent) => agent.id === id)) continue;
+		agents.push({
+			id,
+			name: id.charAt(0).toUpperCase() + id.slice(1),
+			roleKey: null,
+			role: null,
+			avatar: '/avatars/generic.svg'
+		});
+	}
+	return agents;
+}

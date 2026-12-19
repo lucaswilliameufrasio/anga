@@ -3,6 +3,7 @@ export interface SessionPayload {
 	email: string | null;
 	email_verified: boolean;
 	name: string | null;
+	mfa: boolean;
 	iat: number;
 	exp: number;
 }
@@ -12,6 +13,7 @@ export interface StatePayload {
 	nonce: string;
 	verifier: string;
 	returnTo: string;
+	purpose?: 'login' | 'step_up';
 	exp: number;
 }
 
@@ -24,6 +26,7 @@ export interface AuthUser {
 	email: string | null;
 	email_verified: boolean;
 	name: string | null;
+	mfa: boolean;
 }
 
 export interface AuthContext {

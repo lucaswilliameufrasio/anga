@@ -1,9 +1,18 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import {
+	createCipheriv,
+	createDecipheriv,
+	createHash,
+	createHmac,
+	randomBytes,
+	timingSafeEqual
+} from 'node:crypto';
 
 export const SESSION_COOKIE = 'anga_session';
 export const AUTH_TX_COOKIE = 'anga_auth_tx';
+export const REFRESH_COOKIE = 'anga_refresh';
 export const SESSION_TTL_SECONDS = 8 * 60 * 60;
 export const AUTH_TX_TTL_SECONDS = 10 * 60;
+export const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 /**
  * @typedef {Object} SessionPayload
@@ -144,4 +153,68 @@ export function safeEqual(a, b) {
 	const right = Buffer.from(b, 'utf8');
 	if (left.length !== right.length) return false;
 	return timingSafeEqual(left, right);
+}
+
+/**
+ * @param {string} secret
+ * @returns {Buffer}
+ */
+function refreshKey(secret) {
+	return createHash('sha256').update(`anga-refresh:${secret}`).digest();
+}
+
+/**
+ * Encrypt the rotating refresh token for the HttpOnly cookie. AES-256-GCM
+ * provides integrity and confidentiality; the payload is never readable by
+ * the browser.
+ *
+ * @param {{token: string, sub: string, exp: number}} payload
+ * @param {string} secret
+ * @returns {string}
+ */
+export function encryptRefreshToken(payload, secret) {
+	const iv = randomBytes(12);
+	const cipher = createCipheriv('aes-256-gcm', refreshKey(secret), iv);
+	const encrypted = Buffer.concat([cipher.update(JSON.stringify(payload), 'utf8'), cipher.final()]);
+	const tag = cipher.getAuthTag();
+	return `${iv.toString('base64url')}.${encrypted.toString('base64url')}.${tag.toString('base64url')}`;
+}
+
+/**
+ * @param {string | undefined} value
+ * @param {string} secret
+ * @returns {{token: string, sub: string, exp: number} | null}
+ */
+export function decryptRefreshToken(value, secret) {
+	if (!value) return null;
+	const parts = value.split('.');
+	if (parts.length !== 3) return null;
+	try {
+		const decipher = createDecipheriv(
+			'aes-256-gcm',
+			refreshKey(secret),
+			Buffer.from(parts[0], 'base64url')
+		);
+		decipher.setAuthTag(Buffer.from(parts[2], 'base64url'));
+		const raw = Buffer.concat([
+			decipher.update(Buffer.from(parts[1], 'base64url')),
+			decipher.final()
+		]);
+		const decoded = /** @type {unknown} */ (JSON.parse(raw.toString('utf8')));
+		if (typeof decoded !== 'object' || decoded === null) return null;
+		const record = /** @type {Record<string, unknown>} */ (decoded);
+		if (
+			typeof record.token !== 'string' ||
+			!record.token ||
+			typeof record.sub !== 'string' ||
+			!record.sub ||
+			typeof record.exp !== 'number' ||
+			record.exp <= Math.floor(Date.now() / 1000)
+		) {
+			return null;
+		}
+		return { token: record.token, sub: record.sub, exp: record.exp };
+	} catch {
+		return null;
+	}
 }

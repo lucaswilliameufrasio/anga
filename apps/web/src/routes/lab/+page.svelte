@@ -4,15 +4,13 @@
 	import { page } from '$app/state';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { localeFromUrl, translate, type MessageKey } from '#lib/i18n';
+	import { beliefKey, kindKey, provenanceKey } from '#lib/data/jandaia';
 	import {
-		RESIDENTS,
-		beliefKey,
-		isResidentId,
-		kindKey,
-		provenanceKey,
-		residentName,
-		type ResidentId
-	} from '#lib/data/jandaia';
+		DEFAULT_SCENARIO_ID,
+		SCENARIOS,
+		scenarioAgents,
+		scenarioSpec
+	} from '#lib/data/scenarios';
 	import {
 		DEFAULT_SPEC,
 		RUN_SPECS,
@@ -68,9 +66,9 @@
 	let mode = $state<'replay' | 'live'>(
 		page.url.searchParams.get('mode') === 'live' ? 'live' : 'replay'
 	);
-	let residentId = $state<ResidentId>(
-		isResidentId(page.url.searchParams.get('resident'))
-			? (page.url.searchParams.get('resident') as ResidentId)
+	let residentId = $state<string>(
+		validIdPattern.test(page.url.searchParams.get('resident') ?? '')
+			? (page.url.searchParams.get('resident') as string)
 			: 'carlos'
 	);
 	let status = $state<'loading' | 'ready' | 'empty' | 'error'>('loading');
@@ -86,9 +84,17 @@
 	let stopAtNextEvent = $state(false);
 	let forkOpen = $state(false);
 	let forkTickInput = $state(0);
+	let forkBranch = $state<Branch>('receipt');
 	let forking = $state(false);
 	let forkError = $state('');
+	let newRunOpen = $state(false);
+	let newRunScenario = $state<string>(DEFAULT_SCENARIO_ID);
+	let newRunBranch = $state<Branch>('receipt');
+	let newRunError = $state('');
 	let actionError = $state('');
+	let forkDialog = $state<HTMLDivElement>();
+	let newRunDialog = $state<HTMLDivElement>();
+	let focusReturn: HTMLElement | null = null;
 	const speeds: Array<1 | 2 | 4> = [1, 2, 4];
 
 	const locale = $derived(localeFromUrl(page.url));
@@ -102,21 +108,48 @@
 	);
 	const selectedSpec = $derived(selectedLoad?.spec ?? findSpec(engine, runId) ?? DEFAULT_SPEC);
 	const selectedState = $derived(selectedLoad?.state ?? null);
-	const selectedBranch = $derived(selectedSpec.branch);
+	const selectedScenario = $derived(
+		scenarioSpec(selectedState?.scenario ?? selectedSpec.scenario ?? DEFAULT_SCENARIO_ID)
+	);
+	const selectedBranch = $derived(selectedState?.branch ?? selectedSpec.branch);
 	const tickValue = $derived(
 		tick !== null && selectedState && tick <= selectedState.current_tick
 			? tick
 			: (selectedState?.current_tick ?? 0)
 	);
-	const lastTick = $derived(selectedState?.last_tick ?? 10);
+	const lastTick = $derived(selectedState?.last_tick ?? selectedScenario.lastTick);
 	const ticks = $derived(Array.from({ length: lastTick + 1 }, (_, index) => index));
 
+	const agentList = $derived(
+		scenarioAgents(
+			selectedState?.scenario ?? selectedSpec.scenario ?? selectedScenario.id,
+			selectedState?.agents.map((agent) => agent.agent_id) ?? []
+		)
+	);
+	const selectedResident = $derived(
+		agentList.find((agent) => agent.id === residentId) ?? agentList[0]
+	);
+	const effectiveResidentId = $derived(selectedResident.id);
 	const selectedCheckpoint = $derived(selectedLoad?.checkpoints[tickValue] ?? null);
 	const snapshot = $derived(selectedCheckpoint?.snapshot ?? null);
-	const view = $derived(snapshot ? buildResidentView(residentId, snapshot) : null);
-	const selectedResident = $derived(
-		RESIDENTS.find((resident) => resident.id === residentId) ?? RESIDENTS[0]
+	const view = $derived(
+		snapshot
+			? buildResidentView(effectiveResidentId, snapshot, {
+					nameFor: (id) => agentName(id)
+				})
+			: null
 	);
+
+	function agentName(id: string | null | undefined): string {
+		if (!id) return '—';
+		return agentList.find((agent) => agent.id === id)?.name ?? id;
+	}
+
+	$effect(() => {
+		if (selectedResident && residentId !== selectedResident.id) {
+			residentId = selectedResident.id;
+		}
+	});
 
 	const engineErrors = $derived.by(() => {
 		const found = new SvelteMap<EngineId, string>();
@@ -371,15 +404,21 @@
 			return `${selectedResident.name} · ${t(kindKey(view.headline.memoryKind))}`;
 		}
 		if (view.headline.isSpeaker) {
+			if (!view.headline.subjectId) {
+				return t('dialogueReported', {
+					from: agentName(view.headline.speakerId),
+					to: agentName(view.headline.toId)
+				});
+			}
 			return t('dialogueAbout', {
-				from: residentName(view.headline.speakerId),
-				to: residentName(view.headline.toId),
-				subject: residentName(view.headline.subjectId)
+				from: agentName(view.headline.speakerId),
+				to: agentName(view.headline.toId),
+				subject: agentName(view.headline.subjectId)
 			});
 		}
 		return t('dialogueReported', {
-			from: residentName(view.headline.speakerId),
-			to: residentName(view.headline.toId)
+			from: agentName(view.headline.speakerId),
+			to: agentName(view.headline.toId)
 		});
 	});
 
@@ -414,7 +453,7 @@
 			['engine', engine],
 			['run', runId],
 			['tick', tickValue],
-			['resident', residentId],
+			['resident', effectiveResidentId],
 			['mode', mode === 'live' ? 'live' : null],
 			['lang', locale === 'en' ? 'en' : null]
 		])
@@ -428,19 +467,21 @@
 						['engine', engine],
 						['run', runId],
 						['tick', tickValue],
-						['resident', residentId],
+						['resident', effectiveResidentId],
 						['mode', mode === 'live' ? 'live' : null]
 					])}`
 				: `/lab?${query([
 						['engine', engine],
 						['run', runId],
 						['tick', tickValue],
-						['resident', residentId],
+						['resident', effectiveResidentId],
 						['mode', mode === 'live' ? 'live' : null],
 						['lang', 'en']
 					])}`
 		)
 	);
+	const scenarioName = $derived(t(selectedScenario.nameKey));
+	const scenarioBranches = $derived(selectedScenario.branches);
 
 	function shortDigest(digest: string): string {
 		return `${digest.slice(0, 6)}…${digest.slice(-4)}`;
@@ -534,22 +575,63 @@
 		}
 	}
 
-	async function createLive() {
+	function selectNewRunScenario(scenarioId: string) {
+		newRunScenario = scenarioId;
+		const spec = scenarioSpec(scenarioId);
+		if (!spec.branches.includes(newRunBranch)) {
+			newRunBranch = spec.defaultBranch;
+		}
+	}
+
+	function openNewRun() {
 		if (creatingLive) return;
+		focusReturn = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		newRunScenario = selectedScenario.id;
+		newRunBranch = selectedScenario.branches.includes(selectedBranch)
+			? selectedBranch
+			: selectedScenario.defaultBranch;
+		newRunError = '';
+		newRunOpen = true;
+		requestAnimationFrame(() => {
+			const active = newRunDialog?.querySelector<HTMLElement>('.scenario-option.active');
+			(active ?? newRunDialog)?.focus();
+		});
+	}
+
+	function closeNewRun() {
+		if (creatingLive) return;
+		newRunOpen = false;
+		newRunError = '';
+		focusReturn?.focus();
+		focusReturn = null;
+	}
+
+	async function submitNewRun() {
+		if (creatingLive) return;
+		const scenario = scenarioSpec(newRunScenario);
+		if (!scenario.branches.includes(newRunBranch)) return;
 		autoplaying = false;
 		creatingLive = true;
+		newRunError = '';
 		actionError = '';
 		try {
-			const specs = await createLivePair(selectedBranch);
+			const specs = await createLivePair(scenario.id, newRunBranch);
 			const primary = specs.find((spec) => spec.engine === 'python') ?? specs[0];
 			engine = primary.engine;
 			runId = primary.runId;
 			tick = 0;
 			mode = 'live';
+			const first =
+				scenarioAgents(scenario.id).find((agent) => agent.id === scenario.responderAgentId) ??
+				scenarioAgents(scenario.id)[0];
+			if (first) residentId = first.id;
+			newRunOpen = false;
 			await load();
+			focusReturn?.focus();
+			focusReturn = null;
 		} catch (error) {
 			const message = error instanceof EngineError ? error.message : String(error);
-			actionError = t('createError', { message });
+			newRunError = t('createError', { message });
 		} finally {
 			creatingLive = false;
 		}
@@ -700,24 +782,78 @@
 
 	function openFork() {
 		if (!canFork || !selectedState) return;
+		focusReturn = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		forkTickInput = Math.min(tickValue, selectedState.current_tick);
+		forkBranch = selectedBranch;
 		forkError = '';
 		forkOpen = true;
+		requestAnimationFrame(() => {
+			const input = forkDialog?.querySelector<HTMLInputElement>('#fork-tick');
+			(input ?? forkDialog)?.focus();
+		});
 	}
 
 	function closeFork() {
 		if (forking) return;
 		forkOpen = false;
 		forkError = '';
+		focusReturn?.focus();
+		focusReturn = null;
+	}
+
+	function handleWindowKeydown(event: KeyboardEvent) {
+		const dialog = forkOpen ? forkDialog : newRunOpen ? newRunDialog : null;
+		if (!dialog) return;
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			if (forkOpen) closeFork();
+			else closeNewRun();
+			return;
+		}
+		if (event.key !== 'Tab') return;
+		const focusables = Array.from(
+			dialog.querySelectorAll<HTMLElement>(
+				'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+			)
+		).filter((element) => element.offsetParent !== null);
+		if (focusables.length === 0) {
+			event.preventDefault();
+			return;
+		}
+		const first = focusables[0];
+		const last = focusables[focusables.length - 1];
+		const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		if (event.shiftKey) {
+			if (active === first || !dialog.contains(active)) {
+				event.preventDefault();
+				last.focus();
+			}
+		} else if (active === last) {
+			event.preventDefault();
+			first.focus();
+		}
+	}
+
+	function branchAvailable(branch: Branch): boolean {
+		return runs.some(
+			(run) => run.state?.scenario === selectedScenario.id && run.state.branch === branch
+		);
 	}
 
 	function switchBranch(branch: Branch) {
 		if (branch === selectedBranch) return;
 		autoplaying = false;
 		const target =
-			RUN_SPECS.find((spec) => spec.engine === engine && spec.branch === branch) ??
-			RUN_SPECS.find((spec) => spec.branch === branch);
-		if (target) selectRun(target);
+			runs.find(
+				(run) =>
+					run.state?.scenario === selectedScenario.id &&
+					run.state.branch === branch &&
+					run.spec.engine === engine
+			) ??
+			runs.find(
+				(run) => run.state?.scenario === selectedScenario.id && run.state.branch === branch
+			);
+		if (target) selectRun(target.spec);
 	}
 
 	async function submitFork() {
@@ -731,9 +867,10 @@
 		forkError = '';
 		try {
 			const specs = await createForkPair(
-				selectedBranch,
+				forkBranch,
 				{ python: parents.python, rust: parents.rust },
-				forkTickInput
+				forkTickInput,
+				selectedScenario.id
 			);
 			const primary = specs.find((spec) => spec.engine === 'python') ?? specs[0];
 			autoplaying = false;
@@ -741,6 +878,8 @@
 			engine = primary.engine;
 			runId = primary.runId;
 			tick = forkTickInput;
+			focusReturn?.focus();
+			focusReturn = null;
 			await load();
 		} catch (error) {
 			const message = error instanceof EngineError ? error.message : String(error);
@@ -772,46 +911,45 @@
 	/>
 </svelte:head>
 
-<svelte:window
-	onkeydown={(event: KeyboardEvent) => {
-		if (event.key === 'Escape' && forkOpen) closeFork();
-	}}
-/>
+<svelte:window onkeydown={handleWindowKeydown} />
 
 <div class="lab-root" data-theme="lab">
 	<aside class="sidebar">
-		<a class="side-brand" href={jandaiaHref}>
-			<BrandMark />
-			<span class="brand-name">Angá <b>Lab</b></span>
-			<span class="lab-badge">LAB</span>
-		</a>
+		{#if selectedScenario.spatial}
+			<a class="side-brand" href={jandaiaHref}>
+				<BrandMark />
+				<span class="brand-name">Angá <b>Lab</b></span>
+				<span class="lab-badge">LAB</span>
+			</a>
+		{:else}
+			<div class="side-brand">
+				<BrandMark />
+				<span class="brand-name">Angá <b>Lab</b></span>
+				<span class="lab-badge">LAB</span>
+			</div>
+		{/if}
 
 		<div class="side-label">{t('experiment')}</div>
-		<div class="exp-title">{t('scenarioName')}</div>
+		<div class="exp-title">{scenarioName}</div>
 		<div class="exp-meta">
 			{t('experimentMeta', {
-				seed: selectedState?.seed ?? '—',
-				ticks: selectedState ? selectedState.last_tick + 1 : '—',
-				residents: selectedState?.agents.length ?? '—'
+				seed: selectedState?.seed ?? selectedScenario.seed,
+				ticks: selectedState ? selectedState.last_tick + 1 : selectedScenario.lastTick + 1,
+				residents: selectedState ? agentList.length : selectedScenario.agents.length
 			})}
 		</div>
 		<div class="branch-switch" role="group" aria-label={t('branchLabel')}>
-			<button
-				type="button"
-				class={selectedBranch === 'receipt' ? 'active' : ''}
-				aria-pressed={selectedBranch === 'receipt'}
-				onclick={() => switchBranch('receipt')}
-			>
-				receipt
-			</button>
-			<button
-				type="button"
-				class={selectedBranch === 'rumor' ? 'active' : ''}
-				aria-pressed={selectedBranch === 'rumor'}
-				onclick={() => switchBranch('rumor')}
-			>
-				rumor
-			</button>
+			{#each scenarioBranches as branch (branch)}
+				<button
+					type="button"
+					class={`branch-btn${selectedBranch === branch ? ' active' : ''}`}
+					aria-pressed={selectedBranch === branch}
+					disabled={!branchAvailable(branch) && selectedBranch !== branch}
+					onclick={() => switchBranch(branch)}
+				>
+					{branch}
+				</button>
+			{/each}
 		</div>
 
 		<div class="side-label runs-label">
@@ -862,25 +1000,29 @@
 					<i></i>{t(digestStatusKey)}
 				</div>
 			</div>
-			<a class="jump-btn" href={jandaiaHref}>
-				{t('openJandaia')}
-				<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-					<path
-						d="M2 7h10M8 3l4 4-4 4"
-						stroke="currentColor"
-						stroke-width="1.7"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-					/>
-				</svg>
-			</a>
+			{#if selectedScenario.spatial}
+				<a class="jump-btn" href={jandaiaHref}>
+					{t('openJandaia')}
+					<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+						<path
+							d="M2 7h10M8 3l4 4-4 4"
+							stroke="currentColor"
+							stroke-width="1.7"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						/>
+					</svg>
+				</a>
+			{:else}
+				<div class="non-spatial-note">{t('nonSpatialExperiment')}</div>
+			{/if}
 		</div>
 	</aside>
 
 	<div class="main-col">
 		<header class="topbar">
 			<div class="crumbs">
-				<span>{t('experiments')}</span><i>/</i><b>{t('scenarioName')}</b><i>/</i><span>
+				<span>{t('experiments')}</span><i>/</i><b>{scenarioName}</b><i>/</i><span>
 					{t('compareBreadcrumb')}
 				</span>
 			</div>
@@ -923,13 +1065,8 @@
 				<button class="ghost-btn" type="button" onclick={() => void load()}>
 					{t('labRefresh')}
 				</button>
-				<button
-					class="primary-btn"
-					type="button"
-					disabled={creatingLive}
-					onclick={() => void createLive()}
-				>
-					{creatingLive ? t('creatingLive') : t('newLiveRun')}
+				<button class="primary-btn" type="button" disabled={creatingLive} onclick={openNewRun}>
+					{t('newLiveRun')}
 				</button>
 			</div>
 		</header>
@@ -993,7 +1130,9 @@
 
 				<div class="main-head">
 					<div>
-						<div class="eyebrow">{t('compareEyebrow', { branch: selectedBranch })}</div>
+						<div class="eyebrow">
+							{scenarioName} · {t('compareEyebrow', { branch: selectedBranch })}
+						</div>
 						<h1>Python <span>×</span> Rust</h1>
 						<p class="sub">{t('compareSubtitle', { ticks: selectedState.last_tick + 1 })}</p>
 						{#if selectedState.parent_run_id}
@@ -1003,6 +1142,9 @@
 									tick: selectedState.fork_tick ?? '—'
 								})}
 							</div>
+						{/if}
+						{#if !selectedScenario.spatial}
+							<div class="lineage-chip non-spatial">{t('nonSpatialExperiment')}</div>
 						{/if}
 					</div>
 					<div class="head-side">
@@ -1203,11 +1345,11 @@
 						</div>
 
 						<div class="resident-tabs" role="group" aria-label={t('residentFocus')}>
-							{#each RESIDENTS as resident (resident.id)}
+							{#each agentList as resident (resident.id)}
 								<button
 									type="button"
-									class={`resident-tab${resident.id === residentId ? ' active' : ''}`}
-									aria-pressed={resident.id === residentId}
+									class={`resident-tab${resident.id === effectiveResidentId ? ' active' : ''}`}
+									aria-pressed={resident.id === effectiveResidentId}
 									onclick={() => (residentId = resident.id)}
 								>
 									<img src={resident.avatar} alt="" width="20" height="20" />
@@ -1425,7 +1567,14 @@
 
 	{#if forkOpen && selectedState}
 		<div class="modal-backdrop">
-			<div class="fork-modal panel" role="dialog" aria-modal="true" aria-labelledby="fork-title">
+			<div
+				class="fork-modal panel"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="fork-title"
+				bind:this={forkDialog}
+				tabindex="-1"
+			>
 				<div class="fork-head">
 					<div>
 						<div class="eyebrow">{t('forkEyebrow')}</div>
@@ -1442,7 +1591,30 @@
 					</button>
 				</div>
 				<p class="fork-copy">
-					{t('forkDescription', { branch: selectedBranch, max: selectedState.current_tick })}
+					{t('forkDescription', { branch: forkBranch, max: selectedState.current_tick })}
+				</p>
+				<div class="fork-field" id="fork-branch-label">{t('forkBranchLabel')}</div>
+				<div class="branch-options" role="group" aria-labelledby="fork-branch-label">
+					{#each scenarioBranches as branch (branch)}
+						<button
+							type="button"
+							class={`ghost-btn branch-option${forkBranch === branch ? ' active' : ''}`}
+							aria-pressed={forkBranch === branch}
+							disabled={forking}
+							onclick={() => (forkBranch = branch)}
+						>
+							{branch}
+						</button>
+					{/each}
+				</div>
+				<p class="fork-branch-hint">
+					{forkBranch === selectedBranch
+						? t('forkBranchSame', { branch: forkBranch })
+						: t('forkBranchSwitch', {
+								from: selectedBranch,
+								to: forkBranch,
+								tick: forkTickInput
+							})}
 				</p>
 				<label class="fork-field" for="fork-tick">{t('forkTickLabel')}</label>
 				<div class="fork-input-row">
@@ -1476,6 +1648,83 @@
 						onclick={() => void submitFork()}
 					>
 						{forking ? t('forking') : t('createFork')}
+					</button>
+				</div>
+			</div>
+		</div>
+	{/if}
+
+	{#if newRunOpen}
+		<div class="modal-backdrop">
+			<div
+				class="fork-modal new-run-modal panel"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="new-run-title"
+				bind:this={newRunDialog}
+				tabindex="-1"
+			>
+				<div class="fork-head">
+					<div>
+						<div class="eyebrow">{t('newRunScenarioLabel')}</div>
+						<h2 id="new-run-title">{t('newRunTitle')}</h2>
+					</div>
+					<button
+						class="modal-close"
+						type="button"
+						aria-label={t('cancel')}
+						disabled={creatingLive}
+						onclick={closeNewRun}
+					>
+						×
+					</button>
+				</div>
+				<p class="fork-copy">{t('newRunDescription')}</p>
+				<div class="fork-field" id="new-run-scenario-label">{t('newRunScenarioLabel')}</div>
+				<div class="scenario-options" role="group" aria-labelledby="new-run-scenario-label">
+					{#each Object.values(SCENARIOS) as scenario (scenario.id)}
+						<button
+							type="button"
+							class={`scenario-option${newRunScenario === scenario.id ? ' active' : ''}`}
+							aria-pressed={newRunScenario === scenario.id}
+							disabled={creatingLive}
+							onclick={() => selectNewRunScenario(scenario.id)}
+						>
+							<b>{t(scenario.nameKey)}</b>
+							<em>
+								{scenario.spatial ? t('scenarioSpatialTag') : t('scenarioNonSpatialTag')}
+							</em>
+						</button>
+					{/each}
+				</div>
+				<div class="fork-field" id="new-run-branch-label">{t('newRunBranchLabel')}</div>
+				<div class="branch-options" role="group" aria-labelledby="new-run-branch-label">
+					{#each scenarioSpec(newRunScenario).branches as branch (branch)}
+						<button
+							type="button"
+							class={`ghost-btn branch-option${newRunBranch === branch ? ' active' : ''}`}
+							aria-pressed={newRunBranch === branch}
+							disabled={creatingLive}
+							onclick={() => (newRunBranch = branch)}
+						>
+							{branch}
+						</button>
+					{/each}
+				</div>
+				{#if newRunError}
+					<p class="state-error" role="alert">{newRunError}</p>
+				{/if}
+				<div class="fork-actions">
+					<button class="ghost-btn" type="button" disabled={creatingLive} onclick={closeNewRun}>
+						{t('cancel')}
+					</button>
+					<button
+						class="primary-btn"
+						type="button"
+						disabled={creatingLive}
+						onclick={() => void submitNewRun()}
+					>
+						{creatingLive ? t('creatingRun') : t('createRun')}
 					</button>
 				</div>
 			</div>
@@ -1597,6 +1846,11 @@
 	.branch-btn.active {
 		background: var(--panel-2);
 		color: var(--text);
+	}
+
+	.branch-btn:disabled {
+		opacity: 0.45;
+		cursor: not-allowed;
 	}
 
 	.exp-meta {
@@ -2056,6 +2310,23 @@
 		background: var(--panel);
 		font: 500 10.5px/1.2 var(--font-mono);
 		color: var(--muted);
+	}
+
+	.lineage-chip.non-spatial {
+		margin-left: 6px;
+		border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+		background: var(--accent-soft);
+		color: var(--text);
+	}
+
+	.non-spatial-note {
+		margin-top: 8px;
+		padding: 8px 10px;
+		border: 1px dashed var(--border-2);
+		border-radius: 8px;
+		color: var(--muted);
+		font: 500 11px/1.35 var(--font-ui);
+		text-align: center;
 	}
 
 	.head-side {
@@ -3094,7 +3365,8 @@
 		color: var(--muted);
 	}
 
-	.fork-hint {
+	.fork-hint,
+	.fork-branch-hint {
 		margin: 0;
 		font: 500 12px/1.4 var(--font-ui);
 		color: var(--muted);
@@ -3105,6 +3377,59 @@
 		font: 500 11.5px/1.4 var(--font-mono);
 		color: var(--accent);
 		overflow-wrap: anywhere;
+	}
+
+	.scenario-options {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 8px;
+	}
+
+	.scenario-option {
+		min-height: 52px;
+		padding: 9px 11px;
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		background: var(--panel-2);
+		color: var(--text);
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: center;
+		gap: 3px;
+		text-align: left;
+	}
+
+	.scenario-option b {
+		font: 600 13px/1.1 var(--font-ui);
+	}
+
+	.scenario-option em {
+		font: 500 10px/1.2 var(--font-mono);
+		font-style: normal;
+		color: var(--muted);
+	}
+
+	.scenario-option.active {
+		border-color: var(--accent);
+		background: var(--accent-soft);
+	}
+
+	.branch-options {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	.branch-option {
+		flex: 1;
+		min-width: 92px;
+		justify-content: center;
+	}
+
+	.branch-option.active {
+		border-color: var(--accent);
+		background: var(--accent-soft);
 	}
 
 	.fork-actions {
@@ -3328,6 +3653,24 @@
 			min-width: 0;
 		}
 
+		.axis,
+		.lane,
+		.events-grid {
+			grid-template-columns: repeat(6, minmax(44px, 1fr));
+		}
+
+		.axis {
+			height: auto;
+		}
+
+		.events-grid {
+			height: auto;
+		}
+
+		.lane::before {
+			display: none;
+		}
+
 		.tl-row {
 			grid-template-columns: 1fr;
 		}
@@ -3342,11 +3685,11 @@
 		}
 
 		.lane {
-			height: 38px;
+			height: auto;
 		}
 
 		.cell {
-			height: 38px;
+			height: 44px;
 		}
 
 		.tick-num {

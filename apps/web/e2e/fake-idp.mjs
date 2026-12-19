@@ -28,6 +28,8 @@ const publicJwk = { ...(await exportJWK(publicKey)), kid: KID, alg: 'RS256', use
 
 /** @type {Map<string, any>} */
 const codes = new Map();
+/** @type {Map<string, any>} */
+const refreshTokens = new Map();
 
 /**
  * @param {import('node:http').ServerResponse} res
@@ -72,6 +74,58 @@ function parseBody(req) {
 	});
 }
 
+/**
+ * @param {import('node:http').ServerResponse} res
+ * @param {object} options
+ * @param {any} options.user
+ * @param {string[]} options.amr
+ * @param {string | null} [options.nonce]
+ * @param {boolean} [options.badNonce]
+ * @param {string | null} [options.family]
+ */
+async function issueTokens(res, { user, amr, nonce = null, badNonce = false, family = null }) {
+	const now = Math.floor(Date.now() / 1000);
+	const nonceValue = badNonce ? 'wrong-nonce' : nonce;
+	const claims = {
+		sub: user.sub,
+		email: user.email,
+		email_verified: true,
+		name: user.name,
+		amr
+	};
+	const idToken = await new SignJWT({ ...claims, ...(nonceValue ? { nonce: nonceValue } : {}) })
+		.setProtectedHeader({ alg: 'RS256', kid: KID, typ: 'JWT' })
+		.setIssuer(ISSUER)
+		.setAudience(CLIENT_ID)
+		.setIssuedAt(now)
+		.setExpirationTime(now + 3600)
+		.sign(privateKey);
+	const accessToken = await new SignJWT({ ...claims, token_use: 'access' })
+		.setProtectedHeader({ alg: 'RS256', kid: KID, typ: 'JWT' })
+		.setIssuer(ISSUER)
+		.setAudience(CLIENT_ID)
+		.setIssuedAt(now)
+		.setExpirationTime(now + 3600)
+		.sign(privateKey);
+	const refreshToken = randomBytes(32).toString('base64url');
+	const tokenFamily = family ?? randomBytes(8).toString('base64url');
+	refreshTokens.set(refreshToken, {
+		user,
+		amr,
+		family: tokenFamily,
+		used: false,
+		revoked: false,
+		expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000
+	});
+	sendJson(res, 200, {
+		access_token: accessToken,
+		token_type: 'Bearer',
+		expires_in: 3600,
+		refresh_token: refreshToken,
+		id_token: idToken
+	});
+}
+
 const server = http.createServer(async (req, res) => {
 	let url;
 	try {
@@ -91,13 +145,15 @@ const server = http.createServer(async (req, res) => {
 			issuer: ISSUER,
 			authorization_endpoint: `${ISSUER}/oauth/authorize`,
 			token_endpoint: `${ISSUER}/oauth/token`,
+			revocation_endpoint: `${ISSUER}/oauth/revoke`,
 			jwks_uri: `${ISSUER}/oauth/jwks.json`,
 			response_types_supported: ['code'],
 			subject_types_supported: ['public'],
 			id_token_signing_alg_values_supported: ['RS256'],
 			scopes_supported: ['openid', 'profile', 'email'],
 			token_endpoint_auth_methods_supported: ['client_secret_post', 'client_secret_basic'],
-			code_challenge_methods_supported: ['S256']
+			code_challenge_methods_supported: ['S256'],
+			acr_values_supported: ['mfa']
 		});
 		return;
 	}
@@ -132,14 +188,24 @@ const server = http.createServer(async (req, res) => {
 		const loginAs = params.get('login_as');
 		if (loginAs === 'evaluator' || loginAs === 'participant') {
 			const code = randomBytes(24).toString('base64url');
+			const cookies = parseCookies(req.headers.cookie);
+			const acrValues = (params.get('acr_values') ?? '').split(/\s+/);
+			const amr = ['pwd'];
+			if (
+				(acrValues.includes('mfa') || cookies.fake_idp_mfa === '1') &&
+				cookies.fake_idp_no_mfa !== '1'
+			) {
+				amr.push('mfa');
+			}
 			codes.set(code, {
 				user: USERS[loginAs],
 				redirectUri,
 				challenge,
 				nonce,
 				state,
+				amr,
 				expiresAt: Date.now() + 60_000,
-				badNonce: parseCookies(req.headers.cookie).fake_idp_bad_nonce === '1'
+				badNonce: cookies.fake_idp_bad_nonce === '1'
 			});
 			const location = new URL(redirectUri);
 			location.searchParams.set('code', code);
@@ -191,57 +257,72 @@ a.secondary { background:#22324a; color:#eef2f7; }
 			sendJson(res, 401, { error: 'invalid_client' });
 			return;
 		}
-		if (form.get('grant_type') !== 'authorization_code') {
-			sendJson(res, 400, { error: 'unsupported_grant_type' });
+		if (form.get('grant_type') === 'authorization_code') {
+			const code = form.get('code') ?? '';
+			const entry = codes.get(code);
+			if (
+				!entry ||
+				entry.expiresAt < Date.now() ||
+				form.get('redirect_uri') !== entry.redirectUri
+			) {
+				sendJson(res, 400, { error: 'invalid_grant' });
+				return;
+			}
+			codes.delete(code);
+			const verifier = form.get('code_verifier') ?? '';
+			const computed = createHash('sha256').update(verifier).digest('base64url');
+			if (computed !== entry.challenge) {
+				sendJson(res, 400, { error: 'invalid_grant', error_description: 'pkce' });
+				return;
+			}
+			await issueTokens(res, {
+				user: entry.user,
+				amr: entry.amr,
+				nonce: entry.nonce,
+				badNonce: entry.badNonce
+			});
 			return;
 		}
-		const code = form.get('code') ?? '';
-		const entry = codes.get(code);
-		if (!entry || entry.expiresAt < Date.now() || form.get('redirect_uri') !== entry.redirectUri) {
-			sendJson(res, 400, { error: 'invalid_grant' });
+		if (form.get('grant_type') === 'refresh_token') {
+			const value = form.get('refresh_token') ?? '';
+			const entry = refreshTokens.get(value);
+			if (!entry || entry.revoked || entry.expiresAt < Date.now()) {
+				sendJson(res, 400, { error: 'invalid_grant' });
+				return;
+			}
+			if (entry.used) {
+				for (const item of refreshTokens.values()) {
+					if (item.family === entry.family) item.revoked = true;
+				}
+				sendJson(res, 400, { error: 'invalid_grant', error_description: 'reused' });
+				return;
+			}
+			entry.used = true;
+			await issueTokens(res, {
+				user: entry.user,
+				amr: entry.amr,
+				family: entry.family
+			});
 			return;
 		}
-		codes.delete(code);
-		const verifier = form.get('code_verifier') ?? '';
-		const computed = createHash('sha256').update(verifier).digest('base64url');
-		if (computed !== entry.challenge) {
-			sendJson(res, 400, { error: 'invalid_grant', error_description: 'pkce' });
+		sendJson(res, 400, { error: 'unsupported_grant_type' });
+		return;
+	}
+
+	if (req.method === 'POST' && url.pathname === '/oauth/revoke') {
+		const raw = await parseBody(req);
+		const form = new URLSearchParams(raw);
+		if (form.get('client_id') !== CLIENT_ID || form.get('client_secret') !== CLIENT_SECRET) {
+			sendJson(res, 401, { error: 'invalid_client' });
 			return;
 		}
-		const now = Math.floor(Date.now() / 1000);
-		const nonce = entry.badNonce ? 'wrong-nonce' : entry.nonce;
-		const idToken = await new SignJWT({
-			sub: entry.user.sub,
-			email: entry.user.email,
-			email_verified: true,
-			name: entry.user.name,
-			nonce
-		})
-			.setProtectedHeader({ alg: 'RS256', kid: KID, typ: 'JWT' })
-			.setIssuer(ISSUER)
-			.setAudience(CLIENT_ID)
-			.setIssuedAt(now)
-			.setExpirationTime(now + 3600)
-			.sign(privateKey);
-		const accessToken = await new SignJWT({
-			sub: entry.user.sub,
-			email: entry.user.email,
-			email_verified: true,
-			name: entry.user.name,
-			token_use: 'access'
-		})
-			.setProtectedHeader({ alg: 'RS256', kid: KID, typ: 'JWT' })
-			.setIssuer(ISSUER)
-			.setAudience(CLIENT_ID)
-			.setIssuedAt(now)
-			.setExpirationTime(now + 3600)
-			.sign(privateKey);
-		sendJson(res, 200, {
-			access_token: accessToken,
-			token_type: 'Bearer',
-			expires_in: 3600,
-			id_token: idToken
-		});
+		const entry = refreshTokens.get(form.get('token') ?? '');
+		if (entry) {
+			for (const item of refreshTokens.values()) {
+				if (item.family === entry.family) item.revoked = true;
+			}
+		}
+		sendJson(res, 200, { ok: true });
 		return;
 	}
 

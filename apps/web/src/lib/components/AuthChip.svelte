@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { translate, type Locale } from '#lib/i18n';
 	import { residentName, isResidentId } from '#lib/data/jandaia';
 	import { auth } from '#lib/auth.svelte';
@@ -29,6 +30,9 @@
 			<b>{displayName}</b>
 			<em>{roleLabel}</em>
 		</span>
+		{#if auth.membership?.role === 'evaluator'}
+			<a class="auth-members" href={resolve('/admin/members')}>{t('membersLink')}</a>
+		{/if}
 		<form method="POST" action="/auth/logout">
 			<button type="submit" class="auth-signout">{t('signOut')}</button>
 		</form>
@@ -81,8 +85,27 @@
 		text-overflow: ellipsis;
 	}
 
+	.auth-members {
+		min-height: 44px;
+		min-width: 44px;
+		padding: 0 9px;
+		border-radius: 10px;
+		border: 1px solid transparent;
+		color: var(--muted);
+		font: 500 11.5px var(--font-ui);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		white-space: nowrap;
+	}
+
+	.auth-members:hover {
+		color: var(--text);
+		border-color: var(--border);
+	}
+
 	.auth-signout {
-		height: 38px;
+		height: 44px;
 		min-width: 44px;
 		padding: 0 11px;
 		border-radius: 10px;

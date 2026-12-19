@@ -23,6 +23,7 @@
 	import BrandMark from '#lib/components/BrandMark.svelte';
 	import AuthChip from '#lib/components/AuthChip.svelte';
 	import CityScene from '#lib/components/CityScene.svelte';
+	import ParticipantComposer from '#lib/components/ParticipantComposer.svelte';
 	import Inspector from '#lib/components/Inspector.svelte';
 	import Timeline from '#lib/components/Timeline.svelte';
 
@@ -81,15 +82,24 @@
 			: null
 	);
 	const isParticipant = $derived(lockedResidentId !== null);
+	const isNonSpatial = $derived(runState !== null && runState.scenario !== 'forgotten-debt');
 	const effectiveSelectedId = $derived(lockedResidentId ?? selectedId);
 	const selectedResident = $derived(residentById(effectiveSelectedId));
 	const snapshot = $derived(tick !== null ? (checkpoints[tick]?.snapshot ?? null) : null);
 	const view = $derived(snapshot ? buildResidentView(effectiveSelectedId, snapshot) : null);
 
 	const markers = $derived(
-		RESIDENTS.filter((resident) => !lockedResidentId || resident.id === lockedResidentId).map(
-			(resident) => ({ ...resident, selected: resident.id === effectiveSelectedId })
-		)
+		isNonSpatial
+			? []
+			: RESIDENTS.filter((resident) => !lockedResidentId || resident.id === lockedResidentId).map(
+					(resident) => ({ ...resident, selected: resident.id === effectiveSelectedId })
+				)
+	);
+	const otherResidents = $derived(
+		RESIDENTS.filter((resident) => resident.id !== effectiveSelectedId).map((resident) => ({
+			id: resident.id,
+			name: resident.name
+		}))
 	);
 
 	$effect(() => {
@@ -187,8 +197,8 @@
 		)
 	);
 
-	async function load() {
-		status = 'loading';
+	async function load(silent = false) {
+		if (!silent) status = 'loading';
 		engineError = null;
 		try {
 			const state = await loadRunState(engine, runId);
@@ -331,7 +341,7 @@
 
 	<div class="map-area" bind:this={mapArea} role="region" aria-label={t('mapAria')}>
 		<CityScene />
-		{#if status === 'ready' && tick !== null}
+		{#if status === 'ready' && tick !== null && !isNonSpatial}
 			<div
 				class="scene-frame"
 				style={`left:${frame.left}px;top:${frame.top}px;width:${frame.width}px;height:${frame.height}px`}
@@ -414,9 +424,41 @@
 		</div>
 	{/if}
 
-	{#if status === 'ready' && runState && view && tick !== null}
+	{#if status === 'ready' && isNonSpatial}
+		<div class="state-card glass" role="status">
+			<h2>{t('nonSpatialExperiment')}</h2>
+			<p>{t('nonSpatialJandaiaNotice')}</p>
+			<a class="state-btn" href={labHref}>{t('openInLab')}</a>
+		</div>
+	{/if}
+
+	{#if status === 'ready' && !isNonSpatial && runState && view && tick !== null}
 		<div class="inspector-slot">
-			<Inspector {locale} {tick} resident={selectedResident} {view} {engine} {runId} {mode} />
+			<Inspector
+				{locale}
+				{tick}
+				resident={selectedResident}
+				{view}
+				{engine}
+				{runId}
+				{mode}
+				showLabLink={!isParticipant}
+			>
+				{#if isParticipant && runState && tick !== null}
+					<ParticipantComposer
+						{locale}
+						{engine}
+						{runId}
+						agentId={effectiveSelectedId}
+						currentTick={runState.current_tick}
+						completed={runState.completed}
+						others={otherResidents}
+						onupdated={async () => {
+							await load(true);
+						}}
+					/>
+				{/if}
+			</Inspector>
 		</div>
 
 		<div class="timeline-slot">
@@ -840,7 +882,7 @@
 			height: auto;
 			min-height: 100dvh;
 			overflow: visible;
-			padding-bottom: 88px;
+			padding-bottom: 134px;
 			background: var(--panel-solid);
 		}
 
@@ -927,7 +969,7 @@
 		.switch {
 			order: 4;
 			width: 100%;
-			height: 44px;
+			height: auto;
 			padding: 3px;
 			border-radius: 12px;
 			background: var(--panel-2);
@@ -939,7 +981,7 @@
 		.switch a {
 			flex: 1;
 			justify-content: center;
-			height: 36px;
+			min-height: 44px;
 			border-radius: 9px;
 			font-size: 12.5px;
 			padding: 0 10px;

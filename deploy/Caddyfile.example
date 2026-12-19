@@ -1,0 +1,15 @@
+# Example Caddyfile for Angá server mode. Replace anga.example and point the
+# app at http://127.0.0.1:3000 (AUTH_MODE=oidc, ORIGIN=https://anga.example).
+anga.example {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	# Caddy forwards WebSocket upgrades (wss://anga.example/api/ws/...) and
+	# preserves Host/X-Forwarded-Proto automatically.
+	reverse_proxy 127.0.0.1:3000
+}

@@ -7,6 +7,8 @@ import {
 	AUTH_TX_COOKIE,
 	SESSION_COOKIE,
 	clearCookie,
+	decryptRefreshToken,
+	encryptRefreshToken,
 	parseCookies,
 	sanitizeReturnTo,
 	serializeCookie,
@@ -14,6 +16,14 @@ import {
 	verifyToken
 } from '../src/lib/server/session.js';
 import { canAccessRun, resolveMembership } from '../src/lib/server/membership.js';
+import {
+	deleteMember,
+	getMember,
+	listMembers,
+	resolveMembershipFromConfig,
+	storeKind,
+	upsertMember
+} from '../src/lib/server/membership-store.js';
 import {
 	filterCheckpointResponse,
 	filterRunView,
@@ -494,6 +504,79 @@ test('origin and loopback helpers enforce local and OIDC boundaries', () => {
 	);
 });
 
+test('refresh tokens are encrypted, authenticated and expire', () => {
+	const now = Math.floor(Date.now() / 1000);
+	const encrypted = encryptRefreshToken(
+		{ token: 'refresh-token-value', sub: 'user-1', exp: now + 600 },
+		SECRET
+	);
+	assert.notEqual(encrypted, 'refresh-token-value');
+	assert.equal(encrypted.includes('refresh-token-value'), false);
+	assert.deepEqual(decryptRefreshToken(encrypted, SECRET), {
+		token: 'refresh-token-value',
+		sub: 'user-1',
+		exp: now + 600
+	});
+	assert.equal(decryptRefreshToken(`${encrypted}x`, SECRET), null);
+	assert.equal(decryptRefreshToken(encrypted, `${SECRET}-other`), null);
+	const expired = encryptRefreshToken({ token: 't', sub: 'user-1', exp: now - 1 }, SECRET);
+	assert.equal(decryptRefreshToken(expired, SECRET), null);
+	assert.equal(decryptRefreshToken(undefined, SECRET), null);
+});
+
+test('membership store supports JSON file and SQLite backends', () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'anga-store-'));
+	const file = path.join(dir, 'members.json');
+	const db = path.join(dir, 'members.sqlite');
+	for (const kind of ['file', 'sqlite']) {
+		const config = {
+			enabled: true,
+			membershipFile: kind === 'file' ? file : '',
+			membershipDb: kind === 'sqlite' ? db : ''
+		};
+		assert.equal(storeKind(config), kind);
+		assert.deepEqual(listMembers(config), []);
+		upsertMember(config, 'sub-eval', { role: 'evaluator' });
+		upsertMember(config, 'sub-part', {
+			role: 'participant',
+			agentId: 'carlos',
+			runs: ['fd-receipt-py', 'fd-receipt-py']
+		});
+		assert.deepEqual(resolveMembershipFromConfig(config, 'sub-part'), {
+			role: 'participant',
+			agentId: 'carlos',
+			runs: ['fd-receipt-py']
+		});
+		assert.equal(resolveMembershipFromConfig(config, 'sub-eval')?.role, 'evaluator');
+		assert.equal(resolveMembershipFromConfig(config, 'unknown'), null);
+		assert.deepEqual(
+			listMembers(config).map((member) => member.sub),
+			['sub-eval', 'sub-part']
+		);
+		upsertMember(config, 'sub-part', {
+			role: 'participant',
+			agentId: 'joao',
+			runs: ['fd-rumor-py']
+		});
+		assert.deepEqual(getMember(config, 'sub-part')?.runs, ['fd-rumor-py']);
+		assert.throws(
+			() => upsertMember(config, 'sub-bad', { role: 'participant', agentId: 'Bad!', runs: [] }),
+			/invalid_member/
+		);
+		assert.throws(() => upsertMember(config, 'bad sub', { role: 'evaluator' }), /invalid_sub/);
+		assert.equal(deleteMember(config, 'sub-eval'), true);
+		assert.equal(deleteMember(config, 'sub-eval'), false);
+		assert.equal(resolveMembershipFromConfig(config, 'sub-eval'), null);
+	}
+	assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+	const stored = JSON.parse(fs.readFileSync(file, 'utf8'));
+	assert.deepEqual(stored.members['sub-part'], {
+		role: 'participant',
+		agentId: 'joao',
+		runs: ['fd-rumor-py']
+	});
+});
+
 test('authenticate resolves signed session and current membership', () => {
 	const file = tempJson({
 		members: {
@@ -523,6 +606,12 @@ test('authenticate resolves signed session and current membership', () => {
 	assert.equal(evaluator.context.role, 'evaluator');
 	assert.equal(evaluator.context.agentId, null);
 	assert.equal(evaluator.context.user.email, 'user-eval@example.com');
+	assert.equal(evaluator.context.user.mfa, false);
+
+	const mfaSession = `${SESSION_COOKIE}=${encodeURIComponent(signToken({ sub: 'user-eval', email: 'user-eval@example.com', email_verified: true, name: 'Test', mfa: true, iat: now, exp: now + 600 }, SECRET))}`;
+	const elevated = authenticate(mfaSession, config);
+	assert.equal(elevated.ok, true);
+	assert.equal(elevated.context.user.mfa, true);
 
 	const participant = authenticate(session('user-part'), config);
 	assert.equal(participant.ok, true);
@@ -588,12 +677,33 @@ test('config parsing defaults to local mode and validates OIDC variables', () =>
 	withEnv(
 		{
 			AUTH_MODE: 'oidc',
+			OIDC_ISSUER: 'https://idp.example',
+			OIDC_CLIENT_ID: 'client',
+			OIDC_CLIENT_SECRET: 'secret',
+			OIDC_REDIRECT_URI: 'https://anga.example/auth/callback',
+			SESSION_SECRET: SECRET,
+			ANGA_MEMBERSHIP_FILE: '',
+			ANGA_MEMBERSHIP_DB: '/tmp/members.sqlite',
+			ORIGIN: 'https://anga.example'
+		},
+		() => {
+			const config = getAuthConfig();
+			assert.equal(config.enabled, true);
+			assert.equal(config.membershipDb, '/tmp/members.sqlite');
+			assert.equal(config.membershipFile, '');
+		}
+	);
+
+	withEnv(
+		{
+			AUTH_MODE: 'oidc',
 			OIDC_ISSUER: 'https://idp.example/',
 			OIDC_CLIENT_ID: 'client',
 			OIDC_CLIENT_SECRET: 'secret',
 			OIDC_REDIRECT_URI: 'https://anga.example/auth/callback',
 			SESSION_SECRET: SECRET,
 			ANGA_MEMBERSHIP_FILE: '/tmp/members.json',
+			ANGA_MEMBERSHIP_DB: '',
 			ORIGIN: 'https://anga.example/'
 		},
 		() => {

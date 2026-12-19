@@ -1,5 +1,3 @@
-import type { ResidentId } from '#lib/data/jandaia';
-import { residentName } from '#lib/data/jandaia';
 import type {
 	BeliefRow,
 	BeliefValue,
@@ -9,6 +7,7 @@ import type {
 	Snapshot,
 	SnapshotEvent
 } from './types';
+import { residentName as defaultResidentName } from '#lib/data/jandaia';
 
 export interface BeliefView {
 	value: BeliefValue;
@@ -57,12 +56,16 @@ export interface HeadlineEmpty {
 export type Headline = HeadlineDialogue | HeadlineMemory | HeadlineEmpty;
 
 export interface ResidentView {
-	residentId: ResidentId;
+	residentId: string;
 	tick: number;
 	headline: Headline;
 	belief: BeliefView;
 	relationship: RelationshipView;
 	memories: MemoryLine[];
+}
+
+export interface ViewOptions {
+	nameFor?: (id: string) => string;
 }
 
 const NO_BELIEF: BeliefView = {
@@ -94,7 +97,7 @@ function isActiveAt(
 	);
 }
 
-function activeMemories(snapshot: Snapshot, residentId: ResidentId): MemoryRow[] {
+function activeMemories(snapshot: Snapshot, residentId: string): MemoryRow[] {
 	return snapshot.memories.filter(
 		(memory) =>
 			memory.agent_id === residentId &&
@@ -103,7 +106,7 @@ function activeMemories(snapshot: Snapshot, residentId: ResidentId): MemoryRow[]
 	);
 }
 
-function activeBelief(snapshot: Snapshot, residentId: ResidentId): BeliefRow | null {
+function activeBelief(snapshot: Snapshot, residentId: string): BeliefRow | null {
 	const rows = snapshot.beliefs.filter(
 		(belief) =>
 			belief.agent_id === residentId &&
@@ -113,7 +116,7 @@ function activeBelief(snapshot: Snapshot, residentId: ResidentId): BeliefRow | n
 	return rows.sort((a, b) => b.valid_from_tick - a.valid_from_tick)[0] ?? null;
 }
 
-function activeRelationship(snapshot: Snapshot, residentId: ResidentId): RelationshipRow | null {
+function activeRelationship(snapshot: Snapshot, residentId: string): RelationshipRow | null {
 	const rows = snapshot.relationships.filter(
 		(row) => row.agent_id === residentId && isActiveAt(row, snapshot.tick)
 	);
@@ -131,7 +134,7 @@ function dialogueTokens(payload: Record<string, unknown>): number {
 
 function latestDialogue(
 	snapshot: Snapshot,
-	residentId: ResidentId
+	residentId: string
 ): { event: SnapshotEvent; payload: Record<string, unknown> } | null {
 	const candidates = snapshot.events.filter((event) => {
 		if (event.kind !== 'dialogue' && event.payload.kind !== 'dialogue') return false;
@@ -142,7 +145,12 @@ function latestDialogue(
 	return event ? { event, payload: event.payload } : null;
 }
 
-export function buildResidentView(residentId: ResidentId, snapshot: Snapshot): ResidentView {
+export function buildResidentView(
+	residentId: string,
+	snapshot: Snapshot,
+	options: ViewOptions = {}
+): ResidentView {
+	const nameFor = options.nameFor ?? defaultResidentName;
 	const tick = snapshot.tick;
 	const memories = activeMemories(snapshot, residentId);
 	const beliefRow = activeBelief(snapshot, residentId);
@@ -163,18 +171,19 @@ export function buildResidentView(residentId: ResidentId, snapshot: Snapshot): R
 		: NO_BELIEF;
 
 	const relationshipRow = activeRelationship(snapshot, residentId);
-	const fallbackTarget = residentId === 'joao' ? 'carlos' : 'joao';
+	const fallbackTarget =
+		snapshot.agents.find((agent) => agent.agent_id !== residentId)?.agent_id ?? residentId;
 	const relationship: RelationshipView = relationshipRow
 		? {
 				targetId: relationshipRow.target_id,
-				targetName: residentName(relationshipRow.target_id),
+				targetName: nameFor(relationshipRow.target_id),
 				trust: relationshipRow.trust,
 				affection: relationshipRow.affection,
 				attraction: relationshipRow.attraction
 			}
 		: {
 				targetId: fallbackTarget,
-				targetName: residentName(fallbackTarget),
+				targetName: nameFor(fallbackTarget),
 				trust: null,
 				affection: null,
 				attraction: null
