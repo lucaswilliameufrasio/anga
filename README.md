@@ -127,19 +127,35 @@ DOCKER_CONTEXT=rootless make local
 # terminal 2: web client (:3000)
 cd apps/web
 npm ci
-npm run build && HOST=127.0.0.1 PORT=3000 node build
+npm run build && HOST=127.0.0.1 PORT=3000 node server.js
 # or: npm run dev -- --host 127.0.0.1 --port 3000
 ```
 
+`server.js` serves the adapter-node build and proxies WebSocket upgrades at
+`/api/ws/{python|rust}/runs/{id}/stream/ws` to the loopback engines on the
+**same origin** as the app, so the browser never needs direct access to
+`:8101`/`:8102`; the Vite dev server proxies the same paths. Behind TLS the
+client uses `wss://` automatically.
+
 Environment (declared in `apps/web/src/env.ts`): `ANGA_PYTHON_URL`
 (default `http://127.0.0.1:8101`), `ANGA_RUST_URL`
-(default `http://127.0.0.1:8102`), and optional browser-facing
-`PUBLIC_PYTHON_WS_URL` / `PUBLIC_RUST_WS_URL`
-(default `ws://<hostname>:8101` / `:8102`). Local runs use `make web-check`, `make web-e2e` (install Chromium once with
+(default `http://127.0.0.1:8102`), `ORIGIN` (public origin in production) and
+optional `PUBLIC_PYTHON_WS_URL` / `PUBLIC_RUST_WS_URL` overrides for
+split-origin setups.
+
+Containerised web client (Linux; engines run on host loopback or point the
+URLs at reachable engines):
+
+```sh
+docker compose -f compose.web.yaml up --build -d
+```
+
+Local checks: `make web-check`, `make web-e2e` (install Chromium once with
 `cd apps/web && npx playwright install chromium`), `japu verify
 http://127.0.0.1:3000` and `japu verify http://127.0.0.1:3000/lab`. Captures
 live in `docs/screens/`. E2E lives in `apps/web/e2e/` and starts its own
-disposable engines/stores, web server and Playwright browser checks.
+disposable engines/stores, web server and Playwright browser checks. Server
+mode OIDC authentication and participant-restricted views are still pending.
 
 For the payment variant use [receipt.json](packages/contracts/receipt.json)
 and `r2` in both URLs. The endpoints for Phase 2 are `POST

@@ -86,7 +86,7 @@ fi
 
 (
 	cd "$ROOT/apps/web"
-	HOST=127.0.0.1 PORT="$PORT" exec node build
+	HOST=127.0.0.1 PORT="$PORT" exec node server.js
 ) >"$LOG_DIR/web.log" 2>&1 &
 WEB_PID=$!
 

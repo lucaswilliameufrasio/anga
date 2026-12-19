@@ -27,6 +27,10 @@ export default defineConfig(
 		}
 	},
 	{
+		files: ['server.js'],
+		...ts.configs.disableTypeChecked
+	},
+	{
 		files: ['**/*.svelte', '**/*.svelte.ts', '**/*.svelte.js'],
 		languageOptions: {
 			parserOptions: {

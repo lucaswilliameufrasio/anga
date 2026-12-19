@@ -417,6 +417,31 @@ hard-coded palette values in route components.
   Non-spatial Lab content remains gated on engine scenario support because the
   engine contract currently accepts only `forgotten-debt`.
 
+### Slice 7 — same-origin WebSocket proxy + web container (2026-12-19)
+
+- `apps/web/server.js` is now the production entrypoint (`npm start`): it
+  serves the adapter-node build and handles HTTP `upgrade` for
+  `/api/ws/{python|rust}/runs/{id}/stream/ws`, forwarding to the loopback
+  engines with `Origin` stripped and returning 404/502/503 for invalid or
+  unavailable upstreams. Upgraded sockets are tracked and destroyed on
+  SIGINT/SIGTERM. The browser client defaults to the same-origin path
+  (`ws(s)://<host>/api/ws/<engine>`); `PUBLIC_*_WS_URL` remains an optional
+  override. Vite dev proxies the same paths.
+- `scripts/e2e-web.sh` and the `make web-e2e` target run through `server.js`,
+  so the Playwright live/reconnect tests exercise the real same-origin
+  WebSocket proxy end to end.
+- Deployment artifacts: `apps/web/Dockerfile` (multi-stage Node 26 build +
+  runtime), `apps/web/.dockerignore`, and root `compose.web.yaml`
+  (`network_mode: host` on Linux so the proxy reaches host loopback engines;
+  env `ANGA_PYTHON_URL`, `ANGA_RUST_URL`, `ORIGIN`, optional WS overrides).
+- Validation (2026-12-19): `DOCKER_CONTEXT=rootless make web-e2e` **2 passed**
+  (~9.3 s) through the proxy; `docker build -t anga-web:local apps/web`
+  **exit 0**; `docker compose -f compose.web.yaml config` valid. No local
+  containers/ports left after tests.
+- OIDC login, session cookies, participant membership/role checks and
+  restricted views are not implemented yet; this remains the next server-mode
+  slice before exposing the UI beyond loopback.
+
 ### Local checks — 2026-12-19
 
 Engines ran locally with `DOCKER_CONTEXT=rootless make local` and disposable
@@ -453,8 +478,9 @@ state digests on Python and Rust (`9895224d…`).
 1. Backend/contract extension for branch-changing forks and a non-spatial
    experiment scenario so the Lab can render experiments without a city (the
    current contract only accepts `forgotten-debt`).
-2. Remote/shared deployment wiring: configure public WS URLs behind a
-   same-origin WS proxy, and enforce OIDC/participant restricted states (local
-   mode has no auth).
+2. Server-mode auth: OIDC authorization code + PKCE (Muira), signed HttpOnly
+   sessions, run membership/roles, participant-restricted views (no foreign
+   memories/evaluator data) and auth on HTTP/WS proxy paths; local mode stays
+   unauthenticated loopback-only.
 3. Keyboard/reduced-motion and touch-target (≥ 44 px) hardening; optional CI
-   cache optimization to avoid duplicate web/rust setup between jobs.
+   cache optimization and container build check; reverse-proxy/TLS runbook.

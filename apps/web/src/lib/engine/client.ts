@@ -318,8 +318,9 @@ export type StreamStatus = 'connecting' | 'connected' | 'reconnecting' | 'discon
 export function streamBaseUrl(engine: EngineId): string {
 	if (!browser) return '';
 	const configured = engine === 'python' ? PUBLIC_PYTHON_WS_URL : PUBLIC_RUST_WS_URL;
-	const fallback = `ws://${window.location.hostname}:${engine === 'python' ? 8101 : 8102}`;
-	return (configured || fallback).replace(/\/+$/, '');
+	if (configured) return configured.replace(/\/+$/, '');
+	const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+	return `${protocol}//${window.location.host}/api/ws/${engine}`;
 }
 
 export interface StreamHandlers {
