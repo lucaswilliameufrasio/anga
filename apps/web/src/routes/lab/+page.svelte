@@ -18,23 +18,24 @@
 		RUN_SPECS,
 		EngineError,
 		apiPost,
+		createForkPair,
 		createLivePair,
 		engineLabel,
 		ensureDemoRuns,
 		extrasForSelection,
 		findSpec,
 		isEngineId,
-		liveRunId,
 		loadAllRuns,
 		loadStream,
+		pairRunId,
 		pairSpec,
-		parseLiveRunId,
+		parsePairRunId,
 		subscribeStream,
 		type RunLoad,
 		type RunSpec,
 		type StreamStatus
 	} from '#lib/engine/client';
-	import type { EngineId, StreamEntry } from '#lib/engine/types';
+	import type { Branch, EngineId, StreamEntry } from '#lib/engine/types';
 	import { buildResidentView } from '#lib/engine/view';
 	import BrandMark from '#lib/components/BrandMark.svelte';
 
@@ -82,6 +83,10 @@
 	let autoplaying = $state(false);
 	let autoplaySpeed = $state<1 | 2 | 4>(1);
 	let stopAtNextEvent = $state(false);
+	let forkOpen = $state(false);
+	let forkTickInput = $state(0);
+	let forking = $state(false);
+	let forkError = $state('');
 	let actionError = $state('');
 	const speeds: Array<1 | 2 | 4> = [1, 2, 4];
 
@@ -121,13 +126,13 @@
 	});
 
 	const lanes = $derived.by(() => {
-		const live = parseLiveRunId(selectedSpec.runId);
+		const pair = parsePairRunId(selectedSpec.runId);
 		return engineIds.map((laneEngine) => {
-			const spec = live
+			const spec = pair
 				? {
 						engine: laneEngine,
-						runId: liveRunId(live.branch, laneEngine, live.suffix),
-						branch: live.branch
+						runId: pairRunId(pair.kind, pair.branch, laneEngine, pair.suffix),
+						branch: pair.branch
 					}
 				: RUN_SPECS.find(
 						(candidate) => candidate.engine === laneEngine && candidate.branch === selectedBranch
@@ -201,31 +206,35 @@
 		const scoped = tickCells.slice(0, current + 1);
 		return scoped.length > 0 && scoped.every((cell) => cell.py && cell.rs);
 	});
-	const livePairRuns = $derived.by(() => {
-		const live = parseLiveRunId(selectedSpec.runId);
-		if (!live) return [];
+	const pairRuns = $derived.by(() => {
+		const pair = parsePairRunId(selectedSpec.runId);
+		if (!pair) return [];
 		return runs.filter((run): run is RunLoad & { state: NonNullable<RunLoad['state']> } => {
-			const parsed = parseLiveRunId(run.spec.runId);
+			const parsed = parsePairRunId(run.spec.runId);
 			return Boolean(
-				parsed && parsed.branch === live.branch && parsed.suffix === live.suffix && run.state
+				parsed &&
+				parsed.kind === pair.kind &&
+				parsed.branch === pair.branch &&
+				parsed.suffix === pair.suffix &&
+				run.state
 			);
 		});
 	});
-	const liveLeaderTick = $derived(
-		livePairRuns.length > 0 ? Math.max(...livePairRuns.map((run) => run.state.current_tick)) : 0
+	const pairLeaderTick = $derived(
+		pairRuns.length > 0 ? Math.max(...pairRuns.map((run) => run.state.current_tick)) : 0
 	);
 	const laggingRuns = $derived(
-		livePairRuns.filter(
+		pairRuns.filter(
 			(run) =>
-				run.state.current_tick < liveLeaderTick && run.state.current_tick < run.state.last_tick
+				run.state.current_tick < pairLeaderTick && run.state.current_tick < run.state.last_tick
 		)
 	);
 	const isDesynced = $derived(laggingRuns.length > 0);
 	const laggingEngine = $derived(laggingRuns[0]?.spec.engine ?? null);
 	const laggingTick = $derived(laggingRuns[0]?.state.current_tick ?? 0);
 	const allIncompleteTargets = $derived.by(() => {
-		if (livePairRuns.length > 0) {
-			return livePairRuns.filter((run) => run.state.current_tick < run.state.last_tick);
+		if (pairRuns.length > 0) {
+			return pairRuns.filter((run) => run.state.current_tick < run.state.last_tick);
 		}
 		if (selectedLoad?.state && selectedLoad.state.current_tick < selectedLoad.state.last_tick) {
 			return [selectedLoad];
@@ -233,7 +242,7 @@
 		return [];
 	});
 	const advanceTargets = $derived(
-		livePairRuns.length > 0 && isDesynced ? laggingRuns : allIncompleteTargets
+		pairRuns.length > 0 && isDesynced ? laggingRuns : allIncompleteTargets
 	);
 	const advanceTickLabel = $derived(
 		isDesynced && laggingEngine
@@ -241,6 +250,20 @@
 			: advancing && !autoplaying
 				? t('advancing')
 				: t('advanceTick')
+	);
+
+	const forkParents = $derived.by(() => {
+		const parents: { python?: string; rust?: string } = {};
+		for (const lane of lanes) {
+			if (lane.run?.state) parents[lane.engine] = lane.run.spec.runId;
+		}
+		return parents;
+	});
+	const canFork = $derived(Boolean(selectedState && forkParents.python && forkParents.rust));
+	const forkTickValid = $derived(
+		Number.isInteger(forkTickInput) &&
+			forkTickInput >= 0 &&
+			forkTickInput <= (selectedState?.current_tick ?? -1)
 	);
 
 	const runRows = $derived.by(() => {
@@ -674,6 +697,58 @@
 		autoplaying = !autoplaying;
 	}
 
+	function openFork() {
+		if (!canFork || !selectedState) return;
+		forkTickInput = Math.min(tickValue, selectedState.current_tick);
+		forkError = '';
+		forkOpen = true;
+	}
+
+	function closeFork() {
+		if (forking) return;
+		forkOpen = false;
+		forkError = '';
+	}
+
+	function switchBranch(branch: Branch) {
+		if (branch === selectedBranch) return;
+		autoplaying = false;
+		const target =
+			RUN_SPECS.find((spec) => spec.engine === engine && spec.branch === branch) ??
+			RUN_SPECS.find((spec) => spec.branch === branch);
+		if (target) selectRun(target);
+	}
+
+	async function submitFork() {
+		if (!selectedState || !forkTickValid || forking) return;
+		const parents = forkParents;
+		if (!parents.python || !parents.rust) {
+			forkError = t('forkNeedsPair');
+			return;
+		}
+		forking = true;
+		forkError = '';
+		try {
+			const specs = await createForkPair(
+				selectedBranch,
+				{ python: parents.python, rust: parents.rust },
+				forkTickInput
+			);
+			const primary = specs.find((spec) => spec.engine === 'python') ?? specs[0];
+			autoplaying = false;
+			forkOpen = false;
+			engine = primary.engine;
+			runId = primary.runId;
+			tick = forkTickInput;
+			await load();
+		} catch (error) {
+			const message = error instanceof EngineError ? error.message : String(error);
+			forkError = t('forkError', { message });
+		} finally {
+			forking = false;
+		}
+	}
+
 	$effect(() => {
 		if (!autoplaying) return;
 		const interval = Math.max(400, Math.round(1600 / autoplaySpeed));
@@ -696,6 +771,12 @@
 	/>
 </svelte:head>
 
+<svelte:window
+	onkeydown={(event: KeyboardEvent) => {
+		if (event.key === 'Escape' && forkOpen) closeFork();
+	}}
+/>
+
 <div class="lab-root" data-theme="lab">
 	<aside class="sidebar">
 		<a class="side-brand" href={jandaiaHref}>
@@ -713,10 +794,36 @@
 				residents: selectedState?.agents.length ?? '—'
 			})}
 		</div>
+		<div class="branch-switch" role="group" aria-label={t('branchLabel')}>
+			<button
+				type="button"
+				class={selectedBranch === 'receipt' ? 'active' : ''}
+				aria-pressed={selectedBranch === 'receipt'}
+				onclick={() => switchBranch('receipt')}
+			>
+				receipt
+			</button>
+			<button
+				type="button"
+				class={selectedBranch === 'rumor' ? 'active' : ''}
+				aria-pressed={selectedBranch === 'rumor'}
+				onclick={() => switchBranch('rumor')}
+			>
+				rumor
+			</button>
+		</div>
 
 		<div class="side-label runs-label">
-			<span>{t('executions')}</span>
-			<span class="count">{runRows.length}</span>
+			<span>{t('executions')} <span class="count">{runRows.length}</span></span>
+			<button
+				class="fork-open"
+				type="button"
+				disabled={!canFork}
+				title={!canFork ? t('forkNeedsPair') : undefined}
+				onclick={openFork}
+			>
+				{t('forkRun')}
+			</button>
 		</div>
 		<div class="runs-list">
 			{#each runRows as row (row.run.spec.runId)}
@@ -887,6 +994,14 @@
 						<div class="eyebrow">{t('compareEyebrow', { branch: selectedBranch })}</div>
 						<h1>Python <span>×</span> Rust</h1>
 						<p class="sub">{t('compareSubtitle', { ticks: selectedState.last_tick + 1 })}</p>
+						{#if selectedState.parent_run_id}
+							<div class="lineage-chip">
+								{t('forkLineage', {
+									parent: selectedState.parent_run_id,
+									tick: selectedState.fork_tick ?? '—'
+								})}
+							</div>
+						{/if}
 					</div>
 					<div class="head-side">
 						<div class="advance-group" role="group" aria-label={t('playbackGroup')}>
@@ -1305,6 +1420,65 @@
 			{/if}
 		</main>
 	</div>
+
+	{#if forkOpen && selectedState}
+		<div class="modal-backdrop">
+			<div class="fork-modal panel" role="dialog" aria-modal="true" aria-labelledby="fork-title">
+				<div class="fork-head">
+					<div>
+						<div class="eyebrow">{t('forkEyebrow')}</div>
+						<h2 id="fork-title">{t('forkTitle')}</h2>
+					</div>
+					<button
+						class="modal-close"
+						type="button"
+						aria-label={t('cancel')}
+						disabled={forking}
+						onclick={closeFork}
+					>
+						×
+					</button>
+				</div>
+				<p class="fork-copy">
+					{t('forkDescription', { branch: selectedBranch, max: selectedState.current_tick })}
+				</p>
+				<label class="fork-field" for="fork-tick">{t('forkTickLabel')}</label>
+				<div class="fork-input-row">
+					<input
+						id="fork-tick"
+						class="fork-input"
+						type="number"
+						min="0"
+						max={selectedState.current_tick}
+						step="1"
+						bind:value={forkTickInput}
+					/>
+					<span class="fork-range">0–{selectedState.current_tick}</span>
+				</div>
+				<p class="fork-hint">
+					{forkTickValid
+						? t('forkTickHint', { tick: forkTickInput })
+						: t('forkInvalidTick', { max: selectedState.current_tick })}
+				</p>
+				{#if forkError}
+					<p class="state-error" role="alert">{forkError}</p>
+				{/if}
+				<div class="fork-actions">
+					<button class="ghost-btn" type="button" disabled={forking} onclick={closeFork}>
+						{t('cancel')}
+					</button>
+					<button
+						class="primary-btn"
+						type="button"
+						disabled={forking || !forkTickValid}
+						onclick={() => void submitFork()}
+					>
+						{forking ? t('forking') : t('createFork')}
+					</button>
+				</div>
+			</div>
+		</div>
+	{/if}
 </div>
 
 <style>
@@ -1375,10 +1549,52 @@
 		letter-spacing: 0;
 	}
 
+	.fork-open {
+		height: 24px;
+		padding: 0 7px;
+		border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+		border-radius: 6px;
+		background: var(--accent-soft);
+		color: var(--text);
+		font: 600 10.5px/1 var(--font-ui);
+		letter-spacing: 0;
+		text-transform: none;
+	}
+
+	.fork-open:disabled {
+		opacity: 0.45;
+		cursor: not-allowed;
+	}
+
 	.exp-title {
 		font: 600 16px/1.2 var(--font-ui);
 		letter-spacing: -0.01em;
 		padding: 0 4px;
+	}
+
+	.branch-switch {
+		display: flex;
+		gap: 2px;
+		padding: 2px;
+		margin: 10px 4px 0;
+		border: 1px solid var(--border);
+		border-radius: 7px;
+		background: var(--panel);
+	}
+
+	.branch-btn {
+		flex: 1;
+		height: 24px;
+		border: none;
+		border-radius: 5px;
+		background: transparent;
+		color: var(--muted);
+		font: 600 10.5px/1 var(--font-mono);
+	}
+
+	.branch-btn.active {
+		background: var(--panel-2);
+		color: var(--text);
 	}
 
 	.exp-meta {
@@ -1827,6 +2043,17 @@
 		font: 500 13px/1.4 var(--font-ui);
 		color: var(--muted);
 		margin-top: 6px;
+	}
+
+	.lineage-chip {
+		display: inline-block;
+		margin-top: 7px;
+		padding: 4px 7px;
+		border: 1px solid var(--border);
+		border-radius: 5px;
+		background: var(--panel);
+		font: 500 10.5px/1.2 var(--font-mono);
+		color: var(--muted);
 	}
 
 	.head-side {
@@ -2780,6 +3007,109 @@
 		.events-row {
 			grid-template-columns: 138px minmax(0, 1fr);
 		}
+	}
+
+	.modal-backdrop {
+		position: fixed;
+		inset: 0;
+		z-index: 100;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 20px;
+		background: rgba(3, 6, 12, 0.72);
+		-webkit-backdrop-filter: blur(4px);
+		backdrop-filter: blur(4px);
+	}
+
+	.fork-modal {
+		width: min(440px, 100%);
+		padding: 20px;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		border-radius: var(--radius-panel);
+		background: var(--panel);
+		box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+	}
+
+	.fork-head {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 12px;
+	}
+
+	.fork-head h2 {
+		margin: 4px 0 0;
+		font: 600 22px/1.1 var(--font-ui);
+		letter-spacing: -0.015em;
+	}
+
+	.modal-close {
+		width: 32px;
+		height: 32px;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--panel-2);
+		color: var(--text);
+		font: 500 18px/1 var(--font-mono);
+		flex: none;
+	}
+
+	.fork-copy {
+		margin: 2px 0 4px;
+		font: 500 13px/1.45 var(--font-ui);
+		color: var(--muted);
+	}
+
+	.fork-field {
+		font: 600 10.5px/1.2 var(--font-mono);
+		letter-spacing: 0.11em;
+		text-transform: uppercase;
+		color: var(--faint);
+	}
+
+	.fork-input-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.fork-input {
+		width: 110px;
+		height: 38px;
+		padding: 0 10px;
+		border: 1px solid var(--border-2);
+		border-radius: 8px;
+		background: var(--panel-2);
+		color: var(--text);
+		font: 500 14px/1 var(--font-mono);
+	}
+
+	.fork-range {
+		font: 500 11px/1 var(--font-mono);
+		color: var(--muted);
+	}
+
+	.fork-hint {
+		margin: 0;
+		font: 500 12px/1.4 var(--font-ui);
+		color: var(--muted);
+	}
+
+	.fork-modal .state-error {
+		margin: 0;
+		font: 500 11.5px/1.4 var(--font-mono);
+		color: var(--accent);
+		overflow-wrap: anywhere;
+	}
+
+	.fork-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: 8px;
+		margin-top: 8px;
 	}
 
 	@media (max-width: 920px) {

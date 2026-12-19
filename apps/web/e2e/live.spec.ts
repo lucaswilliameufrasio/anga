@@ -177,3 +177,97 @@ test('live run autoplay, lagging recovery, reconnect and workspace state', async
 
 	expect(errors).toEqual([]);
 });
+
+test('fork pair at chosen tick and branch switch', async ({ page }) => {
+	const errors: string[] = [];
+	let allowMissingRuns = true;
+	page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
+	page.on('console', (message) => {
+		if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) {
+			const location = message.location();
+			errors.push(`console: ${message.text()} @ ${location.url || 'unknown'}`);
+		}
+	});
+	page.on('response', (response) => {
+		if (response.status() < 400) return;
+		const expectedMissing =
+			allowMissingRuns &&
+			response.status() === 404 &&
+			/\/api\/engine\/(python|rust)\/runs\/[^/]+\/state$/.test(response.url());
+		if (!expectedMissing) errors.push(`http ${response.status()} ${response.url()}`);
+	});
+
+	const quote = page.locator('.dialogue-card blockquote');
+	const prepare = page.locator('.state-panel .primary-btn');
+	const digestValue = page.locator('.digest-box code');
+	const digestLabel = page.locator('.digest-box .side-label');
+	const engineTicks = page.locator('.engine-cell .engine-tick');
+	const branchButtons = page.locator('.branch-switch button');
+
+	await page.goto('/lab');
+	await expect(prepare.or(quote)).toBeVisible();
+	if (await prepare.isVisible()) {
+		await prepare.click();
+	}
+	await expect(quote).toBeVisible({ timeout: 30_000 });
+	allowMissingRuns = false;
+
+	await page.goto('/lab?engine=python&run=fd-receipt-py&tick=5&resident=carlos');
+	await expect(quote).toBeVisible({ timeout: 30_000 });
+	await expect(page.locator('.run.selected .run-text em')).toHaveText('fd-receipt-py');
+	await expect(digestLabel).toHaveText(/tick 5$/);
+	await expect(branchButtons.filter({ hasText: 'receipt' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	const parentDigest = (await digestValue.textContent())?.trim();
+	if (!parentDigest) throw new Error('missing parent digest');
+
+	// Fork dialog defaults to the selected tick and validates its range.
+	await page.locator('.fork-open').click();
+	await expect(page.locator('.fork-modal')).toBeVisible();
+	const forkInput = page.locator('#fork-tick');
+	const createFork = page.locator('.fork-actions .primary-btn');
+	await expect(forkInput).toHaveValue('5');
+	await forkInput.fill('99');
+	await expect(createFork).toBeDisabled();
+	await forkInput.fill('4');
+	await expect(createFork).toBeEnabled();
+	await expect(page.locator('.fork-hint')).toContainText('tick 4');
+	await createFork.click();
+	await expect(page.locator('.fork-modal')).toHaveCount(0);
+	await expect(page.locator('.run.selected .run-text em')).toHaveText(/^fork-receipt-py-/);
+	await expect(digestLabel).toHaveText(/tick 4$/);
+	await expect(page.locator('.lineage-chip')).toHaveText('fork de fd-receipt-py · tick 4');
+	await expect(page.locator('.runs-list .run')).toHaveCount(6);
+	await expect(engineTicks.nth(0)).toHaveText('t4');
+	await expect(engineTicks.nth(1)).toHaveText('t4');
+	await expect(page.locator('.advance-btn.play-toggle')).toBeEnabled();
+
+	// Advancing the fork to tick 5 matches the parent's tick-5 digest.
+	const forkDigestAt4 = (await digestValue.textContent())?.trim();
+	await page.locator('.advance-btn').filter({ hasText: 'Avançar tick' }).click();
+	await expect(digestLabel).toHaveText(/tick 5$/, { timeout: 20_000 });
+	await expect(engineTicks.nth(0)).toHaveText('t5');
+	await expect(engineTicks.nth(1)).toHaveText('t5');
+	await expect(page.locator('.head-side .ok-chip')).toContainText('0 divergências');
+	await expect(digestValue).toHaveText(parentDigest);
+	expect(forkDigestAt4).not.toBe(parentDigest);
+
+	// Branch switcher moves between the baseline receipt and rumor pairs.
+	await branchButtons.filter({ hasText: 'rumor' }).click();
+	await expect(page.locator('.run.selected .run-text em')).toHaveText('fd-rumor-py');
+	await expect(branchButtons.filter({ hasText: 'rumor' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(branchButtons.filter({ hasText: 'receipt' })).toHaveAttribute(
+		'aria-pressed',
+		'false'
+	);
+	await branchButtons.filter({ hasText: 'receipt' }).click();
+	await expect(page.locator('.run.selected .run-text em')).toHaveText('fd-receipt-py');
+	await expect(branchButtons.filter({ hasText: 'receipt' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+
+	expect(errors).toEqual([]);
+});

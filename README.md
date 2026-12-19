@@ -111,9 +111,14 @@ directly):
   `local-policy-v1` and advances them to tick 10 for replay.
 - `Nova execução` in the Lab creates a fresh Python/Rust pair at tick 0
   (`live-<branch>-<py|rs>-<suffix>`) and switches to `ao vivo`. `Avançar tick`
-  and `Até o fim` advance both engines and the WebSocket feed receives the new
-  events, maintenance and checkpoint entries live; live runs preserve
+  and `Até o fim` advance both engines (with autoplay, `Parar no evento`,
+  lagging-engine recovery and WebSocket feed updates); live runs preserve
   selection across the Jandaia ↔ Lab switch.
+- The Lab rail switches between `receipt` and `rumor`, and `Fork` creates a
+  comparable `fork-<branch>-<py|rs>-<suffix>` pair from any chosen tick via
+  `POST /runs/{id}/fork`, showing its lineage and preserving parity with the
+  parent checkpoint. Fork keeps the parent branch (branch-changing forks are
+  future engine work).
 
 ```sh
 # terminal 1: engines + disposable PostgreSQL stores (:8101 Python, :8102 Rust)

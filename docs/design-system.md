@@ -388,6 +388,35 @@ hard-coded palette values in route components.
   refreshed. CI run for prior commit `76d850a` completed **success** (both
   jobs); this slice triggers a new CI run on push.
 
+### Slice 6 — fork + branch switch (2026-12-19)
+
+- **Branch switch** in the Lab rail (`receipt` / `rumor` segmented control)
+  selects the corresponding baseline pair for the current engine; the active
+  branch drives the comparison eyebrow, runs table and lane selection.
+- **Fork pair**: sidebar `Fork` opens an accessible modal (`role="dialog"`,
+  Escape/Cancel, range-validated number input) defaulting to the selected tick
+  and bounded to `0..current_tick`. Submitting calls
+  `POST /runs/{parent}/fork` for both loaded pair parents, creating a new
+  comparable pair `fork-<branch>-<py|rs>-<suffix>` at the chosen tick; both
+  fork runs restore the parent checkpoint, model profile and stream prefix.
+  The new pair starts at that tick with lineage chip
+  `fork de <parent> · tick N`; its advance/autoplay/lagging controls work like
+  any other pair, and advancing to a parent tick reproduces the parent digest.
+- **Generic pair ids**: client parsing now covers `live-*` and `fork-*`
+  (`parsePairRunId`, `pairRunId`, `pairRunSpecs`, `extrasForSelection`,
+  `pairSpec`), so URLs/workspace switches reload dynamic fork pairs too.
+  Per the engine contract, fork keeps the parent branch; a branch-changing
+  fork is still future backend work (the UI can fork either branch after
+  switching to it).
+- **E2E**: second Playwright test covers invalid/valid fork tick, modal
+  close, fork lineage/digest parity with the parent at tick 5, branch
+  switching receipt ↔ rumor and selected-run assertions.
+- **Validation**: `DOCKER_CONTEXT=rootless make web-e2e`: **2 passed** (~9 s);
+  `japu verify /` and `/lab`: **PASS exit 0** at the three widths; screenshots
+  added (`docs/screens/lab-fork-1440x900.png`, `lab-fork-modal-1440x900.png`).
+  Non-spatial Lab content remains gated on engine scenario support because the
+  engine contract currently accepts only `forgotten-debt`.
+
 ### Local checks — 2026-12-19
 
 Engines ran locally with `DOCKER_CONTEXT=rootless make local` and disposable
@@ -421,8 +450,9 @@ state digests on Python and Rust (`9895224d…`).
 
 ## Remaining work
 
-1. Fork/branch switching UI using `POST /runs/{id}/fork` (choose fork tick,
-   compare `receipt` × `rumor`) and a non-spatial Lab empty view.
+1. Backend/contract extension for branch-changing forks and a non-spatial
+   experiment scenario so the Lab can render experiments without a city (the
+   current contract only accepts `forgotten-debt`).
 2. Remote/shared deployment wiring: configure public WS URLs behind a
    same-origin WS proxy, and enforce OIDC/participant restricted states (local
    mode has no auth).

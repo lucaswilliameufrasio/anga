@@ -41,46 +41,55 @@ export function findSpec(engine: EngineId, runId: string): RunSpec | undefined {
 	return RUN_SPECS.find((spec) => spec.engine === engine && spec.runId === runId);
 }
 
-export interface LiveRunInfo {
+export type PairKind = 'live' | 'fork';
+
+export interface PairRunInfo {
+	kind: PairKind;
 	branch: Branch;
 	engine: EngineId;
 	suffix: string;
 }
 
-export function liveRunId(branch: Branch, engine: EngineId, suffix: string): string {
-	return `live-${branch}-${engine === 'python' ? 'py' : 'rs'}-${suffix}`;
+export function pairRunId(
+	kind: PairKind,
+	branch: Branch,
+	engine: EngineId,
+	suffix: string
+): string {
+	return `${kind}-${branch}-${engine === 'python' ? 'py' : 'rs'}-${suffix}`;
 }
 
-export function parseLiveRunId(runId: string): LiveRunInfo | null {
-	const match = /^live-(receipt|rumor)-(py|rs)-([a-z0-9]+)$/.exec(runId);
+export function parsePairRunId(runId: string): PairRunInfo | null {
+	const match = /^(live|fork)-(receipt|rumor)-(py|rs)-([a-z0-9]+)$/.exec(runId);
 	if (!match) return null;
 	return {
-		branch: match[1] as Branch,
-		engine: match[2] === 'py' ? 'python' : 'rust',
-		suffix: match[3]
+		kind: match[1] as PairKind,
+		branch: match[2] as Branch,
+		engine: match[3] === 'py' ? 'python' : 'rust',
+		suffix: match[4]
 	};
 }
 
-export function livePairSpecs(branch: Branch, suffix: string): RunSpec[] {
+export function pairRunSpecs(kind: PairKind, branch: Branch, suffix: string): RunSpec[] {
 	return [
-		{ engine: 'python', runId: liveRunId(branch, 'python', suffix), branch },
-		{ engine: 'rust', runId: liveRunId(branch, 'rust', suffix), branch }
+		{ engine: 'python', runId: pairRunId(kind, branch, 'python', suffix), branch },
+		{ engine: 'rust', runId: pairRunId(kind, branch, 'rust', suffix), branch }
 	];
 }
 
 export function extrasForSelection(runId: string): RunSpec[] {
-	const parsed = parseLiveRunId(runId);
-	return parsed ? livePairSpecs(parsed.branch, parsed.suffix) : [];
+	const parsed = parsePairRunId(runId);
+	return parsed ? pairRunSpecs(parsed.kind, parsed.branch, parsed.suffix) : [];
 }
 
 export function pairSpec(spec: RunSpec): RunSpec {
 	const other: EngineId = spec.engine === 'python' ? 'rust' : 'python';
-	const live = parseLiveRunId(spec.runId);
-	if (live) {
+	const pair = parsePairRunId(spec.runId);
+	if (pair) {
 		return {
 			engine: other,
-			runId: liveRunId(live.branch, other, live.suffix),
-			branch: live.branch
+			runId: pairRunId(pair.kind, pair.branch, other, pair.suffix),
+			branch: pair.branch
 		};
 	}
 	return (
@@ -205,7 +214,7 @@ export async function ensureDemoRuns(): Promise<void> {
 
 export async function createLivePair(branch: Branch): Promise<RunSpec[]> {
 	const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-	const specs = livePairSpecs(branch, suffix);
+	const specs = pairRunSpecs('live', branch, suffix);
 	await Promise.all(
 		specs.map(async (spec) => {
 			await apiPost<RunView>(spec.engine, 'runs', {
@@ -222,6 +231,32 @@ export async function createLivePair(branch: Branch): Promise<RunSpec[]> {
 				model: 'local-policy-v1',
 				mode: 'live',
 				cassette_id: null
+			});
+		})
+	);
+	return specs;
+}
+
+export interface ForkParents {
+	python: string;
+	rust: string;
+}
+
+export async function createForkPair(
+	branch: Branch,
+	parents: ForkParents,
+	tick: number
+): Promise<RunSpec[]> {
+	const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+	const specs = pairRunSpecs('fork', branch, suffix);
+	await Promise.all(
+		specs.map(async (spec) => {
+			const parentRunId = spec.engine === 'python' ? parents.python : parents.rust;
+			await apiPost<RunView>(spec.engine, `runs/${encodeURIComponent(parentRunId)}/fork`, {
+				version: 1,
+				run_id: parentRunId,
+				fork_run_id: spec.runId,
+				tick
 			});
 		})
 	);
