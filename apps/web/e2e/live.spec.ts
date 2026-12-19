@@ -314,7 +314,7 @@ test('non-spatial Escrow Relay scenario and branch-changing fork', async ({ page
 	await page.locator('.topbar .primary-btn').click();
 	const modal = page.locator('.new-run-modal');
 	await expect(modal).toBeVisible();
-	await expect(modal.locator('.scenario-option')).toHaveCount(2);
+	await expect(modal.locator('.scenario-option')).toHaveCount(3);
 	await modal.locator('.scenario-option').filter({ hasText: 'Escrow Relay' }).click();
 	await expect(modal.locator('.branch-option')).toHaveText(['settled', 'delayed']);
 	await expect(modal.locator('.branch-option').filter({ hasText: 'settled' })).toHaveAttribute(
@@ -387,6 +387,156 @@ test('non-spatial Escrow Relay scenario and branch-changing fork', async ({ page
 	await expect(page.locator('.head-side .ok-chip')).toContainText('0 divergências');
 	await expect(engineTicks.nth(0)).toHaveText('t10');
 	await expect(engineTicks.nth(1)).toHaveText('t10');
+
+	expect(errors).toEqual([]);
+});
+
+test('Harbor Works economy and administrator intervention fork keep baseline intact', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	let allowMissingRuns = true;
+	page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
+	page.on('console', (message) => {
+		if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) {
+			const location = message.location();
+			errors.push(`console: ${message.text()} @ ${location.url || 'unknown'}`);
+		}
+	});
+	page.on('response', (response) => {
+		if (response.status() < 400) return;
+		const expectedMissing =
+			allowMissingRuns &&
+			response.status() === 404 &&
+			/\/api\/engine\/(python|rust)\/runs\/[^/]+\/state$/.test(response.url());
+		if (!expectedMissing) errors.push(`http ${response.status()} ${response.url()}`);
+	});
+
+	const quote = page.locator('.dialogue-card blockquote');
+	const prepare = page.locator('.state-panel .primary-btn');
+	const digestLabel = page.locator('.digest-box .side-label');
+	const engineTicks = page.locator('.engine-cell .engine-tick');
+	const society = page.locator('.society-card');
+
+	await page.goto('/lab');
+	await expect(prepare.or(quote)).toBeVisible();
+	if (await prepare.isVisible()) await prepare.click();
+	await expect(quote).toBeVisible({ timeout: 30_000 });
+	allowMissingRuns = false;
+
+	// Create Harbor Works pair on the steady branch.
+	await page.locator('.topbar .primary-btn').click();
+	const modal = page.locator('.new-run-modal');
+	await expect(modal).toBeVisible();
+	await expect(modal.locator('.scenario-option')).toHaveCount(3);
+	await modal.locator('.scenario-option').filter({ hasText: 'Harbor Works' }).click();
+	await expect(modal.locator('.branch-option')).toHaveText(['steady', 'layoff']);
+	await expect(modal.locator('.branch-option').filter({ hasText: 'steady' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await modal.locator('.fork-actions .primary-btn').click();
+	await expect(modal).toHaveCount(0);
+	await expect(page.locator('.exp-title')).toHaveText('Harbor Works');
+	await expect(page.locator('.run.selected .run-text em')).toHaveText(/^live-steady-py-/);
+	const steadyRunId = (await page.locator('.run.selected .run-text em').textContent())?.trim();
+	if (!steadyRunId) throw new Error('missing harbor steady run id');
+	await expect(page.locator('.resident-tab')).toHaveText(['Inês', 'Tomás', 'Lia']);
+	await expect(society).toContainText('baker');
+	await expect(society).toContainText('Padaria do Porto');
+	await expect(society).toContainText('Carrinho de rua');
+	await expect(society).toContainText('Nenhum posto assumido');
+	await expect(digestLabel).toHaveText(/tick 0$/);
+
+	// Advance to the end: wages and the property sale change balances and ownership.
+	await page.locator('.advance-btn').filter({ hasText: 'Até o fim' }).click();
+	await expect(digestLabel).toHaveText(/tick 8$/, { timeout: 45_000 });
+	await expect(engineTicks.nth(0)).toHaveText('t8');
+	await expect(engineTicks.nth(1)).toHaveText('t8');
+	await expect(page.locator('.head-side .ok-chip')).toContainText('0 divergências');
+	await expect(society).toContainText('clerk');
+	await expect(society).toContainText('Carrinho de rua · dono Tomás');
+	const baselineResponse = await page.request.post(`/api/engine/python/runs/${steadyRunId}/state`, {
+		data: { version: 1, run_id: steadyRunId }
+	});
+	expect(baselineResponse.status()).toBe(200);
+	const baselineState = (await baselineResponse.json()) as {
+		agents: Array<{ agent_id: string; balance: number }>;
+		intervention: unknown;
+	};
+	expect(baselineState.intervention).toBeNull();
+	const baselineBalances = baselineState.agents
+		.map((agent) => [agent.agent_id, agent.balance])
+		.sort();
+
+	// Evaluator injects a hire event at tick 6 into a fork created at tick 5.
+	await page.locator('.run-actions .intervene-open').click();
+	const intervention = page.locator('.intervention-modal');
+	await expect(intervention).toBeVisible();
+	await expect(intervention).toHaveAttribute('aria-modal', 'true');
+	await intervention.locator('#intervention-fork-tick').fill('5');
+	await intervention.locator('#intervention-event-tick').fill('6');
+	await intervention.locator('#intervention-actor').fill('admin-ui');
+	await intervention.locator('#intervention-origin').fill('e2e-test');
+	await intervention.locator('#intervention-event-id').fill('bonus_hire');
+	await intervention.locator('#intervention-kind').selectOption('hire');
+	await intervention.locator('#iv-from').fill('ines');
+	await intervention.locator('#iv-to').fill('tomas');
+	await intervention.locator('#iv-job').fill('night_shift');
+	await intervention.locator('#iv-wage').fill('100');
+	await intervention.locator('#iv-period').fill('1');
+	await intervention.locator('.fork-actions .primary-btn').click();
+	await expect(intervention).toHaveCount(0);
+	await expect(page.locator('.run.selected .run-text em')).toHaveText(/^fork-steady-py-/);
+	await expect(page.locator('.lineage-chip:not(.non-spatial)')).toContainText(
+		`fork de ${steadyRunId} · tick 5`
+	);
+	await expect(society).toContainText('Intervenção');
+	await expect(society).toContainText('admin-ui');
+	await expect(society).toContainText('e2e-test');
+	await expect(society).toContainText('tick 6');
+	await expect(digestLabel).toHaveText(/tick 5$/);
+	const interventionRunId = (await page.locator('.run.selected .run-text em').textContent())
+		?.trim()
+		?.replace(/ · intervenção$/, '');
+	if (!interventionRunId) throw new Error('missing intervention run id');
+
+	await page.locator('.advance-btn').filter({ hasText: 'Até o fim' }).click();
+	await expect(digestLabel).toHaveText(/tick 8$/, { timeout: 45_000 });
+	await expect(page.locator('.head-side .ok-chip')).toContainText('0 divergências');
+	await expect(society).toContainText('night_shift');
+	await expect(society).toContainText('100 a cada 1 tick(s)');
+	await expect(page.locator('.run.selected .run-text em')).toContainText('intervenção');
+
+	const interventionResponse = await page.request.post(
+		`/api/engine/python/runs/${interventionRunId}/state`,
+		{ data: { version: 1, run_id: interventionRunId } }
+	);
+	expect(interventionResponse.status()).toBe(200);
+	const interventionState = (await interventionResponse.json()) as {
+		agents: Array<{ agent_id: string; balance: number }>;
+		intervention: { id: string; actor: string; origin: string };
+	};
+	expect(interventionState.intervention.actor).toBe('admin-ui');
+	expect(interventionState.intervention.origin).toBe('e2e-test');
+	expect(
+		interventionState.agents.map((agent) => [agent.agent_id, agent.balance]).sort()
+	).not.toEqual(baselineBalances);
+
+	const baselineAfter = await page.request.post(`/api/engine/python/runs/${steadyRunId}/state`, {
+		data: { version: 1, run_id: steadyRunId }
+	});
+	expect(baselineAfter.status()).toBe(200);
+	const baselineAfterState = (await baselineAfter.json()) as {
+		agents: Array<{ agent_id: string; balance: number }>;
+		intervention: unknown;
+		current_tick: number;
+	};
+	expect(baselineAfterState.current_tick).toBe(8);
+	expect(baselineAfterState.intervention).toBeNull();
+	expect(baselineAfterState.agents.map((agent) => [agent.agent_id, agent.balance]).sort()).toEqual(
+		baselineBalances
+	);
 
 	expect(errors).toEqual([]);
 });

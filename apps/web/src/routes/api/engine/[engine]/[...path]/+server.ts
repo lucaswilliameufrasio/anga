@@ -33,7 +33,7 @@ function validPath(path: string): boolean {
 }
 
 type ParticipantPath = {
-	kind: 'state' | 'checkpoint' | 'stream' | 'command';
+	kind: 'state' | 'checkpoint' | 'stream' | 'command' | 'slot';
 	runId: string;
 };
 
@@ -47,6 +47,13 @@ function participantReadPath(path: string): ParticipantPath | null {
 	}
 	if (segments.length === 3 && segments[2] === 'stream') return { kind: 'stream', runId };
 	if (segments.length === 3 && segments[2] === 'commands') return { kind: 'command', runId };
+	if (
+		segments.length === 4 &&
+		segments[2] === 'slots' &&
+		(segments[3] === 'claim' || segments[3] === 'release')
+	) {
+		return { kind: 'slot', runId };
+	}
 	return null;
 }
 
@@ -88,13 +95,23 @@ async function forward(event: Parameters<RequestHandler>[0], method: 'GET' | 'PO
 		if (participant && participantFilter) {
 			try {
 				const parsed: unknown = JSON.parse(body);
-				if (typeof parsed === 'object' && parsed !== null) {
-					const record = parsed as { run_id?: unknown; agent_id?: unknown };
+				if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+					const record = parsed as { run_id?: unknown; agent_id?: unknown; controller?: unknown };
 					if (typeof record.run_id === 'string' && record.run_id !== participantFilter.runId) {
 						return jsonError(409, 'run_id_mismatch');
 					}
-					if (participantFilter.kind === 'command' && agentId && record.agent_id !== agentId) {
+					if (
+						(participantFilter.kind === 'command' || participantFilter.kind === 'slot') &&
+						agentId &&
+						record.agent_id !== agentId
+					) {
 						return jsonError(403, 'agent_forbidden');
+					}
+					if (participantFilter.kind === 'slot' && auth.user?.sub) {
+						// The server owns the slot controller identity; browser input cannot
+						// claim or release a slot on behalf of another account.
+						record.controller = auth.user.sub;
+						body = JSON.stringify(record);
 					}
 				}
 			} catch {
@@ -133,7 +150,7 @@ async function forward(event: Parameters<RequestHandler>[0], method: 'GET' | 'PO
 		} catch {
 			return jsonError(502, 'invalid_engine_response');
 		}
-		if (participantFilter.kind === 'command') {
+		if (participantFilter.kind === 'command' || participantFilter.kind === 'slot') {
 			return new Response(JSON.stringify(parsed), {
 				status: upstream.status,
 				headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }

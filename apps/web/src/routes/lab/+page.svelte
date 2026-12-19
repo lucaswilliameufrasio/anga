@@ -26,6 +26,7 @@
 		loadAllRuns,
 		loadStream,
 		pairRunId,
+		pairRunSpecs,
 		pairSpec,
 		parsePairRunId,
 		subscribeStream,
@@ -94,8 +95,51 @@
 	let actionError = $state('');
 	let forkDialog = $state<HTMLDivElement>();
 	let newRunDialog = $state<HTMLDivElement>();
+	let interventionOpen = $state(false);
+	let interventionDialog = $state<HTMLDivElement>();
+	let interventionTick = $state(0);
+	let interventionEventTick = $state(1);
+	let interventionBranch = $state<Branch>('receipt');
+	let interventionActor = $state('evaluator');
+	let interventionOrigin = $state('lab-ui');
+	let interventionEventId = $state('');
+	let interventionKind = $state('observation');
+	let ivText = $state('');
+	let ivSpeaker = $state('');
+	let ivFrom = $state('');
+	let ivTo = $state('');
+	let ivAmount = $state(100);
+	let ivDueTick = $state(1);
+	let ivLoanId = $state('loan');
+	let ivJobId = $state('job');
+	let ivWage = $state(100);
+	let ivPayEvery = $state(1);
+	let ivPropertyId = $state('cart');
+	let ivPrice = $state(100);
+	let intervening = $state(false);
+	let interventionError = $state('');
 	let focusReturn: HTMLElement | null = null;
 	const speeds: Array<1 | 2 | 4> = [1, 2, 4];
+	const interventionKinds = [
+		'observation',
+		'message',
+		'lend',
+		'repay',
+		'overdue',
+		'hire',
+		'fire',
+		'sell_property'
+	] as const;
+	const interventionKindKeys: Record<string, MessageKey> = {
+		observation: 'kindObservation',
+		message: 'kindMessage',
+		lend: 'kindLend',
+		repay: 'kindRepay',
+		overdue: 'kindOverdue',
+		hire: 'kindHire',
+		fire: 'kindFire',
+		sell_property: 'kindSellProperty'
+	};
 
 	const locale = $derived(localeFromUrl(page.url));
 	const t = (key: MessageKey, vars?: Record<string, string | number>) =>
@@ -294,6 +338,12 @@
 		return parents;
 	});
 	const canFork = $derived(Boolean(selectedState && forkParents.python && forkParents.rust));
+	const canIntervene = $derived(Boolean(selectedState && forkParents.python && forkParents.rust));
+	const interventionTickValid = $derived(
+		Number.isInteger(interventionTick) &&
+			interventionTick >= 0 &&
+			interventionTick <= (selectedState?.current_tick ?? -1)
+	);
 	const forkTickValid = $derived(
 		Number.isInteger(forkTickInput) &&
 			forkTickInput >= 0 &&
@@ -780,6 +830,197 @@
 		autoplaying = !autoplaying;
 	}
 
+	function interventionKindLabel(kind: string): string {
+		return t(interventionKindKeys[kind] ?? 'kindObservation');
+	}
+
+	function jobStatusKey(status: string): MessageKey {
+		return status === 'ended' ? 'jobEnded' : 'jobActive';
+	}
+
+	function interventionTickLabel(value: unknown): string | number {
+		return typeof value === 'number' || typeof value === 'string' ? value : '—';
+	}
+
+	function openIntervention() {
+		if (!canIntervene || !selectedState) return;
+		focusReturn = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		const forkTick = Math.min(tickValue, selectedState.current_tick);
+		interventionTick = forkTick;
+		interventionEventTick = Math.min(forkTick + 1, selectedState.last_tick);
+		interventionBranch = selectedBranch;
+		interventionActor = 'evaluator';
+		interventionOrigin = 'lab-ui';
+		interventionEventId = `event_${Date.now().toString(36)}`;
+		interventionKind = 'observation';
+		const first = selectedState.agents[0]?.agent_id ?? 'carlos';
+		const second = selectedState.agents[1]?.agent_id ?? first;
+		ivText = '';
+		ivSpeaker = first;
+		ivFrom = first;
+		ivTo = second;
+		ivAmount = 100;
+		ivDueTick = Math.min(forkTick + 2, selectedState.last_tick);
+		ivLoanId = 'loan';
+		ivJobId = 'job';
+		ivWage = 100;
+		ivPayEvery = 1;
+		ivPropertyId = 'cart';
+		ivPrice = 100;
+		interventionError = '';
+		interventionOpen = true;
+		requestAnimationFrame(() => {
+			const input = interventionDialog?.querySelector<HTMLInputElement>('#intervention-fork-tick');
+			(input ?? interventionDialog)?.focus();
+		});
+	}
+
+	function closeIntervention() {
+		if (intervening) return;
+		interventionOpen = false;
+		interventionError = '';
+		focusReturn?.focus();
+		focusReturn = null;
+	}
+
+	function buildInterventionEvent(): Record<string, unknown> | null {
+		if (!selectedState) return null;
+		const forkTick = Number(interventionTick);
+		const eventTick = Number(interventionEventTick);
+		const eventId = interventionEventId.trim();
+		if (
+			!Number.isInteger(forkTick) ||
+			forkTick < 0 ||
+			forkTick > selectedState.current_tick ||
+			!Number.isInteger(eventTick) ||
+			eventTick <= forkTick ||
+			eventTick > selectedState.last_tick ||
+			!validIdPattern.test(eventId) ||
+			!interventionActor.trim() ||
+			!interventionOrigin.trim()
+		) {
+			return null;
+		}
+		const base: Record<string, unknown> = {
+			id: eventId,
+			tick: eventTick,
+			kind: interventionKind
+		};
+		const integer = (value: number, min: number): number | null =>
+			Number.isInteger(value) && value >= min ? value : null;
+		if (interventionKind === 'observation') {
+			if (!ivText.trim()) return null;
+			return { ...base, text: ivText.trim() };
+		}
+		if (interventionKind === 'message') {
+			if (!ivText.trim() || !ivSpeaker.trim()) return null;
+			return { ...base, speaker: ivSpeaker.trim(), text: ivText.trim() };
+		}
+		if (interventionKind === 'lend') {
+			const amount = integer(Number(ivAmount), 1);
+			const due = integer(Number(ivDueTick), 0);
+			if (!ivFrom.trim() || !ivTo.trim() || amount === null || due === null) return null;
+			return { ...base, from: ivFrom.trim(), to: ivTo.trim(), amount, due_tick: due };
+		}
+		if (interventionKind === 'repay') {
+			const amount = integer(Number(ivAmount), 1);
+			if (!ivLoanId.trim() || amount === null) return null;
+			return { ...base, loan_id: ivLoanId.trim(), amount };
+		}
+		if (interventionKind === 'overdue') {
+			if (!ivLoanId.trim()) return null;
+			return { ...base, loan_id: ivLoanId.trim() };
+		}
+		if (interventionKind === 'hire') {
+			const wage = integer(Number(ivWage), 1);
+			const period = integer(Number(ivPayEvery), 1);
+			if (!ivFrom.trim() || !ivTo.trim() || !ivJobId.trim() || wage === null || period === null) {
+				return null;
+			}
+			return {
+				...base,
+				employer: ivFrom.trim(),
+				employee: ivTo.trim(),
+				wage,
+				pay_every: period,
+				job_id: ivJobId.trim()
+			};
+		}
+		if (interventionKind === 'fire') {
+			if (!ivJobId.trim()) return null;
+			return { ...base, job_id: ivJobId.trim() };
+		}
+		if (interventionKind === 'sell_property') {
+			const price = integer(Number(ivPrice), 0);
+			if (!ivPropertyId.trim() || !ivFrom.trim() || !ivTo.trim() || price === null) return null;
+			return {
+				...base,
+				property_id: ivPropertyId.trim(),
+				from: ivFrom.trim(),
+				to: ivTo.trim(),
+				price
+			};
+		}
+		return null;
+	}
+
+	async function submitIntervention() {
+		if (!selectedState || intervening) return;
+		const parents = forkParents;
+		if (!parents.python || !parents.rust) {
+			interventionError = t('interventionNeedsPair');
+			return;
+		}
+		const parentByEngine: Record<EngineId, string> = {
+			python: parents.python,
+			rust: parents.rust
+		};
+		const event = buildInterventionEvent();
+		if (!event) {
+			interventionError = t('interventionInvalid');
+			return;
+		}
+		const forkTick = Number(interventionTick);
+		const branch = interventionBranch;
+		intervening = true;
+		interventionError = '';
+		try {
+			const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+			const interventionId = `iv-${suffix}`;
+			const specs = pairRunSpecs('fork', branch, suffix, selectedScenario.id);
+			await Promise.all(
+				specs.map(async (spec) => {
+					const parentRunId = parentByEngine[spec.engine];
+					await apiPost(spec.engine, `runs/${encodeURIComponent(parentRunId)}/interventions`, {
+						version: 1,
+						run_id: parentRunId,
+						intervention_id: interventionId,
+						fork_run_id: spec.runId,
+						tick: forkTick,
+						actor: interventionActor.trim(),
+						origin: interventionOrigin.trim(),
+						event,
+						branch: spec.branch
+					});
+				})
+			);
+			const primary = specs.find((spec) => spec.engine === 'python') ?? specs[0];
+			autoplaying = false;
+			interventionOpen = false;
+			engine = primary.engine;
+			runId = primary.runId;
+			tick = forkTick;
+			focusReturn?.focus();
+			focusReturn = null;
+			await load();
+		} catch (error) {
+			const message = error instanceof EngineError ? error.message : String(error);
+			interventionError = t('interventionError', { message });
+		} finally {
+			intervening = false;
+		}
+	}
+
 	function openFork() {
 		if (!canFork || !selectedState) return;
 		focusReturn = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -802,11 +1043,18 @@
 	}
 
 	function handleWindowKeydown(event: KeyboardEvent) {
-		const dialog = forkOpen ? forkDialog : newRunOpen ? newRunDialog : null;
+		const dialog = forkOpen
+			? forkDialog
+			: newRunOpen
+				? newRunDialog
+				: interventionOpen
+					? interventionDialog
+					: null;
 		if (!dialog) return;
 		if (event.key === 'Escape') {
 			event.preventDefault();
 			if (forkOpen) closeFork();
+			else if (interventionOpen) closeIntervention();
 			else closeNewRun();
 			return;
 		}
@@ -954,15 +1202,26 @@
 
 		<div class="side-label runs-label">
 			<span>{t('executions')} <span class="count">{runRows.length}</span></span>
-			<button
-				class="fork-open"
-				type="button"
-				disabled={!canFork}
-				title={!canFork ? t('forkNeedsPair') : undefined}
-				onclick={openFork}
-			>
-				{t('forkRun')}
-			</button>
+			<div class="run-actions">
+				<button
+					class="fork-open"
+					type="button"
+					disabled={!canFork}
+					title={!canFork ? t('forkNeedsPair') : undefined}
+					onclick={openFork}
+				>
+					{t('forkRun')}
+				</button>
+				<button
+					class="intervene-open"
+					type="button"
+					disabled={!canIntervene}
+					title={!canIntervene ? t('interventionNeedsPair') : undefined}
+					onclick={openIntervention}
+				>
+					{t('interveneRun')}
+				</button>
+			</div>
 		</div>
 		<div class="runs-list">
 			{#each runRows as row (row.run.spec.runId)}
@@ -976,7 +1235,9 @@
 					<span class={`run-dot ${row.run.spec.engine === 'python' ? 'p' : 'r'}`}></span>
 					<span class="run-text">
 						<b>{row.run.spec.branch} · {engineLabel(row.run.spec.engine)}</b>
-						<em>{row.run.spec.runId}</em>
+						<em>
+							{row.run.spec.runId}{row.run.state.intervention ? ` · ${t('interventionBadge')}` : ''}
+						</em>
 					</span>
 					<span class="run-tag">{row.run.state.current_tick}/{row.run.state.last_tick}</span>
 				</button>
@@ -1561,6 +1822,79 @@
 						</div>
 					</section>
 				</div>
+				{#if snapshot}
+					<section class="panel detail-card society-card" aria-labelledby="society-title">
+						<div class="panel-head">
+							<div class="panel-title" id="society-title">{t('societyTitle')}</div>
+							<div class="panel-meta">{t('societyMeta', { tick: tickValue })}</div>
+						</div>
+						{#if selectedState.intervention}
+							<p class="society-intervention" role="status">
+								{t('interventionLabel', {
+									id: selectedState.intervention.id,
+									actor: selectedState.intervention.actor,
+									origin: selectedState.intervention.origin,
+									tick: interventionTickLabel(selectedState.intervention.event.tick)
+								})}
+							</p>
+						{/if}
+						<div class="society-grid">
+							<div>
+								<div class="mini-label">{t('jobsLabel')}</div>
+								{#if (snapshot.jobs ?? []).length > 0}
+									{#each snapshot.jobs ?? [] as job (job.job_id)}
+										<div class="society-row">
+											<code>{job.job_id}</code>
+											<span>
+												{t('jobLine', {
+													employer: agentName(job.employer_id),
+													employee: agentName(job.employee_id),
+													wage: job.wage,
+													period: job.pay_every
+												})}
+											</span>
+											<em>{t(jobStatusKey(job.status))}</em>
+										</div>
+									{/each}
+								{:else}
+									<p class="empty-inline">{t('noJobs')}</p>
+								{/if}
+							</div>
+							<div>
+								<div class="mini-label">{t('propertiesLabel')}</div>
+								{#if (snapshot.properties ?? []).length > 0}
+									{#each snapshot.properties ?? [] as property (property.property_id)}
+										<div class="society-row">
+											<code>{property.property_id}</code>
+											<span>
+												{t('propertyLine', {
+													title: property.title,
+													owner: agentName(property.owner_id)
+												})}
+											</span>
+										</div>
+									{/each}
+								{:else}
+									<p class="empty-inline">{t('noProperties')}</p>
+								{/if}
+							</div>
+							<div>
+								<div class="mini-label">{t('slotsLabel')}</div>
+								{#if (snapshot.slots ?? []).length > 0}
+									{#each snapshot.slots ?? [] as slot (slot.agent_id)}
+										<div class="society-row">
+											<code>{slot.agent_id}</code>
+											<span>{slot.controller}</span>
+											<em>{t('tickChip', { tick: slot.claimed_tick })}</em>
+										</div>
+									{/each}
+								{:else}
+									<p class="empty-inline">{t('noSlots')}</p>
+								{/if}
+							</div>
+						</div>
+					</section>
+				{/if}
 			{/if}
 		</main>
 	</div>
@@ -1648,6 +1982,339 @@
 						onclick={() => void submitFork()}
 					>
 						{forking ? t('forking') : t('createFork')}
+					</button>
+				</div>
+			</div>
+		</div>
+	{/if}
+
+	{#if interventionOpen && selectedState}
+		<div class="modal-backdrop">
+			<div
+				class="fork-modal intervention-modal panel"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="intervention-title"
+				bind:this={interventionDialog}
+				tabindex="-1"
+			>
+				<div class="fork-head">
+					<div>
+						<div class="eyebrow">{t('interventionEyebrow')}</div>
+						<h2 id="intervention-title">{t('interventionTitle')}</h2>
+					</div>
+					<button
+						class="modal-close"
+						type="button"
+						aria-label={t('cancel')}
+						disabled={intervening}
+						onclick={closeIntervention}
+					>
+						✕
+					</button>
+				</div>
+				<p class="fork-copy">{t('interventionDescription')}</p>
+				<div class="fork-field" id="intervention-branch-label">{t('interventionBranchLabel')}</div>
+				<div class="branch-options" role="group" aria-labelledby="intervention-branch-label">
+					{#each scenarioBranches as branch (branch)}
+						<button
+							class={`ghost-btn branch-option${interventionBranch === branch ? ' active' : ''}`}
+							type="button"
+							aria-pressed={interventionBranch === branch}
+							disabled={intervening}
+							onclick={() => (interventionBranch = branch)}
+						>
+							{branch}
+						</button>
+					{/each}
+				</div>
+				<div class="fork-input-row">
+					<div>
+						<label class="fork-field" for="intervention-fork-tick">
+							{t('interventionForkTickLabel')}
+						</label>
+						<input
+							id="intervention-fork-tick"
+							class="fork-input"
+							type="number"
+							min="0"
+							max={selectedState.current_tick}
+							step="1"
+							disabled={intervening}
+							bind:value={interventionTick}
+						/>
+					</div>
+					<div>
+						<label class="fork-field" for="intervention-event-tick">
+							{t('interventionEventTickLabel')}
+						</label>
+						<input
+							id="intervention-event-tick"
+							class="fork-input"
+							type="number"
+							min="1"
+							max={selectedState.last_tick}
+							step="1"
+							disabled={intervening}
+							bind:value={interventionEventTick}
+						/>
+					</div>
+				</div>
+				{#if !interventionTickValid}
+					<p class="state-error" role="alert">
+						{t('forkInvalidTick', { max: selectedState.current_tick })}
+					</p>
+				{/if}
+				<div class="fork-input-row">
+					<div>
+						<label class="fork-field" for="intervention-actor">{t('interventionActorLabel')}</label>
+						<input
+							id="intervention-actor"
+							class="fork-input"
+							type="text"
+							disabled={intervening}
+							bind:value={interventionActor}
+						/>
+					</div>
+					<div>
+						<label class="fork-field" for="intervention-origin">
+							{t('interventionOriginLabel')}
+						</label>
+						<input
+							id="intervention-origin"
+							class="fork-input"
+							type="text"
+							disabled={intervening}
+							bind:value={interventionOrigin}
+						/>
+					</div>
+				</div>
+				<div class="fork-input-row">
+					<div>
+						<label class="fork-field" for="intervention-event-id">
+							{t('interventionEventIdLabel')}
+						</label>
+						<input
+							id="intervention-event-id"
+							class="fork-input"
+							type="text"
+							disabled={intervening}
+							bind:value={interventionEventId}
+						/>
+					</div>
+					<div>
+						<label class="fork-field" for="intervention-kind">{t('interventionKindLabel')}</label>
+						<select
+							id="intervention-kind"
+							class="fork-input"
+							disabled={intervening}
+							bind:value={interventionKind}
+						>
+							{#each interventionKinds as kind (kind)}
+								<option value={kind}>{interventionKindLabel(kind)}</option>
+							{/each}
+						</select>
+					</div>
+				</div>
+				{#if interventionKind === 'observation' || interventionKind === 'message'}
+					{#if interventionKind === 'message'}
+						<label class="fork-field" for="iv-speaker">{t('ivSpeakerLabel')}</label>
+						<input
+							id="iv-speaker"
+							class="fork-input"
+							type="text"
+							disabled={intervening}
+							bind:value={ivSpeaker}
+						/>
+					{/if}
+					<label class="fork-field" for="iv-text">{t('ivTextLabel')}</label>
+					<textarea
+						id="iv-text"
+						class="fork-input"
+						rows="2"
+						disabled={intervening}
+						bind:value={ivText}></textarea>
+				{:else if interventionKind === 'lend' || interventionKind === 'sell_property'}
+					{#if interventionKind === 'sell_property'}
+						<label class="fork-field" for="iv-property">{t('ivPropertyIdLabel')}</label>
+						<input
+							id="iv-property"
+							class="fork-input"
+							type="text"
+							disabled={intervening}
+							bind:value={ivPropertyId}
+						/>
+					{/if}
+					<div class="fork-input-row">
+						<div>
+							<label class="fork-field" for="iv-from">{t('ivFromLabel')}</label>
+							<input
+								id="iv-from"
+								class="fork-input"
+								type="text"
+								disabled={intervening}
+								bind:value={ivFrom}
+							/>
+						</div>
+						<div>
+							<label class="fork-field" for="iv-to">{t('ivToLabel')}</label>
+							<input
+								id="iv-to"
+								class="fork-input"
+								type="text"
+								disabled={intervening}
+								bind:value={ivTo}
+							/>
+						</div>
+					</div>
+					{#if interventionKind === 'lend'}
+						<div class="fork-input-row">
+							<div>
+								<label class="fork-field" for="iv-amount">{t('ivAmountLabel')}</label>
+								<input
+									id="iv-amount"
+									class="fork-input"
+									type="number"
+									min="1"
+									step="1"
+									disabled={intervening}
+									bind:value={ivAmount}
+								/>
+							</div>
+							<div>
+								<label class="fork-field" for="iv-due">{t('ivDueTickLabel')}</label>
+								<input
+									id="iv-due"
+									class="fork-input"
+									type="number"
+									min="0"
+									step="1"
+									disabled={intervening}
+									bind:value={ivDueTick}
+								/>
+							</div>
+						</div>
+					{:else}
+						<label class="fork-field" for="iv-price">{t('ivPriceLabel')}</label>
+						<input
+							id="iv-price"
+							class="fork-input"
+							type="number"
+							min="0"
+							step="1"
+							disabled={intervening}
+							bind:value={ivPrice}
+						/>
+					{/if}
+				{:else if interventionKind === 'repay' || interventionKind === 'overdue'}
+					<label class="fork-field" for="iv-loan">{t('ivLoanIdLabel')}</label>
+					<input
+						id="iv-loan"
+						class="fork-input"
+						type="text"
+						disabled={intervening}
+						bind:value={ivLoanId}
+					/>
+					{#if interventionKind === 'repay'}
+						<label class="fork-field" for="iv-amount">{t('ivAmountLabel')}</label>
+						<input
+							id="iv-amount"
+							class="fork-input"
+							type="number"
+							min="1"
+							step="1"
+							disabled={intervening}
+							bind:value={ivAmount}
+						/>
+					{/if}
+				{:else if interventionKind === 'hire'}
+					<div class="fork-input-row">
+						<div>
+							<label class="fork-field" for="iv-from">{t('ivFromLabel')}</label>
+							<input
+								id="iv-from"
+								class="fork-input"
+								type="text"
+								disabled={intervening}
+								bind:value={ivFrom}
+							/>
+						</div>
+						<div>
+							<label class="fork-field" for="iv-to">{t('ivToLabel')}</label>
+							<input
+								id="iv-to"
+								class="fork-input"
+								type="text"
+								disabled={intervening}
+								bind:value={ivTo}
+							/>
+						</div>
+					</div>
+					<div class="fork-input-row">
+						<div>
+							<label class="fork-field" for="iv-job">{t('ivJobIdLabel')}</label>
+							<input
+								id="iv-job"
+								class="fork-input"
+								type="text"
+								disabled={intervening}
+								bind:value={ivJobId}
+							/>
+						</div>
+						<div>
+							<label class="fork-field" for="iv-wage">{t('ivWageLabel')}</label>
+							<input
+								id="iv-wage"
+								class="fork-input"
+								type="number"
+								min="1"
+								step="1"
+								disabled={intervening}
+								bind:value={ivWage}
+							/>
+						</div>
+						<div>
+							<label class="fork-field" for="iv-period">{t('ivPayEveryLabel')}</label>
+							<input
+								id="iv-period"
+								class="fork-input"
+								type="number"
+								min="1"
+								step="1"
+								disabled={intervening}
+								bind:value={ivPayEvery}
+							/>
+						</div>
+					</div>
+				{:else if interventionKind === 'fire'}
+					<label class="fork-field" for="iv-job">{t('ivJobIdLabel')}</label>
+					<input
+						id="iv-job"
+						class="fork-input"
+						type="text"
+						disabled={intervening}
+						bind:value={ivJobId}
+					/>
+				{/if}
+				{#if interventionError}
+					<p class="state-error" role="alert">{interventionError}</p>
+				{/if}
+				<div class="fork-actions">
+					<button
+						class="ghost-btn"
+						type="button"
+						disabled={intervening}
+						onclick={closeIntervention}
+					>
+						{t('cancel')}
+					</button>
+					<button
+						class="primary-btn"
+						type="button"
+						disabled={intervening || !interventionTickValid}
+						onclick={() => void submitIntervention()}
+					>
+						{intervening ? t('interventionCreating') : t('interventionCreate')}
 					</button>
 				</div>
 			</div>
@@ -1800,7 +2467,8 @@
 		letter-spacing: 0;
 	}
 
-	.fork-open {
+	.fork-open,
+	.intervene-open {
 		height: 24px;
 		padding: 0 7px;
 		border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
@@ -1812,7 +2480,8 @@
 		text-transform: none;
 	}
 
-	.fork-open:disabled {
+	.fork-open:disabled,
+	.intervene-open:disabled {
 		opacity: 0.45;
 		cursor: not-allowed;
 	}
@@ -2683,7 +3352,7 @@
 		display: grid;
 		grid-template-columns: 1.05fr 0.95fr;
 		gap: 16px;
-		flex: 1;
+		flex: none;
 		min-height: 0;
 	}
 
@@ -3293,6 +3962,81 @@
 		background: rgba(3, 6, 12, 0.72);
 		-webkit-backdrop-filter: blur(4px);
 		backdrop-filter: blur(4px);
+	}
+
+	.run-actions {
+		display: flex;
+		gap: 6px;
+	}
+
+	.intervention-modal {
+		max-height: min(88vh, 720px);
+		overflow-y: auto;
+		width: min(560px, calc(100vw - 32px));
+	}
+
+	.intervention-modal .fork-input {
+		width: 100%;
+	}
+
+	.intervention-modal .fork-input-row {
+		align-items: flex-start;
+	}
+
+	.intervention-modal .fork-input-row > div {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.intervention-modal textarea.fork-input {
+		height: auto;
+		min-height: 64px;
+		padding: 8px 10px;
+		resize: vertical;
+	}
+
+	.society-card {
+		flex: none;
+	}
+
+	.society-grid {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 16px;
+		margin-top: 10px;
+	}
+
+	.society-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		align-items: baseline;
+		margin-top: 6px;
+		font: 500 12px/1.35 var(--font-ui);
+		color: var(--muted);
+	}
+
+	.society-row code {
+		font: 600 11px/1.2 var(--font-mono);
+		color: var(--text);
+	}
+
+	.society-row em,
+	.society-intervention {
+		font: 500 11px/1.4 var(--font-mono);
+		font-style: normal;
+		color: var(--faint);
+	}
+
+	.society-intervention {
+		margin: 8px 0 0;
+		color: var(--text);
+	}
+
+	@media (max-width: 920px) {
+		.society-grid {
+			grid-template-columns: 1fr;
+		}
 	}
 
 	.fork-modal {

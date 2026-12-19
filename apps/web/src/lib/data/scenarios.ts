@@ -49,6 +49,21 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
 			{ id: 'bruno', name: 'Bruno', roleKey: 'roleBruno', avatar: '/avatars/bruno.svg' },
 			{ id: 'cora', name: 'Cora', roleKey: 'roleCora', avatar: '/avatars/cora.svg' }
 		]
+	},
+	'harbor-works': {
+		id: 'harbor-works',
+		nameKey: 'scenarioHarborWorks',
+		spatial: false,
+		seed: 77,
+		lastTick: 8,
+		branches: ['steady', 'layoff'],
+		defaultBranch: 'steady',
+		responderAgentId: 'ines',
+		agents: [
+			{ id: 'ines', name: 'Inês', roleKey: 'roleInes', avatar: '/avatars/ines.svg' },
+			{ id: 'tomas', name: 'Tomás', roleKey: 'roleTomas', avatar: '/avatars/tomas.svg' },
+			{ id: 'lia', name: 'Lia', roleKey: 'roleLia', avatar: '/avatars/lia.svg' }
+		]
 	}
 };
 

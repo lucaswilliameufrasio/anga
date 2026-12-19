@@ -24,6 +24,7 @@
 	import AuthChip from '#lib/components/AuthChip.svelte';
 	import CityScene from '#lib/components/CityScene.svelte';
 	import ParticipantComposer from '#lib/components/ParticipantComposer.svelte';
+	import ParticipantSlot from '#lib/components/ParticipantSlot.svelte';
 	import Inspector from '#lib/components/Inspector.svelte';
 	import Timeline from '#lib/components/Timeline.svelte';
 
@@ -86,6 +87,9 @@
 	const effectiveSelectedId = $derived(lockedResidentId ?? selectedId);
 	const selectedResident = $derived(residentById(effectiveSelectedId));
 	const snapshot = $derived(tick !== null ? (checkpoints[tick]?.snapshot ?? null) : null);
+	const currentSnapshot = $derived(
+		runState ? (checkpoints[runState.current_tick]?.snapshot ?? snapshot) : snapshot
+	);
 	const view = $derived(snapshot ? buildResidentView(effectiveSelectedId, snapshot) : null);
 
 	const markers = $derived(
@@ -217,6 +221,12 @@
 			status = 'ready';
 		} catch (error) {
 			if (error instanceof EngineError) {
+				if (error.status === 403 && isParticipant) {
+					runState = null;
+					checkpoints = [];
+					status = 'empty';
+					return;
+				}
 				engineError = { engine: error.engine, message: error.message };
 			} else {
 				engineError = { engine, message: String(error) };
@@ -445,6 +455,18 @@
 				showLabLink={!isParticipant}
 			>
 				{#if isParticipant && runState && tick !== null}
+					<ParticipantSlot
+						{locale}
+						{engine}
+						{runId}
+						agentId={effectiveSelectedId}
+						currentTick={runState.current_tick}
+						completed={runState.completed}
+						slots={currentSnapshot?.slots ?? []}
+						onupdated={async () => {
+							await load(true);
+						}}
+					/>
 					<ParticipantComposer
 						{locale}
 						{engine}

@@ -39,6 +39,7 @@ import {
 	isLoopbackHostname
 } from '../src/lib/server/auth.js';
 import { AuthConfigError, getAuthConfig } from '../src/lib/server/config.js';
+import { refreshTokenSetOnce } from '../src/lib/server/refresh.js';
 
 const SECRET = 'test-session-secret-at-least-32-characters-long';
 
@@ -481,6 +482,90 @@ test('stream projection filters entries but preserves pagination cursors', () =>
 	);
 });
 
+test('participant projections keep only own slot and hide intervention metadata', () => {
+	const run = {
+		version: 1,
+		run_id: 'r',
+		scenario: 'harbor-works',
+		branch: 'steady',
+		seed: 77,
+		ticks_per_day: 1,
+		last_tick: 8,
+		current_tick: 2,
+		completed: false,
+		parent_run_id: 'parent',
+		fork_tick: 2,
+		intervention: { id: 'iv', actor: 'admin', origin: 'lab', event: { tick: 3 } },
+		agents: [
+			{ agent_id: 'tomas', balance: 500, persona: 'p' },
+			{ agent_id: 'ines', balance: 5600, persona: 'q' }
+		],
+		slots: [
+			{ agent_id: 'tomas', controller: 'part-1', claimed_tick: 1 },
+			{ agent_id: 'ines', controller: 'part-2', claimed_tick: 2 }
+		]
+	};
+	const filteredRun = filterRunView(run, 'tomas');
+	assert.deepEqual(filteredRun.agents, [{ agent_id: 'tomas', balance: 500, persona: 'p' }]);
+	assert.deepEqual(filteredRun.slots, [
+		{ agent_id: 'tomas', controller: 'part-1', claimed_tick: 1 }
+	]);
+	assert.equal(filteredRun.intervention, null);
+
+	const snapshot = filterSnapshot(
+		{
+			...run,
+			jobs: [{ job_id: 'baker', employer_id: 'ines', employee_id: 'tomas' }],
+			properties: [{ property_id: 'cart', title: 'Cart', owner_id: 'tomas' }],
+			slots: run.slots,
+			memories: [],
+			beliefs: [],
+			relationships: [],
+			perceptions: [],
+			memory_evidence: [],
+			memory_unpins: [],
+			profiles: [],
+			emotions: [],
+			reflection_sources: [],
+			events: []
+		},
+		'tomas'
+	);
+	assert.deepEqual(snapshot.jobs, [{ job_id: 'baker', employer_id: 'ines', employee_id: 'tomas' }]);
+	assert.deepEqual(snapshot.properties, [
+		{ property_id: 'cart', title: 'Cart', owner_id: 'tomas' }
+	]);
+	assert.deepEqual(snapshot.slots, [{ agent_id: 'tomas', controller: 'part-1', claimed_tick: 1 }]);
+	assert.equal(snapshot.intervention, null);
+
+	const ownSlot = filterStreamEntry(
+		{
+			version: 1,
+			run_id: 'r',
+			seq: 3,
+			tick: 2,
+			kind: 'event',
+			payload: { id: 'slot_claim_tomas_1', kind: 'slot_claim', agent_id: 'tomas' }
+		},
+		'tomas'
+	);
+	assert.equal(ownSlot.payload.kind, 'slot_claim');
+	assert.equal(
+		filterStreamEntry(
+			{
+				version: 1,
+				run_id: 'r',
+				seq: 4,
+				tick: 2,
+				kind: 'event',
+				payload: { id: 'slot_claim_ines_2', kind: 'slot_claim', agent_id: 'ines' }
+			},
+			'tomas'
+		),
+		null
+	);
+});
+
 test('origin and loopback helpers enforce local and OIDC boundaries', () => {
 	assert.equal(isLoopbackHostname('127.0.0.1'), true);
 	assert.equal(isLoopbackHostname('localhost'), true);
@@ -714,4 +799,30 @@ test('config parsing defaults to local mode and validates OIDC variables', () =>
 			assert.equal(config.scopes, 'openid profile email');
 		}
 	);
+});
+
+test('concurrent refresh exchanges are single-flighted, later reuse still calls issuer', async () => {
+	let calls = 0;
+	/** @type {(value: any) => void} */
+	let release = () => {};
+	const exchange = async () => {
+		calls += 1;
+		return await new Promise((resolve) => {
+			release = resolve;
+		});
+	};
+	const config = { issuer: 'https://issuer.example' };
+	const first = refreshTokenSetOnce(config, 'token-1', exchange);
+	const second = refreshTokenSetOnce(config, 'token-1', exchange);
+	assert.equal(calls, 1);
+	const tokens = { accessToken: 'a', idToken: 'i', refreshToken: 'token-2' };
+	release(tokens);
+	assert.deepEqual(await first, tokens);
+	assert.deepEqual(await second, tokens);
+	const later = refreshTokenSetOnce(config, 'token-1', async () => {
+		calls += 1;
+		return tokens;
+	});
+	await later;
+	assert.equal(calls, 2);
 });

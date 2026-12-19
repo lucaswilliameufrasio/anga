@@ -581,8 +581,54 @@ state digests on Python and Rust (`9895224d…`).
   session); `make test` (backend parity including commands, scenarios,
   branch-changing forks) passed; `make web-e2e` 6 local + 4 OIDC tests passed.
 
+### Slice 11 — society: jobs, property, slots, interventions and real Muira UI (2026-12-19)
+
+- **Engine contract** (Python + Rust parity): `harbor-works` non-spatial
+  economy scenario (`steady`/`layoff`, 8 ticks, Inês/Tomás/Lia) with validated
+  `jobs`/`properties`, automatic wage scheduling, `hire`/`fire`/`wage`/
+  `sell_property` events, protected property sales and direct memories; new
+  tables in `database/society.sql` (`run_jobs`, `run_properties`, `run_slots`,
+  intervention columns on `runs`). Snapshot includes `jobs`, `properties` and
+  active `slots`. `POST /runs/{id}/slots/claim|release` implements controller
+  conflicts, idempotency, completed-run rules, slot events/stream/checkpoint
+  updates and fork restore. `POST /runs/{id}/interventions` creates labeled
+  fork runs with actor/origin/tick/event provenance, idempotency/conflict/
+  validation rules, parent immutability and inherited provenance; fork, slots,
+  economy and intervention state persist across restarts.
+- **Web**: Lab adds Harbor Works scenario catalog/agents with original pixel
+  SVG avatars, a responsive society panel (jobs/properties/slots/provenance,
+  scrolling main instead of overlapping cards), and an `Intervir` modal that
+  injects one named event into a paired fork with focus trap/Escape handling.
+  Jandaia adds the participant slot panel (claim + `Devolver controle` via
+  `POST /api/participant/hand-back`), BFF slot routes force `controller` to
+  the session `sub` and reject foreign `agent_id`, participant projections
+  keep only own slots and hide intervention metadata. Concurrent refresh
+  exchanges are single-flighted (`src/lib/server/refresh.js`) so parallel
+  requests do not revoke the refresh-token family.
+- **Real local Muira UI validation**: disposable DB + ephemeral Muira backend
+  on loopback + real Vue frontend + Angá OIDC server were driven through
+  `/setup` (super-admin + TOTP enrollment/recovery codes), real client
+  registration, login with TOTP/recovery second factor, consent screen,
+  `/admin/members` with MFA session, admin CRUD, refresh rotation + reuse
+  rejection, step-up, logout and post-logout refresh revocation (ephemeral DB:
+  2 refresh tokens, 2 revoked). Cleanup removed ephemeral services/DB; user's
+  local Muira service untouched.
+- **Validation**: `npm test` 14/14 unit tests; `make check` passed Python/Rust
+  fmt/clippy/tests/ty and web check/lint/build including society parity,
+  slots, interventions and restart persistence; `make web-e2e` passed 7 local
+  tests (3 hardening + 4 live including Harbor Works/intervention) + 4 OIDC
+  tests (including slot claim/hand-back); `make web-container-check` passed
+  (`runtime ok`); `japu verify` PASS exit 0 for `/`, `/lab`,
+  `/auth/signed-out` and `/auth/denied` (contrast indeterminate reported
+  separately: 52/50/50, 33/33/33, 4/4/4, 4/4/4); no leftover ports or
+  containers.
+
 ## Remaining work
 
-No open work from the design-system, hardening, scenario/fork or auth
-follow-up tracks. Further society phases (jobs, property, economy, family,
-education, health, elections, etc.) are tracked in [jandaia.md](jandaia.md).
+No open work from the design-system, hardening, scenario/fork, auth,
+participant-command or Phase 13–14 society/control tracks. Further roadmap
+phases (world needs/time/movement/pixel art, paired/mixed ownership and
+telemetry, family/education/health/elections/religion/disasters/reputation/
+culture, semantic embeddings, model budgets/policy snapshots, LISTEN/NOTIFY
+streaming and reproducible distribution) are tracked in
+[jandaia.md](jandaia.md).

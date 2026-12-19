@@ -3,9 +3,11 @@
 An open-source cognitive engine for comparing Python and Rust agents in the
 same social simulation. **Jandaia** is its first society.
 
-**Phases 1–10 — replay, owner-scoped memory, deterministic cognition/appraisal,
-tick runtime, checkpoints, model providers/cassettes, persisted agent profiles,
-automatic tick replies and a live WebSocket stream.** Start with
+**Phases 1–10 and 13–14 — replay, owner-scoped memory, deterministic
+cognition/appraisal, tick runtime, checkpoints, model providers/cassettes,
+persisted agent profiles, automatic tick replies, a live WebSocket stream, and
+the society/economy controls (jobs, property, wages, participant slots and
+administrator interventions).** Start with
 [The Forgotten Debt](packages/scenarios/forgotten-debt.json): can Carlos
 distinguish a payment he received from one Maria merely heard about?
 
@@ -50,6 +52,14 @@ PostgreSQL 19 + pgvector 1.0.0 stores:
 - **Phase 10:** WebSocket live stream at `/runs/{id}/stream/ws` with ready and
   paginated entries frames, history replay, live tick updates, ping/pong and
   close codes, matching the HTTP stream payloads in both engines.
+- **Phases 13–14:** yet another non-spatial scenario, `harbor-works`
+  (`steady`/`layoff`), adds validated jobs/properties, automatic scheduled
+  wages, `hire`/`fire`/`sell_property` events, protected property sales and
+  deterministic memories for both engines; explicit participant slots
+  (`/slots/claim`, `/slots/release`) with conflict/idempotency rules, fork
+  restore and labeled `slot_claim`/`slot_release` events; administrator
+  intervention forks (`/interventions`) recording actor, origin and tick
+  without touching the parent; and participant hand-back through the BFF.
 
 The embedder is a dependency-free lexical baseline for offline parity; it is
 not a semantic model. No provider keys or paid inference are used. See
@@ -76,10 +86,10 @@ runs only the Rust/Python checks and integration suite. Public GitHub Actions
 
 Each session creates two disposable PostgreSQL 19 stores with pgvector 1.0.0.
 Data survives requests, not launcher shutdown. `make test` runs the build and
-the Phase 1–9 integration suites on dynamically allocated loopback ports; it
-restarts both engines and compares persisted memory, cognition, appraisal,
-run, checkpoint, stream, fork, cassette, model-profile/usage and automatic
-dialogue snapshots. Model tests start a local fake OpenAI-compatible server;
+the Phase 1–10 and 13–14 integration suites on dynamically allocated loopback
+ports; it restarts both engines and compares persisted memory, cognition,
+appraisal, run, checkpoint, stream, fork, cassette, model-profile/usage,
+automatic dialogue and society/slot/intervention snapshots. Model tests start a local fake OpenAI-compatible server;
 no external keys or paid calls are used.
 
 With `make local` running, use a second terminal with jq and curl:
@@ -107,9 +117,12 @@ directly):
   digests, divergence count, dialogue/evidence card, runs table, stream feed,
   replay/`ao vivo` WebSocket toggle, JSON export and empty/error/partial
   states. Experiments support the spatial **Forgotten Debt** scenario
-  (Jandaia residents) and the non-spatial **Escrow Relay** scenario (Ada,
-  Bruno and Cora; no city/Jandaia links), with scenario and branch selection
-  when creating a run.
+  (Jandaia residents), the non-spatial **Escrow Relay** scenario (Ada, Bruno
+  and Cora; no city/Jandaia links) and the non-spatial economy **Harbor
+  Works** scenario (Inês, Tomás and Lia; jobs, property and wages), with
+  scenario and branch selection when creating a run. The lab also shows a
+  society panel (jobs, properties, slots, intervention provenance) and an
+  `Intervir` dialog that injects one named event into a labeled fork pair.
 - Workspace switches carry `engine`, `run`, `tick`, `resident`, `mode` and
   `lang` in the URL. If no sample runs exist yet, the UI offers
   `Preparar experimento`, which idempotently creates `fd-receipt-py`,
@@ -127,6 +140,9 @@ directly):
   preserve parity with the parent checkpoint; branch-changing forks keep the
   parent state up to the fork tick and apply the target branch's future events
   (rumor@5 → receipt reaches the uninterrupted receipt tick-10 state).
+  `Intervir` creates a labeled intervention fork pair with `actor`, `origin`,
+  fork tick and the injected event; the original run is never modified and the
+  run list marks intervention runs.
 
 ```sh
 # terminal 1: engines + disposable PostgreSQL stores (:8101 Python, :8102 Rust)
@@ -161,7 +177,10 @@ HttpOnly session cookie, no tokens in the browser) and a membership JSON file
 mapping `sub` to `evaluator` or `participant` (bound resident + allowed run
 IDs). Participants only reach Jandaia for their resident; the proxy and
 WebSocket boundary filter snapshots/streams to their own agent, hide model
-profiles and digests, reject mutations (`403`) and redirect `/lab`. Set
+profiles, digests and intervention metadata, reject mutations (`403`) and
+redirect `/lab`. Participants can claim/release their resident slot and use
+`Devolver controle` (`POST /api/participant/hand-back`) to release it and
+revoke the run grant immediately. Set
 `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI`,
 `SESSION_SECRET`, `ANGA_MEMBERSHIP_FILE` (or `ANGA_MEMBERSHIP_DB` for the
 SQLite store), `ORIGIN` (and optionally `OIDC_SCOPES`); see
@@ -169,8 +188,9 @@ SQLite store), `ORIGIN` (and optionally `OIDC_SCOPES`); see
 format and evidence. Evaluators with step-up MFA manage members at
 `/admin/members`; sessions slide from an encrypted rotating refresh cookie.
 `make web-e2e` also runs the OIDC Playwright flow (admin/MFA, refresh rotation
-and reuse rejection, participant restrictions, commands) against a local fake
-issuer.
+and reuse rejection, participant restrictions, commands, slot claim and
+hand-back) against a local fake issuer; concurrent refreshes are
+single-flighted in the BFF.
 
 Containerised web client (Linux; engines run on host loopback or point the
 URLs at reachable engines):
@@ -206,8 +226,10 @@ adds `/agents/profile`, `/agents/profile/query`, `/emotions/appraise` and
 Phase 7 adds `POST /runs/{id}/agents/{agent}/respond`; Phase 8 adds
 `.../model-profile`, `.../model-profile/query`, `.../reply` and
 `/runs/{id}/models/usage`; Phase 10 adds the
-`WS /runs/{id}/stream/ws?after_seq=N` live stream. Request fields, status codes
-and response fields are specified in [contract.md](docs/contract.md) and
+`WS /runs/{id}/stream/ws?after_seq=N` live stream; Phases 13–14 add
+`POST /runs/{id}/commands`, `/slots/claim`, `/slots/release` and
+`/interventions`. Request fields, status codes and response fields are
+specified in [contract.md](docs/contract.md) and
 [websocket.md](docs/websocket.md).
 The Python graph uses LangGraph
 and LangChain Core; the Rust service uses Axum/Tokio and Rig's cosine metric

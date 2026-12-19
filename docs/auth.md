@@ -186,14 +186,14 @@ deployment. Local mode remains unauthenticated loopback-only.
 
 ## Validation and evidence
 
-- Unit tests: `cd apps/web && npm test` (`node --test tests`, 12 passing)
+- Unit tests: `cd apps/web && npm test` (`node --test tests`, 14 passing)
   cover token signing/tamper/expiry, cookie attributes, `returnTo`
   sanitization, membership parsing/deny-by-default, JSON-file and SQLite
   membership stores, encrypted refresh token roundtrip/tamper/expiry, all
   projection fields, stream cursor preservation, origin/loopback checks,
-  session/membership/MFA authentication and OIDC config validation.
-  `make web-check` runs these with Svelte check, Prettier/ESLint and the
-  adapter-node build.
+  session/membership/MFA authentication and OIDC config validation, plus
+  participant slot/intervention projections. `make web-check` runs these with
+  Svelte check, Prettier/ESLint and the adapter-node build.
 - Playwright OIDC E2E: `make web-e2e` runs the existing local live tests plus
   `e2e/oidc.spec.ts` against a real `server.js` in `AUTH_MODE=oidc` and a local
   fake OIDC issuer (`e2e/fake-idp.mjs`) that signs real RS256 tokens and
@@ -204,23 +204,25 @@ deployment. Local mode remains unauthenticated loopback-only.
   session renewal, participant Jandaia layout lock/API filtering/mutation
   denial/WS filtering, participant message/transfer commands and own-agent
   enforcement, and WS rejection for unassigned runs.
-- Real local Muira validation (2026-12-19): against the locally cloned and
-  running Muira issuer (`https://ursoc.tailb475ac.ts.net:8444`, discovery +
-  JWKS + authorization/token endpoints), with a disposable test client/user
-  and pre-granted consent in the local dev database. `GET /auth/login` reached
-  real Muira discovery; Muira's choose-account redirect carried the BFF
-  `state`/PKCE/nonce and, after following its `from` (`prompt=none`, the same
-  step the frontend's "continue as" action performs), issued a real code.
-  The callback exchanged it at Muira `/oauth/token`, verified the real RS256
-  ID token via JWKS and created a session mapped to the test `sub`; evaluator
-  baseline runs were seeded through the authenticated proxy; changing the
-  membership file to participant `carlos` filtered checkpoint/state data and
-  rejected `advance` with `403`; a real authenticated WebSocket connected and
-  returned filtered frames; logout cleared the session (`401`). The local
-  Muira frontend was not running, so its choose-account/consent screens were
-  represented by the pre-authorized consent row and following the `from` URL;
-  all protocol endpoints and tokens were the real local Muira. Test rows were
-  removed afterwards.
+- Real local Muira validation (2026-12-19, protocol + UI): against a
+  disposable database and ephemeral Muira backend (`127.0.0.1:19898`) with
+  the real Muira Vue frontend (`127.0.0.1:5173`) and an Angá OIDC server
+  (`127.0.0.1:3002`), driven by Playwright. First validation used the running
+  local Muira issuer (`https://ursoc.tailb475ac.ts.net:8444`) for discovery +
+  JWKS + authorization/token endpoints, choose-account redirect/`from`,
+  callback exchange, RS256 verification, filtered participant state/WS and
+  logout. The UI validation then completed Muira `/setup` (super-admin +
+  TOTP enrollment and recovery codes), registered a real Angá client with
+  redirect `http://127.0.0.1:3002/auth/callback`, logged in through
+  `/login` with a TOTP/recovery second factor, granted consent on the real
+  consent screen, and reached `/admin/members` with `user.mfa=true`.
+  Through that session it exercised admin membership create/list/delete,
+  refresh rotation with reuse rejection (`401 refresh_failed`, valid session
+  preserved), step-up `/auth/step-up` (already-MFA exchange), logout, and
+  revoked/rotated refresh failure after logout (ephemeral Muira DB showed two
+  refresh tokens, both revoked). Ephemeral backend/frontend, temporary
+  database and test rows were removed afterwards; the user's local Muira
+  service was not modified.
 - Negative startup checks: `AUTH_MODE=local HOST=0.0.0.0 node server.js` exits
   1 explaining loopback-only local mode; `AUTH_MODE=oidc` without required
   variables exits 1 naming the missing configuration.
@@ -230,8 +232,12 @@ single-writer shared storage rather than a clustered database service (use one
 web instance or shared volume); revocation/membership changes apply on the
 next request/upgrade and there is no central session denylist, though rotating
 `SESSION_SECRET` invalidates all sessions and refresh reuse revokes the token
-family; step-up MFA depends on the issuer honoring `acr_values=mfa` and
-returning `amr` containing `mfa`; the Lab remains evaluator-only; participant
-commands cover messages/transfers at active ticks without model auto-replies,
-jobs or property; TLS termination and operations are documented in
-[deploy.md](deploy.md).
+family; concurrent refreshes within one server process are single-flighted
+(`src/lib/server/refresh.js`) so parallel requests do not trigger rotation
+reuse, while multiple web instances still need a shared store/coordinator;
+step-up MFA depends on the issuer honoring `acr_values=mfa` and returning
+`amr` containing `mfa`; the Lab remains evaluator-only; participant commands
+cover messages/transfers at active ticks and slot claim/hand-back, without
+model auto-replies; engine slots record active control but commands are
+gated at the BFF membership boundary; TLS termination and operations are
+documented in [deploy.md](deploy.md).

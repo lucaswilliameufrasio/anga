@@ -532,4 +532,70 @@ test('participant commands: own agent only, message and transfer', async ({ page
 	await page.locator('#participant-amount').fill('999999999');
 	await page.locator('.composer .send').click();
 	await expect(page.locator('.composer .feedback.error')).toContainText('Transferência recusada');
+
+	// Participant slot claim: server owns the controller identity and rejects spoofing.
+	await expect(page.locator('.slot')).toContainText('Nenhum posto assumido');
+	await page.locator('.slot .claim').click();
+	await expect(page.locator('.slot .state')).toContainText('Posto de carlos assumido no tick 1.');
+	const claimRetry = await apiPost<{ controller: string; status: string }>(
+		page.request,
+		'python',
+		`runs/${commandRun}/slots/claim`,
+		{
+			version: 1,
+			run_id: commandRun,
+			agent_id: 'carlos',
+			controller: 'spoofed-controller'
+		}
+	);
+	expect(claimRetry.status).toBe(200);
+	expect(claimRetry.data.status).toBe('claimed');
+	expect(claimRetry.data.controller).toBe('sub-participant');
+	const forgedAgent = await apiPost(page.request, 'python', `runs/${commandRun}/slots/claim`, {
+		version: 1,
+		run_id: commandRun,
+		agent_id: 'joao',
+		controller: 'sub-participant'
+	});
+	expect(forgedAgent.status).toBe(403);
+	expect((forgedAgent.data as { error?: string }).error).toBe('agent_forbidden');
+
+	// Hand back control: releases the engine slot and revokes the run grant immediately.
+	let handBackBody: { released: boolean; slot_released: boolean; runs: string[] } | null = null;
+	await page.route('**/api/participant/hand-back', async (route) => {
+		const response = await route.fetch();
+		handBackBody = (await response.json()) as {
+			released: boolean;
+			slot_released: boolean;
+			runs: string[];
+		};
+		await route.fulfill({ response, json: handBackBody });
+	});
+	await page.locator('.slot .handback').click();
+	await expect(page).toHaveURL(new RegExp(`^${BASE_URL}/$`));
+	expect(handBackBody).not.toBeNull();
+	expect(handBackBody!.released).toBe(true);
+	expect(handBackBody!.slot_released).toBe(true);
+	expect(handBackBody!.runs).not.toContain(commandRun);
+	await page.unroute('**/api/participant/hand-back');
+	const afterHandBack = await apiPost(page.request, 'python', `runs/${commandRun}/state`, {
+		version: 1,
+		run_id: commandRun
+	});
+	expect(afterHandBack.status).toBe(403);
+	const afterHandBackCommand = await apiPost(
+		page.request,
+		'python',
+		`runs/${commandRun}/commands`,
+		{
+			version: 1,
+			run_id: commandRun,
+			command_id: 'cmd-after-handback',
+			agent_id: 'carlos',
+			kind: 'say',
+			to: 'joao',
+			text: 'should be rejected'
+		}
+	);
+	expect(afterHandBackCommand.status).toBe(403);
 });

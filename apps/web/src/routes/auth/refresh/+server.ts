@@ -1,5 +1,6 @@
 import type { RequestHandler } from './$types';
 import { getAuthConfig, refreshTokenSet, verifyIdToken } from '#lib/server/oidc';
+import { refreshTokenSetOnce } from '#lib/server/refresh.js';
 import { isAllowedOrigin } from '#lib/server/auth.js';
 import { resolveMembershipFromConfig } from '#lib/server/membership-store.js';
 import {
@@ -38,7 +39,7 @@ export const POST: RequestHandler = async ({ request }) => {
 	if (!refresh) return json({ error: 'invalid_refresh' }, 401, clearHeaders);
 
 	try {
-		const tokens = await refreshTokenSet(config, refresh.token);
+		const tokens = await refreshTokenSetOnce(config, refresh.token, refreshTokenSet);
 		const identity = await verifyIdToken(tokens.idToken, config, null);
 		if (identity.sub !== refresh.sub) throw new Error('refresh subject mismatch');
 		const membership = resolveMembershipFromConfig(config, identity.sub);

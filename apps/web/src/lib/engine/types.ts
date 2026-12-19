@@ -9,6 +9,13 @@ export interface RunAgent {
 	persona: string;
 }
 
+export interface RunIntervention {
+	id: string;
+	actor: string;
+	origin: string;
+	event: Record<string, unknown>;
+}
+
 export interface RunView {
 	version: number;
 	run_id: string;
@@ -21,7 +28,31 @@ export interface RunView {
 	completed: boolean;
 	parent_run_id: string | null;
 	fork_tick: number | null;
+	intervention: RunIntervention | null;
 	agents: RunAgent[];
+}
+
+export interface JobRow {
+	job_id: string;
+	employer_id: string;
+	employee_id: string;
+	wage: number;
+	pay_every: number;
+	started_tick: number;
+	ended_tick: number | null;
+	status: 'active' | 'ended';
+}
+
+export interface PropertyRow {
+	property_id: string;
+	title: string;
+	owner_id: string;
+}
+
+export interface SlotRow {
+	agent_id: string;
+	controller: string;
+	claimed_tick: number;
 }
 
 export interface MemoryRow {
@@ -81,9 +112,18 @@ export interface Snapshot {
 	ticks_per_day: number;
 	tick: number;
 	agents: RunAgent[];
+	perceptions?: Array<Record<string, unknown>>;
 	memories: MemoryRow[];
+	memory_evidence?: Array<Record<string, unknown>>;
+	memory_unpins?: Array<Record<string, unknown>>;
 	beliefs: BeliefRow[];
 	relationships: RelationshipRow[];
+	profiles?: Array<Record<string, unknown>>;
+	emotions?: Array<Record<string, unknown>>;
+	reflection_sources?: Array<Record<string, unknown>>;
+	jobs?: JobRow[];
+	properties?: PropertyRow[];
+	slots?: SlotRow[];
 	events: SnapshotEvent[];
 	model_profiles: Array<{
 		agent_id: string;

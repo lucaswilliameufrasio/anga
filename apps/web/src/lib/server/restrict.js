@@ -70,6 +70,9 @@ function filterPayload(payload, agentId) {
 	if (isDialogue(payload)) {
 		return dialogueVisibleTo(payload, agentId) ? sanitizeDialogue(payload) : null;
 	}
+	if (payload.kind === 'slot_claim' || payload.kind === 'slot_release') {
+		return payload.agent_id === agentId ? payload : null;
+	}
 	return worldEventVisibleTo(payload, agentId) ? payload : null;
 }
 
@@ -93,7 +96,8 @@ export function filterRunView(runView, agentId) {
 	const agents = Array.isArray(runView.agents)
 		? runView.agents.filter((agent) => isRecord(agent) && agent.agent_id === agentId)
 		: [];
-	return { ...runView, agents };
+	const slots = Array.isArray(runView.slots) ? ownRows(runView.slots, agentId) : [];
+	return { ...runView, agents, slots, intervention: null };
 }
 
 /**
@@ -124,6 +128,8 @@ export function filterSnapshot(snapshot, agentId) {
 		emotions: ownRows(source.emotions, agentId),
 		reflection_sources: ownRows(source.reflection_sources, agentId),
 		model_profiles: [],
+		slots: ownRows(source.slots, agentId),
+		intervention: null,
 		events
 	};
 }

@@ -5,6 +5,7 @@ import type { AuthConfig } from '#lib/server/config.js';
 import type { AuthContext } from '#lib/server/types.js';
 import { resolveMembershipFromConfig } from '#lib/server/membership-store.js';
 import { refreshTokenSet, verifyIdToken } from '#lib/server/oidc';
+import { refreshTokenSetOnce } from '#lib/server/refresh.js';
 import {
 	REFRESH_COOKIE,
 	REFRESH_TTL_SECONDS,
@@ -89,7 +90,7 @@ async function refreshSession(
 		clearCookie(REFRESH_COOKIE, '/', secure)
 	];
 	try {
-		const tokens = await refreshTokenSet(config, refresh.token);
+		const tokens = await refreshTokenSetOnce(config, refresh.token, refreshTokenSet);
 		const identity = await verifyIdToken(tokens.idToken, config, null);
 		if (identity.sub !== refresh.sub) {
 			return { context: null, reason: 'failed', cookies: clear };
