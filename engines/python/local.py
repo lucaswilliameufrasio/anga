@@ -525,6 +525,7 @@ def initialize(db, recordings):
         conn.execute(cast(LiteralString, (ROOT / "database/cognition.sql").read_text()))
         conn.execute(cast(LiteralString, (ROOT / "database/runtime.sql").read_text()))
         conn.execute(cast(LiteralString, (ROOT / "database/society.sql").read_text()))
+        conn.execute(cast(LiteralString, (ROOT / "database/world.sql").read_text()))
         conn.execute(cast(LiteralString, (ROOT / "database/models.sql").read_text()))
         conn.execute(cast(LiteralString, (ROOT / "database/model_ops.sql").read_text()))
         for _, data, reply in recordings:
@@ -3820,6 +3821,321 @@ def verify_society_after_restart(instances, persisted):
         print(f"{engine}: persisted society/slot/intervention state survived restart")
 
 
+def set_path(target, path, value):
+    cursor = target
+    for key in path[:-1]:
+        cursor = cursor[key]
+    cursor[path[-1]] = value
+
+
+def verify_world_validation():
+    from anga_python import world as world_model
+
+    fixture = json.loads((ROOT / "packages/fixtures/world-validation.json").read_text())
+    base = json.loads(
+        (ROOT / "packages/scenarios" / f"{fixture['base']}.json").read_text()
+    )
+    for case in fixture["cases"]:
+        scenario = json.loads(json.dumps(base))
+        if case.get("world_null"):
+            scenario["world"] = None
+        for item in case.get("set", []):
+            set_path(scenario["world"], item["path"], item["value"])
+        if "ticks_per_day" in case:
+            scenario["ticks_per_day"] = case["ticks_per_day"]
+        try:
+            world_model.validate_world(scenario)
+            valid = True
+        except world_model.WorldError:
+            valid = False
+        if valid != case["valid"]:
+            raise AssertionError(f"world validation fixture mismatch: {case['name']}")
+    print(f"python: world validation fixture OK ({len(fixture['cases'])} cases)")
+
+
+def world_resident(snapshot, agent_id):
+    for resident in snapshot["world"]["residents"]:
+        if resident["agent_id"] == agent_id:
+            return resident
+    raise AssertionError(f"missing world resident {agent_id}")
+
+
+def world_summary(snapshot):
+    return {
+        resident["agent_id"]: (
+            resident["place_id"],
+            resident["x"],
+            resident["y"],
+            resident["satiety"],
+            resident["energy"],
+            resident["goal"],
+        )
+        for resident in snapshot["world"]["residents"]
+    }
+
+
+def world_persisted_snapshot(url):
+    return {
+        "qd_ordinary_cp30": post_checkpoint_query(
+            url, checkpoint_query_payload("qd-ordinary", 30)
+        ),
+        "qd_festival_cp30": post_checkpoint_query(
+            url, checkpoint_query_payload("qd-festival", 30)
+        ),
+        "qd_festival_fork_cp30": post_checkpoint_query(
+            url, checkpoint_query_payload("qd-festival-fork", 30)
+        ),
+        "qd_iv_state": post_run_state(url, "qd-iv"),
+        "qd_iv_cp7": post_checkpoint_query(url, checkpoint_query_payload("qd-iv", 7)),
+    }
+
+
+def verify_world(url):
+    parity = {}
+    ordinary = post_run_create(
+        url, run_create_payload("qd-ordinary", "ordinary", "quay-days")
+    )
+    if ordinary["ticks_per_day"] != 24 or ordinary["last_tick"] != 30:
+        raise AssertionError(f"quay-days run metadata mismatch: {ordinary}")
+    start = post_checkpoint_query(url, checkpoint_query_payload("qd-ordinary", 0))
+    world0 = start["snapshot"]["world"]
+    if (
+        world0["clock"] != {"day": 1, "hour": 6, "minute": 0, "phase": "morning"}
+        or world0["minutes_per_tick"] != 60
+        or [place["place_id"] for place in world0["places"]]
+        != ["davi_home", "dock", "market", "noemi_home", "rosa_home", "square"]
+        or world_summary(start["snapshot"])
+        != {
+            "davi": ("davi_home", 10, 1, 80, 70, "idle"),
+            "noemi": ("noemi_home", 1, 6, 70, 60, "idle"),
+            "rosa": ("rosa_home", 1, 1, 55, 85, "idle"),
+        }
+    ):
+        raise AssertionError(f"quay-days initial world mismatch: {world0}")
+    parity["qd_start"] = start
+    post_advance(url, "qd-ordinary", 30)
+    festival = post_run_create(
+        url, run_create_payload("qd-festival", "festival", "quay-days")
+    )
+    if festival["branch"] != "festival":
+        raise AssertionError("quay-days festival run mismatch")
+    post_advance(url, "qd-festival", 30)
+    ordinary30 = post_checkpoint_query(url, checkpoint_query_payload("qd-ordinary", 30))
+    festival30 = post_checkpoint_query(url, checkpoint_query_payload("qd-festival", 30))
+    if world_summary(ordinary30["snapshot"]) != {
+        "davi": ("market", 6, 3, 96, 79, "schedule"),
+        "noemi": (None, 4, 6, 36, 89, "home"),
+        "rosa": ("market", 6, 3, 80, 82, "satiety"),
+    }:
+        raise AssertionError(
+            f"quay-days ordinary ending mismatch: {world_summary(ordinary30['snapshot'])}"
+        )
+    if world_summary(festival30["snapshot"]) != {
+        "davi": ("market", 6, 3, 96, 44, "schedule"),
+        "noemi": (None, 4, 6, 36, 89, "home"),
+        "rosa": ("market", 6, 3, 80, 51, "satiety"),
+    }:
+        raise AssertionError(
+            f"quay-days festival ending mismatch: {world_summary(festival30['snapshot'])}"
+        )
+    if ordinary30["snapshot"]["world"]["clock"] != {
+        "day": 2,
+        "hour": 12,
+        "minute": 0,
+        "phase": "afternoon",
+    }:
+        raise AssertionError("quay-days final clock mismatch")
+    ordinary_events = {
+        event["event_id"]: event for event in ordinary30["snapshot"]["events"]
+    }
+    for event_id in (
+        "depart_davi_1",
+        "arrive_davi_3",
+        "need_rosa_satiety_6",
+        "arrive_rosa_8",
+        "arrive_noemi_18",
+        "need_davi_satiety_24",
+    ):
+        if event_id not in ordinary_events:
+            raise AssertionError(f"quay-days ordinary missing {event_id}")
+    depart = ordinary_events["depart_davi_1"]["payload"]
+    if depart != {
+        "id": "depart_davi_1",
+        "kind": "depart",
+        "tick": 1,
+        "agent": "davi",
+        "from": "davi_home",
+        "to": "market",
+        "reason": "schedule",
+        "visible_to": ["davi"],
+    }:
+        raise AssertionError(f"depart payload mismatch: {depart}")
+    need = ordinary_events["need_rosa_satiety_6"]["payload"]
+    if need["need"] != "satiety" or need["value"] != 31 or need["agent"] != "rosa":
+        raise AssertionError(f"need payload mismatch: {need}")
+    if any(
+        event["event_id"].startswith("festival_")
+        for event in ordinary30["snapshot"]["events"]
+    ):
+        raise AssertionError("ordinary branch replayed festival moves")
+    festival17 = post_checkpoint_query(url, checkpoint_query_payload("qd-festival", 17))
+    if (
+        festival17["snapshot"]["world"]["clock"]["hour"] != 23
+        or {
+            resident["place_id"]
+            for resident in festival17["snapshot"]["world"]["residents"]
+        }
+        != {"square"}
+        or {
+            resident["goal"]
+            for resident in festival17["snapshot"]["world"]["residents"]
+        }
+        != {"scripted"}
+    ):
+        raise AssertionError("festival residents did not gather in the square")
+    festival12 = post_checkpoint_query(url, checkpoint_query_payload("qd-festival", 12))
+    noemi12 = world_resident(festival12["snapshot"], "noemi")
+    if (
+        noemi12["goal"] != "satiety"
+        or noemi12["scripted_to"] != "square"
+        or noemi12["hold_until"] != 17
+    ):
+        raise AssertionError(
+            f"needs should defer, not cancel, scripted move: {noemi12}"
+        )
+    festival_events = {event["event_id"] for event in festival30["snapshot"]["events"]}
+    for event_id in ("festival_rosa", "arrive_rosa_14", "arrive_davi_16"):
+        if event_id not in festival_events:
+            raise AssertionError(f"quay-days festival missing {event_id}")
+    if festival30["state_digest"] == ordinary30["state_digest"]:
+        raise AssertionError("quay-days branches should diverge")
+    parity["qd_ordinary_cp30"] = ordinary30
+    parity["qd_festival_cp30"] = festival30
+    parity["qd_festival_cp12"] = festival12
+
+    # Historical fork restores the world and replays it to the same ending.
+    post_fork(url, fork_payload("qd-festival", "qd-festival-fork", 14))
+    fork14 = post_checkpoint_query(
+        url, checkpoint_query_payload("qd-festival-fork", 14)
+    )
+    parent14 = post_checkpoint_query(url, checkpoint_query_payload("qd-festival", 14))
+    if fork14["state_digest"] != parent14["state_digest"]:
+        raise AssertionError("world fork checkpoint digest mismatch")
+    post_advance(url, "qd-festival-fork", 30)
+    fork30 = post_checkpoint_query(
+        url, checkpoint_query_payload("qd-festival-fork", 30)
+    )
+    if fork30["state_digest"] != festival30["state_digest"]:
+        raise AssertionError("world fork did not reproduce the festival ending")
+
+    # Branch-changing fork: festival moves happen after tick 10, so the world
+    # converges on the festival ending even though the tick-10 notice is absent.
+    post_fork(url, fork_payload("qd-ordinary", "qd-switch", 10, "festival"))
+    post_advance(url, "qd-switch", 30)
+    switch30 = post_checkpoint_query(url, checkpoint_query_payload("qd-switch", 30))
+    if world_summary(switch30["snapshot"]) != world_summary(festival30["snapshot"]):
+        raise AssertionError("branch-changing fork world mismatch")
+    parity["qd_switch_cp30"] = switch30
+
+    # Interventions may inject move events; the parent never changes.
+    before_parent = post_checkpoint_query(
+        url, checkpoint_query_payload("qd-ordinary", 30)
+    )
+    move = {
+        "tick": 3,
+        "id": "send_noemi_dock",
+        "kind": "move",
+        "agent": "noemi",
+        "place": "dock",
+        "until_tick": 8,
+        "visible_to": ["noemi"],
+    }
+    iv = post_intervention(
+        url,
+        intervention_payload(
+            "qd-ordinary", "iv-dock", "qd-iv", 2, "admin", "world-test", move
+        ),
+    )
+    if iv["intervention"]["events"][0]["id"] != "send_noemi_dock":
+        raise AssertionError("world intervention provenance mismatch")
+    post_advance(url, "qd-iv", 7)
+    iv7 = post_checkpoint_query(url, checkpoint_query_payload("qd-iv", 7))
+    noemi7 = world_resident(iv7["snapshot"], "noemi")
+    if noemi7["place_id"] != "dock" or noemi7["goal"] != "scripted":
+        raise AssertionError(f"intervention move did not reach dock: {noemi7}")
+    after_parent = post_checkpoint_query(
+        url, checkpoint_query_payload("qd-ordinary", 30)
+    )
+    if after_parent["state_digest"] != before_parent["state_digest"]:
+        raise AssertionError("world intervention modified the parent run")
+    parity["qd_iv_cp7"] = iv7
+    for bad in (
+        dict(move, place="castle"),
+        dict(move, agent="ghost"),
+        dict(move, until_tick=2),
+        dict(move, until_tick=True),
+    ):
+        post_intervention(
+            url,
+            intervention_payload(
+                "qd-ordinary", "iv-bad", "qd-iv-bad", 2, "admin", "world-test", bad
+            ),
+            422,
+        )
+    if post_benchmark(url, "qd-iv", 409) is not None:
+        raise AssertionError("world intervention run should be benchmark-excluded")
+    bench = post_benchmark(url, "qd-ordinary")
+    if not bench["eligible"] or bench["final_digest"] != ordinary30["state_digest"]:
+        raise AssertionError("world benchmark summary mismatch")
+
+    # A scenario without a world never accepts move events nor exposes world.
+    post_run_create(url, run_create_payload("qd-no-world", "steady", "harbor-works"))
+    plain = post_checkpoint_query(url, checkpoint_query_payload("qd-no-world", 0))
+    if "world" in plain["snapshot"]:
+        raise AssertionError("non-world snapshot gained a world key")
+    post_intervention(
+        url,
+        intervention_payload(
+            "qd-no-world",
+            "iv-no-world",
+            "qd-no-world-iv",
+            0,
+            "admin",
+            "world-test",
+            dict(move, agent="tomas", place="bakery", tick=1, until_tick=None),
+        ),
+        422,
+    )
+    return parity
+
+
+def verify_world_all(instances):
+    verify_world_validation()
+    parities = {}
+    persisted = {}
+    for engine, (url, _) in instances.items():
+        parities[engine] = verify_world(url)
+        persisted[engine] = world_persisted_snapshot(url)
+        print(f"{engine}: world clock, needs, movement, forks and interventions OK")
+    for key in parities["python"]:
+        if canonical(parities["python"][key]) != canonical(parities["rust"][key]):
+            raise AssertionError(
+                f"world parity mismatch in {key}: "
+                f"python={canonical(parities['python'][key])} "
+                f"rust={canonical(parities['rust'][key])}"
+            )
+    if canonical(persisted["python"]) != canonical(persisted["rust"]):
+        raise AssertionError("world snapshot parity mismatch")
+    return persisted
+
+
+def verify_world_after_restart(instances, persisted):
+    for engine, (url, _) in instances.items():
+        if canonical(world_persisted_snapshot(url)) != canonical(persisted[engine]):
+            raise AssertionError(f"{engine}: world state did not survive restart")
+        print(f"{engine}: persisted world state survived restart")
+
+
 def verify_runtime_all(instances, fixture):
     parities = {}
     persisted = {}
@@ -5342,6 +5658,7 @@ def main():
             runtime_snapshots = verify_runtime_all(instances, memory_data)
             society_snapshots = verify_society_all(instances)
             verify_benchmark_runner(instances)
+            world_snapshots = verify_world_all(instances)
             model_snapshots = verify_model_all(instances, fake_model)
             profile_snapshots = verify_model_profile_all(instances, fake_model)
             auto_snapshots = verify_auto_reply_all(instances, fake_model)
@@ -5356,6 +5673,7 @@ def main():
             verify_phase4_after_restart(instances, phase4_snapshots)
             verify_runtime_after_restart(instances, runtime_snapshots)
             verify_society_after_restart(instances, society_snapshots)
+            verify_world_after_restart(instances, world_snapshots)
             verify_model_after_restart(instances, model_snapshots)
             verify_model_profile_after_restart(instances, profile_snapshots, fake_model)
             verify_auto_reply_after_restart(instances, auto_snapshots, fake_model)

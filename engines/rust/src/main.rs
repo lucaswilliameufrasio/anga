@@ -1,4 +1,5 @@
 mod embedding;
+mod world;
 
 use axum::{
     Json, Router,
@@ -399,6 +400,8 @@ struct Scenario {
     properties: Vec<ScenarioProperty>,
     #[serde(default)]
     market: Vec<ScenarioGood>,
+    #[serde(default)]
+    world: Option<Value>,
     events: Vec<Value>,
     branches: HashMap<String, Vec<Value>>,
 }
@@ -2798,7 +2801,95 @@ fn load_scenario(name: &str) -> Result<Scenario, StatusCode> {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
     validate_scenario_society(&scenario)?;
+    world_config(&scenario)?;
     Ok(scenario)
+}
+
+fn world_config(scenario: &Scenario) -> Result<Option<world::Config>, StatusCode> {
+    let agents: HashSet<String> = scenario
+        .agents
+        .iter()
+        .map(|agent| agent.id.clone())
+        .collect();
+    world::validate_world(scenario.world.as_ref(), scenario.ticks_per_day, &agents)
+        .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)
+}
+
+async fn load_world_state(
+    conn: &mut PgConnection,
+    run_id: &str,
+) -> Result<Option<Value>, sqlx::Error> {
+    sqlx::query_scalar("SELECT state FROM run_world WHERE run_id=$1")
+        .bind(run_id)
+        .fetch_optional(&mut *conn)
+        .await
+}
+
+async fn save_world_state(
+    conn: &mut PgConnection,
+    run_id: &str,
+    state: &Value,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO run_world (run_id, state) VALUES ($1,$2) ON CONFLICT (run_id) DO UPDATE SET state=EXCLUDED.state",
+    )
+    .bind(run_id)
+    .bind(state)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+async fn record_derived_event(
+    conn: &mut PgConnection,
+    run_id: &str,
+    tick: i32,
+    event: &Value,
+) -> Result<(), StatusCode> {
+    let seq: i32 =
+        sqlx::query_scalar("SELECT COALESCE(MAX(seq), 0) + 1 FROM run_events WHERE run_id=$1")
+            .bind(run_id)
+            .fetch_one(&mut *conn)
+            .await
+            .map_err(unavailable)?;
+    sqlx::query(
+        "INSERT INTO run_events (run_id, seq, tick, event_id, kind, payload) VALUES ($1,$2,$3,$4,$5,$6)",
+    )
+    .bind(run_id)
+    .bind(seq)
+    .bind(tick)
+    .bind(event_str(event, "id"))
+    .bind(event_str(event, "kind"))
+    .bind(event.clone())
+    .execute(&mut *conn)
+    .await
+    .map_err(unavailable)?;
+    append_stream(conn, run_id, tick, "event", event.clone())
+        .await
+        .map_err(unavailable)?;
+    Ok(())
+}
+
+async fn world_tick(
+    conn: &mut PgConnection,
+    run_id: &str,
+    scenario: &Scenario,
+    tick: i32,
+) -> Result<(), StatusCode> {
+    let state = load_world_state(conn, run_id).await.map_err(unavailable)?;
+    let config = world_config(scenario)?;
+    let (Some(state), Some(config)) = (state, config) else {
+        return Ok(());
+    };
+    let (next, derived) =
+        world::step(&state, &config, tick).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    save_world_state(conn, run_id, &next)
+        .await
+        .map_err(unavailable)?;
+    for event in &derived {
+        record_derived_event(conn, run_id, tick, event).await?;
+    }
+    Ok(())
 }
 
 fn validate_scenario_society(scenario: &Scenario) -> Result<(), StatusCode> {
@@ -2912,6 +3003,7 @@ fn validate_scenario_event(
                 "rent",
                 "price",
                 "trade",
+                "move",
             ],
         )
     {
@@ -3062,6 +3154,11 @@ fn validate_scenario_event(
                 return Err(StatusCode::UNPROCESSABLE_ENTITY);
             }
             integer("amount", 1, 1_000_000_000)?;
+        }
+        "move" => {
+            let config = world_config(scenario)?;
+            world::validate_move_event(event, config.as_ref())
+                .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
         }
         _ => return Err(StatusCode::UNPROCESSABLE_ENTITY),
     }
@@ -3435,7 +3532,8 @@ async fn build_snapshot(
             json!({"agent_id": agent_id, "controller": controller, "claimed_tick": claimed_tick})
         })
         .collect();
-    Ok(json!({
+    let world_state = load_world_state(&mut *conn, run_id).await?;
+    let mut snapshot = json!({
         "version": 1,
         "scenario": run_row.1,
         "branch": run_row.2,
@@ -3458,7 +3556,12 @@ async fn build_snapshot(
         "properties": properties,
         "market": market,
         "slots": slots,
-    }))
+    });
+    if let Some(state) = world_state {
+        snapshot["world"] = world::snapshot_view(&state, tick)
+            .map_err(|_| sqlx::Error::Protocol("invalid world state".to_string()))?;
+    }
+    Ok(snapshot)
 }
 
 fn canonical_bytes(value: &Value, out: &mut Vec<u8>) {
@@ -4684,6 +4787,17 @@ async fn process_runtime_event(
                 .await?;
             }
         }
+        "move" => {
+            let state = load_world_state(conn, run_id)
+                .await
+                .map_err(unavailable)?
+                .ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
+            let next =
+                world::apply_move(&state, event).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
+            save_world_state(conn, run_id, &next)
+                .await
+                .map_err(unavailable)?;
+        }
         _ => return Err(StatusCode::UNPROCESSABLE_ENTITY),
     }
     Ok(dialogues)
@@ -4900,6 +5014,7 @@ async fn process_tick(
         )
         .await?;
     }
+    world_tick(conn, &run_id, scenario, tick).await?;
     let retired = runtime_maintenance(conn, &run_id, tick, run_row.4).await?;
     append_stream(
         conn,
@@ -5094,6 +5209,11 @@ async fn create_run(
             .bind(&good.id)
             .bind(good.price)
             .execute(&mut *tx)
+            .await
+            .map_err(unavailable)?;
+    }
+    if let Some(config) = world_config(&scenario)? {
+        save_world_state(&mut tx, &data.run_id, &world::initial_state(&config))
             .await
             .map_err(unavailable)?;
     }
@@ -6078,6 +6198,13 @@ async fn create_fork_run(
                 .await
                 .map_err(unavailable)?;
         }
+    }
+    if let Some(view) = snapshot.get("world").filter(|value| value.is_object()) {
+        let state =
+            world::state_from_snapshot(view).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        save_world_state(&mut *conn, &data.fork_run_id, &state)
+            .await
+            .map_err(unavailable)?;
     }
     if let Some(items) = snapshot.get("slots").and_then(Value::as_array) {
         for item in items {

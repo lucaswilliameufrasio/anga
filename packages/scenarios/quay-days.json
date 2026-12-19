@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "id": "quay-days",
+  "seed": 11,
+  "ticks_per_day": 24,
+  "last_tick": 30,
+  "agents": [
+    {
+      "id": "rosa",
+      "balance": 300,
+      "persona": "Fisher who leaves home early for the dock and skips breakfast."
+    },
+    {
+      "id": "davi",
+      "balance": 500,
+      "persona": "Cook who runs the market canteen and knows everyone's habits."
+    },
+    {
+      "id": "noemi",
+      "balance": 400,
+      "persona": "Teacher who holds lessons in the square and naps after lunch."
+    }
+  ],
+  "world": {
+    "width": 12,
+    "height": 8,
+    "start_minute": 360,
+    "speed": 2,
+    "needs": {
+      "satiety_decay": 4,
+      "energy_decay": 3,
+      "hungry_below": 35,
+      "tired_below": 25,
+      "satisfied_at": 90
+    },
+    "places": [
+      { "id": "rosa_home", "title": "Casa da Rosa", "kind": "home", "x": 1, "y": 1, "restores": { "energy": 12 } },
+      { "id": "davi_home", "title": "Casa do Davi", "kind": "home", "x": 10, "y": 1, "restores": { "energy": 12 } },
+      { "id": "noemi_home", "title": "Casa da Noemi", "kind": "home", "x": 1, "y": 6, "restores": { "energy": 12 } },
+      { "id": "market", "title": "Mercado do cais", "kind": "market", "x": 6, "y": 3, "restores": { "satiety": 30 } },
+      { "id": "dock", "title": "Doca", "kind": "work", "x": 10, "y": 6 },
+      { "id": "square", "title": "Praça", "kind": "square", "x": 6, "y": 6, "restores": { "energy": 2 } }
+    ],
+    "residents": [
+      {
+        "agent": "rosa",
+        "home": "rosa_home",
+        "satiety": 55,
+        "energy": 85,
+        "schedule": [{ "from_hour": 7, "to_hour": 15, "place": "dock" }]
+      },
+      {
+        "agent": "davi",
+        "home": "davi_home",
+        "satiety": 80,
+        "energy": 70,
+        "schedule": [{ "from_hour": 6, "to_hour": 14, "place": "market" }]
+      },
+      {
+        "agent": "noemi",
+        "home": "noemi_home",
+        "satiety": 70,
+        "energy": 60,
+        "schedule": [
+          { "from_hour": 8, "to_hour": 12, "place": "square" },
+          { "from_hour": 16, "to_hour": 18, "place": "square" }
+        ]
+      }
+    ]
+  },
+  "events": [
+    {
+      "tick": 2,
+      "id": "canteen_call",
+      "kind": "message",
+      "speaker": "davi",
+      "text": "The canteen serves fish stew at noon, Rosa. Come before the dock closes.",
+      "visible_to": ["davi", "rosa"]
+    }
+  ],
+  "branches": {
+    "ordinary": [],
+    "festival": [
+      {
+        "tick": 10,
+        "id": "festival_notice",
+        "kind": "message",
+        "speaker": "noemi",
+        "text": "Lantern festival in the square tonight. Everyone is invited.",
+        "visible_to": ["noemi", "rosa", "davi"]
+      },
+      { "tick": 12, "id": "festival_rosa", "kind": "move", "agent": "rosa", "place": "square", "until_tick": 17, "visible_to": ["rosa"] },
+      { "tick": 12, "id": "festival_davi", "kind": "move", "agent": "davi", "place": "square", "until_tick": 17, "visible_to": ["davi"] },
+      { "tick": 12, "id": "festival_noemi", "kind": "move", "agent": "noemi", "place": "square", "until_tick": 17, "visible_to": ["noemi"] }
+    ]
+  }
+}

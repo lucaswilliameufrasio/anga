@@ -205,6 +205,13 @@ in [runtime.md](runtime.md).
   (`rent_<property_id>_<tick>`), then automatic wage events
   (`wage_<job_id>_<tick>`), then maintenance/checkpoint. Both engines
   validate jobs/properties/market at creation (`422`).
+- Scenario files may add `world` (`width`, `height`, `start_minute`, `speed`,
+  `needs`, `places`, `residents` with schedules; `ticks_per_day` must divide
+  1440). Both engines store it in `run_world`, run the deterministic world
+  step after events/rents/wages, emit `need`/`depart`/`arrive` events, accept
+  `move` events (`agent`, `place`, `until_tick?`) only in world scenarios and
+  add `world` (with `clock`) to snapshots of world runs. Validation follows
+  `packages/fixtures/world-validation.json`.
 - `POST /runs/{run_id}/slots/claim` and `POST /runs/{run_id}/slots/release`
   take `{version,run_id,agent_id,controller}`. Claim requires a non-completed
   run, is idempotent for the same controller, fails `409` for another

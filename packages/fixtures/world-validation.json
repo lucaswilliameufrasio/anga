@@ -1,0 +1,417 @@
+{
+  "base": "quay-days",
+  "cases": [
+    {
+      "name": "base world is valid",
+      "valid": true,
+      "set": []
+    },
+    {
+      "name": "world null means no world",
+      "valid": true,
+      "world_null": true
+    },
+    {
+      "name": "ticks_per_day must divide 1440",
+      "valid": false,
+      "ticks_per_day": 7,
+      "set": []
+    },
+    {
+      "name": "unknown world key",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "weather"
+          ],
+          "value": "rain"
+        }
+      ]
+    },
+    {
+      "name": "width below 1",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "width"
+          ],
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "width above 64",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "width"
+          ],
+          "value": 65
+        }
+      ]
+    },
+    {
+      "name": "start_minute 1440",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "start_minute"
+          ],
+          "value": 1440
+        }
+      ]
+    },
+    {
+      "name": "speed above 8",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "speed"
+          ],
+          "value": 9
+        }
+      ]
+    },
+    {
+      "name": "needs unknown key",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "needs",
+            "thirst_decay"
+          ],
+          "value": 1
+        }
+      ]
+    },
+    {
+      "name": "needs value above 100",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "needs",
+            "satiety_decay"
+          ],
+          "value": 101
+        }
+      ]
+    },
+    {
+      "name": "needs value boolean",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "needs",
+            "energy_decay"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "needs value float",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "needs",
+            "energy_decay"
+          ],
+          "value": 2.5
+        }
+      ]
+    },
+    {
+      "name": "place x outside width",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "places",
+            0,
+            "x"
+          ],
+          "value": 12
+        }
+      ]
+    },
+    {
+      "name": "place negative y",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "places",
+            0,
+            "y"
+          ],
+          "value": -1
+        }
+      ]
+    },
+    {
+      "name": "duplicate place cell",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "places",
+            1,
+            "x"
+          ],
+          "value": 1
+        },
+        {
+          "path": [
+            "places",
+            1,
+            "y"
+          ],
+          "value": 1
+        }
+      ]
+    },
+    {
+      "name": "duplicate place id",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "places",
+            1,
+            "id"
+          ],
+          "value": "rosa_home"
+        }
+      ]
+    },
+    {
+      "name": "unknown place kind",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "places",
+            0,
+            "kind"
+          ],
+          "value": "castle"
+        }
+      ]
+    },
+    {
+      "name": "blank place title",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "places",
+            0,
+            "title"
+          ],
+          "value": "   "
+        }
+      ]
+    },
+    {
+      "name": "restores unknown key",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "places",
+            0,
+            "restores",
+            "joy"
+          ],
+          "value": 3
+        }
+      ]
+    },
+    {
+      "name": "restores above 100",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "places",
+            3,
+            "restores",
+            "satiety"
+          ],
+          "value": 101
+        }
+      ]
+    },
+    {
+      "name": "resident unknown agent",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "residents",
+            0,
+            "agent"
+          ],
+          "value": "ghost"
+        }
+      ]
+    },
+    {
+      "name": "resident agent not a string",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "residents",
+            0,
+            "agent"
+          ],
+          "value": [
+            "rosa"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "duplicate resident",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "residents",
+            1,
+            "agent"
+          ],
+          "value": "rosa"
+        }
+      ]
+    },
+    {
+      "name": "resident unknown home",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "residents",
+            0,
+            "home"
+          ],
+          "value": "castle"
+        }
+      ]
+    },
+    {
+      "name": "resident start place null",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "residents",
+            0,
+            "place"
+          ],
+          "value": null
+        }
+      ]
+    },
+    {
+      "name": "resident satiety above 100",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "residents",
+            0,
+            "satiety"
+          ],
+          "value": 120
+        }
+      ]
+    },
+    {
+      "name": "schedule to_hour not after from_hour",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "residents",
+            0,
+            "schedule",
+            0,
+            "to_hour"
+          ],
+          "value": 7
+        }
+      ]
+    },
+    {
+      "name": "schedule unknown place",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "residents",
+            0,
+            "schedule",
+            0,
+            "place"
+          ],
+          "value": "castle"
+        }
+      ]
+    },
+    {
+      "name": "schedule unknown key",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "residents",
+            0,
+            "schedule",
+            0,
+            "note"
+          ],
+          "value": "x"
+        }
+      ]
+    },
+    {
+      "name": "resident explicit start place is valid",
+      "valid": true,
+      "set": [
+        {
+          "path": [
+            "residents",
+            0,
+            "place"
+          ],
+          "value": "market"
+        }
+      ]
+    },
+    {
+      "name": "place without restores is valid",
+      "valid": true,
+      "set": [
+        {
+          "path": [
+            "places",
+            4,
+            "kind"
+          ],
+          "value": "other"
+        }
+      ]
+    }
+  ]
+}

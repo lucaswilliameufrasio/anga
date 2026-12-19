@@ -20,6 +20,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from . import world as world_model
 from .embedding import EMBEDDING_MODEL, embed, vector_literal
 
 MAX_I32 = 2_147_483_647
@@ -1961,7 +1962,15 @@ def load_scenario(name: str) -> dict[str, Any]:
     ):
         raise HTTPException(422)
     validate_scenario_society(scenario)
+    world_config(scenario)
     return scenario
+
+
+def world_config(scenario: dict[str, Any]) -> dict[str, Any] | None:
+    try:
+        return world_model.validate_world(scenario)
+    except world_model.WorldError:
+        raise HTTPException(422) from None
 
 
 def scenario_events(scenario: dict[str, Any], branch: str) -> list[dict[str, Any]]:
@@ -1986,6 +1995,7 @@ EVENT_KINDS = {
     "rent",
     "price",
     "trade",
+    "move",
 }
 
 
@@ -2131,6 +2141,11 @@ def validate_scenario_event(
         if agent_id("from") == agent_id("to"):
             raise HTTPException(422)
         integer("amount", 1, 1_000_000_000)
+    elif kind == "move":
+        try:
+            world_model.validate_move_event(event, world_config(scenario))
+        except world_model.WorldError:
+            raise HTTPException(422) from None
 
 
 def validate_scenario_society(
@@ -2577,7 +2592,7 @@ async def build_snapshot(conn, run_row, tick: int) -> dict[str, Any]:
             (run_id,),
         )
     ]
-    return {
+    snapshot: dict[str, Any] = {
         "version": 1,
         "scenario": run_row[1],
         "branch": run_row[2],
@@ -2601,6 +2616,10 @@ async def build_snapshot(conn, run_row, tick: int) -> dict[str, Any]:
         "market": market,
         "slots": slots,
     }
+    world_state = await load_world_state(conn, run_id)
+    if world_state is not None:
+        snapshot["world"] = world_model.snapshot_view(world_state, tick)
+    return snapshot
 
 
 def canonical_bytes(value: Any) -> bytes:
@@ -3556,9 +3575,62 @@ async def process_runtime_event(
                 tick,
                 False,
             )
+    elif kind == "move":
+        state = await load_world_state(conn, run_id)
+        if state is None:
+            raise HTTPException(422)
+        try:
+            state = world_model.apply_move(state, event)
+        except world_model.WorldError:
+            raise HTTPException(422) from None
+        await save_world_state(conn, run_id, state)
     else:
         raise HTTPException(422)
     return dialogues
+
+
+async def load_world_state(conn, run_id: str) -> dict[str, Any] | None:
+    row = await fetch_one(
+        conn, "SELECT state FROM run_world WHERE run_id=%s", (run_id,)
+    )
+    return row[0] if row else None
+
+
+async def save_world_state(conn, run_id: str, state: dict[str, Any]) -> None:
+    await conn.execute(
+        "INSERT INTO run_world (run_id, state) VALUES (%s,%s) "
+        "ON CONFLICT (run_id) DO UPDATE SET state=EXCLUDED.state",
+        (run_id, Jsonb(state)),
+    )
+
+
+async def record_derived_event(conn, run_id: str, tick: int, event: dict[str, Any]):
+    seq_row = await fetch_one(
+        conn,
+        "SELECT COALESCE(MAX(seq), 0) + 1 FROM run_events WHERE run_id=%s",
+        (run_id,),
+    )
+    seq = int(seq_row[0]) if seq_row else 1
+    await conn.execute(
+        "INSERT INTO run_events (run_id, seq, tick, event_id, kind, payload) "
+        "VALUES (%s,%s,%s,%s,%s,%s)",
+        (run_id, seq, tick, event["id"], event["kind"], Jsonb(event)),
+    )
+    await append_stream(conn, run_id, tick, "event", event)
+
+
+async def world_tick(conn, run_id: str, scenario: dict[str, Any], tick: int) -> None:
+    state = await load_world_state(conn, run_id)
+    config = world_config(scenario)
+    if state is None or config is None:
+        return
+    try:
+        state, derived = world_model.step(state, config, tick)
+    except world_model.WorldError, KeyError:
+        raise HTTPException(503) from None
+    await save_world_state(conn, run_id, state)
+    for event in derived:
+        await record_derived_event(conn, run_id, tick, event)
 
 
 async def scheduled_rent_events(conn, run_id: str, tick: int) -> list[dict[str, Any]]:
@@ -3706,6 +3778,7 @@ async def process_tick(
         await apply_tick_event(
             conn, run_id, scenario, all_events, initial_trust, tick, event
         )
+    await world_tick(conn, run_id, scenario, tick)
     retired = await runtime_maintenance(conn, run_id, tick, int(run_row[4]))
     await append_stream(
         conn, run_id, tick, "maintenance", {"tick": tick, "retired": retired}
@@ -3828,6 +3901,9 @@ async def create_run(request: Request):
                 "INSERT INTO run_market (run_id, good_id, price) VALUES (%s,%s,%s)",
                 (data.run_id, good["id"], good["price"]),
             )
+        config = world_config(scenario)
+        if config is not None:
+            await save_world_state(conn, data.run_id, world_model.initial_state(config))
         run_row = await get_run_row(conn, data.run_id)
         if run_row is None:
             raise HTTPException(503)
@@ -4622,6 +4698,11 @@ async def create_fork_run(
             "INSERT INTO run_market (run_id, good_id, price) VALUES (%s,%s,%s)",
             (fork_run_id, item["good_id"], item["price"]),
         )
+    if isinstance(snapshot.get("world"), dict):
+        world_state = {
+            key: value for key, value in snapshot["world"].items() if key != "clock"
+        }
+        await save_world_state(conn, fork_run_id, world_state)
     for item in snapshot.get("slots", []):
         await conn.execute(
             "INSERT INTO run_slots (run_id, agent_id, controller, claimed_tick) "

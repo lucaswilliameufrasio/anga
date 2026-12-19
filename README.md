@@ -65,6 +65,13 @@ PostgreSQL 19 + pgvector 1.0.0 stores:
   (`make benchmark`) that compares Python/Rust pairs and excludes
   intervention runs (`intervention_excluded`); and participant hand-back
   through the BFF.
+- **Phase 11 (simulation):** optional scenario `world` with a tile grid,
+  places, a day clock, `satiety`/`energy` needs with hysteresis, schedules,
+  scripted `move` events and deterministic movement emitting
+  `need`/`depart`/`arrive` events, all integer-only and with Python/Rust
+  digest parity; the `quay-days` scenario (`ordinary`/`festival`) shows two
+  comparable endings. The Jandaia map and resident following (Phase 12) are
+  next.
 
 The embedder is a dependency-free lexical baseline for offline parity; it is
 not a semantic model. No provider keys or paid inference are used. See

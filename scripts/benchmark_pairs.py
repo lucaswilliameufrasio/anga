@@ -24,6 +24,8 @@ DEFAULT_PAIRS = [
     ("escrow-relay", "delayed"),
     ("harbor-works", "steady"),
     ("harbor-works", "layoff"),
+    ("quay-days", "ordinary"),
+    ("quay-days", "festival"),
 ]
 
 

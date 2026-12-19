@@ -115,6 +115,64 @@ raises `bread` to 40 and tick 5 has Lia buy 3 bread from Inês at market price
 Inês 5220, Tomás 700, Lia 1180) while `layoff` fires `clerk` at tick 6 (Inês
 5370, Tomás 700, Lia 1030). Total balance stays 7100 in both branches.
 
+### World: clock, needs and movement (`quay-days`)
+
+A scenario may declare an optional `world` object (unknown keys are `422`):
+`width`/`height` (`1..64` tiles), `start_minute` (`0..1439`, default `360`),
+`speed` (tiles per tick, `1..8`, default `1`), `needs` (`satiety_decay`
+default `3`, `energy_decay` default `2`, `hungry_below` default `35`,
+`tired_below` default `25`, `satisfied_at` default `90`; all `0..100`),
+`places` (`id`, `title`, `kind` in `home|work|market|square|other`, unique
+`x`/`y` cell inside the grid, optional `restores: {satiety, energy}` in
+`0..100`) and `residents` (`agent`, `home`, optional start `place`, initial
+`satiety`/`energy` default `100`, and `schedule` blocks
+`{from_hour 0..23, to_hour 1..24, place}`). A world requires
+`ticks_per_day` to divide 1440; each tick is `1440 / ticks_per_day` minutes.
+Both engines validate the same rules; the shared fixture
+[`packages/fixtures/world-validation.json`](../packages/fixtures/world-validation.json)
+is checked by the Rust unit tests and the Python suite.
+
+The per-run world lives in `run_world(run_id, state jsonb)` as an integer-only
+document (`width`, `height`, `start_minute`, `minutes_per_tick`, `places`,
+`residents` with `x`, `y`, `place_id`, `destination_id`, `goal`,
+`scripted_to`, `hold_until`, `satiety`, `energy`). After the tick's events,
+rents and wages, a pure step runs for each resident in `agent_id` order:
+
+1. If the resident is at a place, add that place's `restores` (capped at 100);
+   then subtract the decays (floored at 0). Crossing `hungry_below` or
+   `tired_below` from above emits `need` (`need_<agent>_<need>_<tick>`).
+2. Choose the goal: `energy` (go home) while energy is below `tired_below`,
+   or until it reaches `satisfied_at`; else `satiety` (nearest place with
+   `restores.satiety > 0`, Manhattan distance, ties by place ID) under the
+   same hysteresis; else an active scripted move; else the first schedule
+   block containing the hour (`schedule`), otherwise `home`. Needs defer a
+   scripted move without cancelling it.
+3. Move up to `speed` tiles toward the target, X first then Y. Leaving a
+   place emits `depart` (`depart_<agent>_<tick>`, with `from`, `to`,
+   `reason`); reaching the target cell emits `arrive`
+   (`arrive_<agent>_<tick>`, with `place`, `reason`). While travelling
+   `place_id` is `null`.
+
+The `move` event (`agent`, `place`, optional `until_tick >= tick`) sets a
+scripted move that holds until arrival, or through `until_tick` when given.
+It is accepted in scenarios and interventions only for world scenarios
+(`422` otherwise). Derived `need`/`depart`/`arrive` events are recorded in
+`run_events` and the stream, visible only to the resident, and create no
+perceptions or memories. Snapshots of world runs add
+`world: {..., clock: {day, hour, minute, phase}}` (`phase` is `night` before
+06:00, `morning` before 12:00, `afternoon` before 18:00, else `evening`);
+runs without a world keep their previous snapshot shape and digests. Forks
+restore the world from the checkpoint.
+
+[`quay-days`](../packages/scenarios/quay-days.json) (Rosa the fisher, Davi the
+cook and Noemi the teacher; 24 ticks per day, 30 ticks from 06:00 on day 1 to
+12:00 on day 2) puts six places on a 12×8 grid. In `ordinary`, residents
+follow work schedules, eat at the market when hungry and sleep at home. In
+`festival`, Noemi announces a lantern festival at tick 10 and tick 12 sends
+everyone to the square until tick 17 (23:00). Hunger delays Noemi until tick
+16, everyone gets home after midnight, and on day 2 at 12:00 Davi and Rosa
+finish with energy 44 and 51 instead of 79 and 82.
+
 ## Checkpoints and state digest
 
 A checkpoint is written at creation (tick `0`) and after every processed tick
@@ -131,7 +189,8 @@ The snapshot is a normalized JSON document with:
 `version`, `scenario`, `branch`, `seed`, `ticks_per_day`, `tick`, `agents`,
 `perceptions`, `memories`, `memory_evidence`, `memory_unpins`, `beliefs`,
 `relationships`, `profiles`, `emotions`, `reflection_sources`,
-`model_profiles`, `events`, `jobs`, `properties` and active `slots`.
+`model_profiles`, `events`, `jobs`, `properties`, `market` and active
+`slots`, plus `world` for scenarios that declare one.
 
 All arrays are ordered deterministically (IDs, ticks, sequence), and the
 snapshot excludes run lineage (`run_id`, `parent_run_id`, `fork_tick`) and
@@ -308,7 +367,11 @@ matching controller) and fork restore; interventions (multiple events,
 idempotency/conflicts, event provenance, baseline immutability, inherited
 provenance and fork digest equality); benchmark eligibility (`409` for
 intervention runs) and the paired benchmark runner (fresh parity + exclusion
-report); explicit current checkpoint; and persistence across engine restarts.
+report); the `quay-days` world (initial state, clock, need/depart/arrive
+events, both endings, scripted moves deferred by needs, fork digest equality,
+branch-changing fork convergence, move interventions and their rejections,
+and the shared validation fixture); explicit current checkpoint; and
+persistence across engine restarts.
 Responses and snapshots are compared canonically between Python and Rust.
 
 Limits: scenario files must stay under `packages/scenarios/` and use the
@@ -326,5 +389,7 @@ runner (no hosted benchmark service); checkpoints capture state at committed
 ticks (manual API changes can be re-captured with
 `POST /runs/{run_id}/checkpoints`); policy effects are inspectable through
 state/query endpoints rather than expanded individually inside stream event
-payloads; and semantic embeddings, LLM dialogue/policies and WebSocket
-delivery remain future work.
+payloads; the world is a tile grid with straight X-then-Y movement (no
+obstacles or pathfinding), two needs and scripted/scheduled goals, and its
+derived events do not yet feed perception, memory or dialogue; and semantic
+embeddings and LLM dialogue/policies remain future work.
