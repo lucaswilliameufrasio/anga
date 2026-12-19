@@ -1,0 +1,155 @@
+@font-face {
+	font-family: 'Jersey 10';
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url('/fonts/jersey-10-400.ttf') format('truetype');
+}
+
+@font-face {
+	font-family: 'Sora';
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url('/fonts/sora-400.ttf') format('truetype');
+}
+
+@font-face {
+	font-family: 'Sora';
+	font-style: normal;
+	font-weight: 500;
+	font-display: swap;
+	src: url('/fonts/sora-500.ttf') format('truetype');
+}
+
+@font-face {
+	font-family: 'Sora';
+	font-style: normal;
+	font-weight: 600;
+	font-display: swap;
+	src: url('/fonts/sora-600.ttf') format('truetype');
+}
+
+@font-face {
+	font-family: 'Sora';
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url('/fonts/sora-700.ttf') format('truetype');
+}
+
+@font-face {
+	font-family: 'Inter Tight';
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url('/fonts/inter-tight-400.ttf') format('truetype');
+}
+
+@font-face {
+	font-family: 'Inter Tight';
+	font-style: normal;
+	font-weight: 500;
+	font-display: swap;
+	src: url('/fonts/inter-tight-500.ttf') format('truetype');
+}
+
+@font-face {
+	font-family: 'Inter Tight';
+	font-style: normal;
+	font-weight: 600;
+	font-display: swap;
+	src: url('/fonts/inter-tight-600.ttf') format('truetype');
+}
+
+@font-face {
+	font-family: 'Inter Tight';
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url('/fonts/inter-tight-700.ttf') format('truetype');
+}
+
+@font-face {
+	font-family: 'JetBrains Mono';
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url('/fonts/jetbrains-mono-400.ttf') format('truetype');
+}
+
+@font-face {
+	font-family: 'JetBrains Mono';
+	font-style: normal;
+	font-weight: 500;
+	font-display: swap;
+	src: url('/fonts/jetbrains-mono-500.ttf') format('truetype');
+}
+
+:root {
+	color-scheme: dark;
+	--font-display: 'Jersey 10', monospace;
+	--font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 20px;
+	--space-6: 24px;
+	--space-8: 32px;
+	--space-10: 40px;
+	--radius-panel: 16px;
+	--radius-inner: 10px;
+	--radius-chip: 7px;
+	--radius-pill: 999px;
+	--focus-ring: #4fd1c5;
+	--motion-fast: 140ms;
+	--motion-panel: 220ms;
+}
+
+[data-theme='jandaia'] {
+	--font-ui: 'Sora', system-ui, sans-serif;
+	--panel: rgba(8, 19, 34, 0.84);
+	--panel-solid: #0a1424;
+	--panel-2: rgba(255, 255, 255, 0.075);
+	--border: rgba(255, 255, 255, 0.17);
+	--hair: rgba(255, 255, 255, 0.13);
+	--text: #f6f9fc;
+	--muted: #bcc9d5;
+	--accent: #ff7a59;
+	--accent-ink: #200c06;
+	--accent-soft: rgba(255, 122, 89, 0.16);
+	--accent-2: #4fd1c5;
+	--success: #9be564;
+	--success-bg: rgba(155, 229, 100, 0.16);
+	--success-border: rgba(155, 229, 100, 0.38);
+	--scene-base: #0e6e77;
+}
+
+[data-theme='lab'] {
+	--font-ui: 'Inter Tight', system-ui, sans-serif;
+	--bg: #0a0c10;
+	--side: #0d1015;
+	--top: #0b0d12;
+	--panel: #11151b;
+	--panel-2: #171d25;
+	--border: #222a35;
+	--border-2: #313b49;
+	--text: #f2f5f8;
+	--muted: #93a0b1;
+	--faint: #8492a3;
+	--accent: #f45bcb;
+	--accent-ink: #1b0716;
+	--accent-soft: rgba(244, 91, 203, 0.13);
+	--py: #f45bcb;
+	--py-soft: rgba(244, 91, 203, 0.18);
+	--rust: #bdee4b;
+	--rust-soft: rgba(189, 238, 75, 0.16);
+	--cyan: #56cfe1;
+	--warm: #ff8a4c;
+	--success: #8fe388;
+	--success-bg: rgba(143, 227, 136, 0.12);
+	--success-border: rgba(143, 227, 136, 0.28);
+	--radius-panel: 12px;
+	--focus-ring: #f45bcb;
+}

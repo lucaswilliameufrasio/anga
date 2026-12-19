@@ -1,0 +1,2813 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import { SvelteMap } from 'svelte/reactivity';
+	import { localeFromUrl, translate, type MessageKey } from '#lib/i18n';
+	import {
+		RESIDENTS,
+		beliefKey,
+		isResidentId,
+		kindKey,
+		provenanceKey,
+		residentName,
+		type ResidentId
+	} from '#lib/data/jandaia';
+	import {
+		DEFAULT_SPEC,
+		RUN_SPECS,
+		EngineError,
+		engineLabel,
+		ensureDemoRuns,
+		findSpec,
+		isEngineId,
+		loadAllRuns,
+		loadStream,
+		pairSpec,
+		subscribeStream,
+		type RunLoad,
+		type RunSpec,
+		type StreamStatus
+	} from '#lib/engine/client';
+	import type { EngineId, StreamEntry } from '#lib/engine/types';
+	import { buildResidentView } from '#lib/engine/view';
+	import BrandMark from '#lib/components/BrandMark.svelte';
+
+	const validIdPattern = /^[A-Za-z0-9._~-]{1,128}$/;
+	const engineIds: EngineId[] = ['python', 'rust'];
+
+	function initialEngine(): EngineId {
+		const candidate = page.url.searchParams.get('engine');
+		return isEngineId(candidate) ? candidate : DEFAULT_SPEC.engine;
+	}
+
+	function initialRunId(engine: EngineId): string {
+		const candidate = page.url.searchParams.get('run');
+		if (candidate && validIdPattern.test(candidate)) return candidate;
+		return RUN_SPECS.find((spec) => spec.engine === engine)?.runId ?? DEFAULT_SPEC.runId;
+	}
+
+	function initialTick(): number | null {
+		const raw = page.url.searchParams.get('tick');
+		if (raw === null) return null;
+		const parsed = Number(raw);
+		return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
+	}
+
+	const initialEngineId = initialEngine();
+	let engine = $state<EngineId>(initialEngineId);
+	let runId = $state<string>(initialRunId(initialEngineId));
+	let tick = $state<number | null>(initialTick());
+	let mode = $state<'replay' | 'live'>(
+		page.url.searchParams.get('mode') === 'live' ? 'live' : 'replay'
+	);
+	let residentId = $state<ResidentId>(
+		isResidentId(page.url.searchParams.get('resident'))
+			? (page.url.searchParams.get('resident') as ResidentId)
+			: 'carlos'
+	);
+	let status = $state<'loading' | 'ready' | 'empty' | 'error'>('loading');
+	let runs = $state<RunLoad[]>([]);
+	let preparing = $state(false);
+	let prepError = $state('');
+	let streamEntries = $state<StreamEntry[]>([]);
+	let streamStatus = $state<StreamStatus>('connecting');
+
+	const locale = $derived(localeFromUrl(page.url));
+	const t = (key: MessageKey, vars?: Record<string, string | number>) =>
+		translate(locale, key, vars);
+
+	const selectedLoad = $derived(
+		runs.find((run) => run.spec.engine === engine && run.spec.runId === runId && run.state) ??
+			runs.find((run) => run.state) ??
+			null
+	);
+	const selectedSpec = $derived(selectedLoad?.spec ?? findSpec(engine, runId) ?? DEFAULT_SPEC);
+	const selectedState = $derived(selectedLoad?.state ?? null);
+	const selectedBranch = $derived(selectedSpec.branch);
+	const tickValue = $derived(
+		tick !== null && selectedState && tick <= selectedState.current_tick
+			? tick
+			: (selectedState?.current_tick ?? 0)
+	);
+	const lastTick = $derived(selectedState?.last_tick ?? 10);
+	const ticks = $derived(Array.from({ length: lastTick + 1 }, (_, index) => index));
+
+	const selectedCheckpoint = $derived(selectedLoad?.checkpoints[tickValue] ?? null);
+	const snapshot = $derived(selectedCheckpoint?.snapshot ?? null);
+	const view = $derived(snapshot ? buildResidentView(residentId, snapshot) : null);
+	const selectedResident = $derived(
+		RESIDENTS.find((resident) => resident.id === residentId) ?? RESIDENTS[0]
+	);
+
+	const engineErrors = $derived.by(() => {
+		const found = new SvelteMap<EngineId, string>();
+		for (const run of runs) {
+			if (run.error) found.set(run.error.engine, run.error.message);
+		}
+		return [...found.entries()].map(([eng, message]) => ({ engine: eng, message }));
+	});
+
+	const lanes = $derived.by(() => {
+		return engineIds.map((laneEngine) => {
+			const spec = RUN_SPECS.find(
+				(candidate) => candidate.engine === laneEngine && candidate.branch === selectedBranch
+			);
+			const run = spec
+				? (runs.find(
+						(candidate) =>
+							candidate.spec.engine === laneEngine && candidate.spec.runId === spec.runId
+					) ?? null)
+				: null;
+			return { engine: laneEngine, run };
+		});
+	});
+
+	const fullEvents = $derived.by(() => {
+		const lane = lanes.find((candidate) => candidate.engine === selectedSpec.engine) ?? lanes[0];
+		const run = lane?.run;
+		if (!run?.state) return [];
+		const latest = run.checkpoints[run.state.current_tick] ?? null;
+		return latest?.snapshot.events ?? snapshot?.events ?? [];
+	});
+
+	function eventLabel(entry: { kind: string; payload: Record<string, unknown> }): string | null {
+		const payload = entry.payload;
+		const kind = typeof payload.kind === 'string' ? payload.kind : entry.kind;
+		if (kind === 'maintenance' || kind === 'checkpoint') return null;
+		if (kind === 'lend') return 'lend';
+		if (kind === 'observation') return typeof payload.id === 'string' ? payload.id : 'hat';
+		if (kind === 'overdue') return 'late';
+		if (kind === 'repay') return 'repay';
+		if (kind === 'dialogue') return 'reply';
+		if (kind === 'message') {
+			return typeof payload.id === 'string' ? payload.id : 'message';
+		}
+		return kind;
+	}
+
+	const eventLabels = $derived.by(() => {
+		const labels = new SvelteMap<number, string>();
+		for (const event of [...fullEvents].sort((a, b) => a.seq - b.seq)) {
+			const label = eventLabel(event);
+			if (!label) continue;
+			if (event.kind === 'dialogue' || label === 'reply') {
+				labels.set(event.tick, 'reply');
+			} else if (!labels.has(event.tick)) {
+				labels.set(event.tick, label);
+			}
+		}
+		return labels;
+	});
+
+	const tickCells = $derived.by(() => {
+		return ticks.map((value) => {
+			const py = lanes.find((lane) => lane.engine === 'python')?.run?.checkpoints[value] ?? null;
+			const rs = lanes.find((lane) => lane.engine === 'rust')?.run?.checkpoints[value] ?? null;
+			return {
+				tick: value,
+				py: Boolean(py),
+				rs: Boolean(rs),
+				equal: Boolean(py && rs && py.state_digest === rs.state_digest),
+				divergent: Boolean(py && rs && py.state_digest !== rs.state_digest),
+				selected: value === tickValue,
+				eventLabel: eventLabels.get(value) ?? null
+			};
+		});
+	});
+
+	const divergenceCount = $derived(tickCells.filter((cell) => cell.divergent).length);
+	const comparedAll = $derived(
+		tickCells.every((cell) => cell.py && cell.rs && !cell.divergent) &&
+			ticks.slice(0, (selectedState?.current_tick ?? 0) + 1).length > 0 &&
+			tickCells
+				.slice(0, (selectedState?.current_tick ?? 0) + 1)
+				.every(
+					(cell) =>
+						Boolean(lanes.find((lane) => lane.engine === 'python')?.run?.checkpoints[cell.tick]) &&
+						Boolean(lanes.find((lane) => lane.engine === 'rust')?.run?.checkpoints[cell.tick])
+				)
+	);
+
+	const runRows = $derived.by(() => {
+		return runs
+			.filter((run): run is RunLoad & { state: NonNullable<RunLoad['state']> } =>
+				Boolean(run.state)
+			)
+			.map((run) => {
+				const pair = pairSpec(run.spec);
+				const pairRun = runs.find(
+					(candidate) =>
+						candidate.spec.engine === pair.engine && candidate.spec.runId === pair.runId
+				);
+				const own = run.checkpoints[tickValue] ?? null;
+				const other = pairRun?.checkpoints[tickValue] ?? null;
+				const statusKey: MessageKey =
+					own && other
+						? own.state_digest === other.state_digest
+							? 'statusIdentical'
+							: 'statusDivergent'
+						: run.state.completed
+							? 'statusComplete'
+							: 'statusInProgress';
+				return {
+					run,
+					selected: run.spec.engine === engine && run.spec.runId === runId,
+					statusKey,
+					statusTone:
+						statusKey === 'statusIdentical' ? 'ok' : statusKey === 'statusDivergent' ? 'warn' : ''
+				};
+			});
+	});
+
+	const pairCheckpoint = $derived.by(() => {
+		const pair = pairSpec(selectedSpec);
+		const pairRun = runs.find(
+			(candidate) => candidate.spec.engine === pair.engine && candidate.spec.runId === pair.runId
+		);
+		return pairRun?.checkpoints[tickValue] ?? null;
+	});
+
+	const digestShort = $derived(
+		selectedCheckpoint
+			? `${selectedCheckpoint.state_digest.slice(0, 6)}…${selectedCheckpoint.state_digest.slice(-4)}`
+			: '—'
+	);
+
+	const digestStatus = $derived(
+		selectedCheckpoint && pairCheckpoint
+			? selectedCheckpoint.state_digest === pairCheckpoint.state_digest
+				? 'ok'
+				: 'warn'
+			: 'missing'
+	);
+
+	const digestStatusKey = $derived(
+		digestStatus === 'ok'
+			? 'identicalBoth'
+			: digestStatus === 'warn'
+				? 'divergentBoth'
+				: 'missingCheckpoint'
+	);
+
+	const wsLabel = $derived(
+		t(
+			streamStatus === 'connected'
+				? 'wsConnected'
+				: streamStatus === 'connecting'
+					? 'wsConnecting'
+					: streamStatus === 'reconnecting'
+						? 'wsReconnecting'
+						: 'wsDisconnected'
+		)
+	);
+
+	const feedEntries = $derived(
+		[...streamEntries]
+			.filter((entry) => entry.tick <= tickValue)
+			.sort((a, b) => b.seq - a.seq)
+			.slice(0, 5)
+	);
+
+	const headlineText = $derived(
+		view?.headline.kind === 'empty'
+			? t('noRecords')
+			: view?.headline.kind === 'dialogue'
+				? `“${view.headline.text}”`
+				: view?.headline.kind === 'memory'
+					? view.headline.text
+					: ''
+	);
+
+	const headlineEyebrow = $derived(
+		view?.headline.kind === 'empty'
+			? t('emptyEyebrow', { tick: tickValue })
+			: view?.headline.kind === 'dialogue'
+				? t('dialogueEyebrow', { tick: tickValue })
+				: t('memoryEyebrow', { tick: tickValue })
+	);
+
+	const attribution = $derived.by(() => {
+		if (!view || view.headline.kind === 'empty') return null;
+		if (view.headline.kind === 'memory') {
+			return `${selectedResident.name} · ${t(kindKey(view.headline.memoryKind))}`;
+		}
+		if (view.headline.isSpeaker) {
+			return t('dialogueAbout', {
+				from: residentName(view.headline.speakerId),
+				to: residentName(view.headline.toId),
+				subject: residentName(view.headline.subjectId)
+			});
+		}
+		return t('dialogueReported', {
+			from: residentName(view.headline.speakerId),
+			to: residentName(view.headline.toId)
+		});
+	});
+
+	const beliefTone = $derived(
+		view?.belief.value === 'paid'
+			? 'ok'
+			: view?.belief.value === 'open'
+				? 'info'
+				: view?.belief.value === 'overdue'
+					? 'warn'
+					: 'none'
+	);
+
+	const metrics = $derived.by(() => {
+		if (!view) return [];
+		return [
+			{ label: t('trust'), value: view.relationship.trust },
+			{ label: t('affection'), value: view.relationship.affection },
+			{ label: t('attraction'), value: view.relationship.attraction }
+		].filter((metric): metric is { label: string; value: number } => metric.value !== null);
+	});
+
+	function query(params: Array<[string, string | number | null | undefined]>): string {
+		return params
+			.filter((entry): entry is [string, string | number] => entry[1] !== null && entry[1] !== '')
+			.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
+			.join('&');
+	}
+
+	const stateQuerySuffix = $derived(
+		query([
+			['engine', engine],
+			['run', runId],
+			['tick', tickValue],
+			['resident', residentId],
+			['mode', mode === 'live' ? 'live' : null],
+			['lang', locale === 'en' ? 'en' : null]
+		])
+	);
+
+	const jandaiaHref = $derived(resolve(`/?${stateQuerySuffix}`));
+	const languageHref = $derived(
+		resolve(
+			locale === 'en'
+				? `/lab?${query([
+						['engine', engine],
+						['run', runId],
+						['tick', tickValue],
+						['resident', residentId],
+						['mode', mode === 'live' ? 'live' : null]
+					])}`
+				: `/lab?${query([
+						['engine', engine],
+						['run', runId],
+						['tick', tickValue],
+						['resident', residentId],
+						['mode', mode === 'live' ? 'live' : null],
+						['lang', 'en']
+					])}`
+		)
+	);
+
+	function shortDigest(digest: string): string {
+		return `${digest.slice(0, 6)}…${digest.slice(-4)}`;
+	}
+
+	function entryKindLabel(kind: string): string {
+		const keys: Record<string, MessageKey> = {
+			checkpoint: 'streamEntryCheckpoint',
+			event: 'streamEntryEvent',
+			dialogue: 'streamEntryDialogue',
+			maintenance: 'streamEntryMaintenance'
+		};
+		return t(keys[kind] ?? 'streamEntryEvent');
+	}
+
+	function entryDetail(entry: StreamEntry): string {
+		const payload = entry.payload;
+		if (entry.kind === 'checkpoint') {
+			const digest = typeof payload.state_digest === 'string' ? payload.state_digest : '';
+			return digest ? `sha256:${shortDigest(digest)}` : '—';
+		}
+		if (entry.kind === 'dialogue') {
+			const id = typeof payload.id === 'string' ? payload.id : '';
+			const action = typeof payload.action === 'string' ? payload.action : '';
+			return action ? `${id} · ${action}` : id || '—';
+		}
+		if (entry.kind === 'maintenance') {
+			const retired = Array.isArray(payload.retired) ? payload.retired.map(String) : [];
+			return retired.length > 0 ? retired.join(', ') : '∅';
+		}
+		if (entry.kind === 'event') {
+			const from = typeof payload.from === 'string' ? payload.from : '';
+			const to = typeof payload.to === 'string' ? payload.to : '';
+			const amount = typeof payload.amount === 'number' ? String(payload.amount) : '';
+			if (from && to) return `${from} → ${to}${amount ? ` · ${amount}` : ''}`;
+			const id = typeof payload.id === 'string' ? payload.id : '';
+			const text = typeof payload.text === 'string' ? payload.text : '';
+			const kind = typeof payload.kind === 'string' ? payload.kind : '';
+			return id && text ? `${id} · ${text}` : id || text || kind || '—';
+		}
+		return entry.kind;
+	}
+
+	function widthFor(value: number): string {
+		return `${Math.min(100, Math.abs(value) * 100)}%`;
+	}
+
+	function formatValue(value: number): string {
+		const fixed = value.toFixed(2);
+		return fixed === '-0.00' ? '0.00' : fixed;
+	}
+
+	async function load() {
+		status = 'loading';
+		const result = await loadAllRuns();
+		runs = result;
+		const chosen =
+			result.find((run) => run.spec.engine === engine && run.spec.runId === runId && run.state) ??
+			result.find((run) => run.state);
+		if (chosen?.state) {
+			if (chosen.spec.engine !== engine) engine = chosen.spec.engine;
+			if (chosen.spec.runId !== runId) runId = chosen.spec.runId;
+			if (tick === null || tick > chosen.state.current_tick) {
+				tick = chosen.state.current_tick;
+			}
+			status = 'ready';
+		} else if (result.some((run) => run.error)) {
+			status = 'error';
+		} else {
+			status = 'empty';
+		}
+	}
+
+	async function prepareDemo() {
+		preparing = true;
+		prepError = '';
+		try {
+			await ensureDemoRuns();
+			await load();
+		} catch (error) {
+			prepError = error instanceof EngineError ? error.message : String(error);
+		} finally {
+			preparing = false;
+		}
+	}
+
+	function selectRun(spec: RunSpec) {
+		engine = spec.engine;
+		runId = spec.runId;
+		const target = runs.find(
+			(candidate) => candidate.spec.engine === spec.engine && candidate.spec.runId === spec.runId
+		)?.state;
+		if (target && tick !== null && tick > target.current_tick) {
+			tick = target.current_tick;
+		}
+	}
+
+	function selectTick(next: number) {
+		if (next < 0 || next > (selectedState?.current_tick ?? 0)) return;
+		tick = next;
+	}
+
+	function exportJson() {
+		if (!selectedLoad || selectedState === null) return;
+		const payload = {
+			engine,
+			run_id: runId,
+			state: selectedState,
+			checkpoint: selectedCheckpoint
+		};
+		const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+		const url = URL.createObjectURL(blob);
+		const anchor = document.createElement('a');
+		anchor.href = url;
+		anchor.download = `anga-${runId}-tick${tickValue}.json`;
+		anchor.click();
+		URL.revokeObjectURL(url);
+	}
+
+	onMount(() => {
+		void load();
+	});
+
+	$effect(() => {
+		if (typeof document !== 'undefined') {
+			document.documentElement.lang = locale === 'en' ? 'en' : 'pt-BR';
+			document.title = t('appTitleLab');
+		}
+	});
+
+	$effect(() => {
+		if (status !== 'ready' || !selectedLoad?.state) return;
+		const currentEngine = engine;
+		const currentRun = runId;
+		const live = mode === 'live';
+		let cancelled = false;
+		let stop: (() => void) | undefined;
+		streamEntries = [];
+		streamStatus = 'disconnected';
+		void (async () => {
+			try {
+				const response = await loadStream(currentEngine, currentRun, 0, 100);
+				if (cancelled) return;
+				const bySeq = new SvelteMap<number, StreamEntry>();
+				for (const entry of response.entries) bySeq.set(entry.seq, entry);
+				streamEntries = [...bySeq.values()].sort((a, b) => a.seq - b.seq);
+				if (!live) return;
+				streamStatus = 'connecting';
+				stop = subscribeStream(currentEngine, currentRun, response.next_seq, {
+					onStatus: (next) => {
+						if (!cancelled) streamStatus = next;
+					},
+					onEntries: (entries) => {
+						if (cancelled) return;
+						for (const entry of entries) bySeq.set(entry.seq, entry);
+						streamEntries = [...bySeq.values()].sort((a, b) => a.seq - b.seq);
+					}
+				});
+			} catch {
+				if (!cancelled) streamStatus = 'disconnected';
+			}
+		})();
+		return () => {
+			cancelled = true;
+			stop?.();
+		};
+	});
+
+	function toggleMode(next: 'replay' | 'live') {
+		mode = next;
+	}
+</script>
+
+<svelte:head>
+	<title>{t('appTitleLab')}</title>
+	<meta
+		name="description"
+		content="Angá Lab — compare execuções Python e Rust, checkpoints e o stream do experimento."
+	/>
+</svelte:head>
+
+<div class="lab-root" data-theme="lab">
+	<aside class="sidebar">
+		<a class="side-brand" href={jandaiaHref}>
+			<BrandMark />
+			<span class="brand-name">Angá <b>Lab</b></span>
+			<span class="lab-badge">LAB</span>
+		</a>
+
+		<div class="side-label">{t('experiment')}</div>
+		<div class="exp-title">{t('scenarioName')}</div>
+		<div class="exp-meta">
+			{t('experimentMeta', {
+				seed: selectedState?.seed ?? '—',
+				ticks: selectedState ? selectedState.last_tick + 1 : '—',
+				residents: selectedState?.agents.length ?? '—'
+			})}
+		</div>
+
+		<div class="side-label runs-label">
+			<span>{t('executions')}</span>
+			<span class="count">{runRows.length}</span>
+		</div>
+		<div class="runs-list">
+			{#each runRows as row (row.run.spec.runId)}
+				<button
+					class={`run${row.selected ? ' selected' : ''}`}
+					type="button"
+					aria-pressed={row.selected}
+					onclick={() => selectRun(row.run.spec)}
+				>
+					<span class={`run-dot ${row.run.spec.engine === 'python' ? 'p' : 'r'}`}></span>
+					<span class="run-text">
+						<b>{row.run.spec.branch} · {engineLabel(row.run.spec.engine)}</b>
+						<em>{row.run.spec.runId}</em>
+					</span>
+					<span class="run-tag">{row.run.state.current_tick}/{row.run.state.last_tick}</span>
+				</button>
+			{/each}
+		</div>
+
+		<div class="side-label env-label">{t('environment')}</div>
+		<div class="kv"><span>{t('motorLabel')}</span><b>{t('motorValue')}</b></div>
+		<div class="kv">
+			<span>{t('modeLabel')}</span><b>{mode === 'live' ? t('liveMode') : t('modeReplay')}</b>
+		</div>
+		<div class="kv"><span>{t('policyLabel')}</span><b>{t('policyValue')}</b></div>
+
+		<div class="side-bottom">
+			<div class="digest-box">
+				<div class="side-label">{t('checkpointTick', { tick: tickValue })}</div>
+				<code>sha256:{digestShort}</code>
+				<div
+					class={`digest-status ${digestStatus === 'ok' ? 'ok' : digestStatus === 'warn' ? 'warn' : 'missing'}`}
+				>
+					<i></i>{t(digestStatusKey)}
+				</div>
+			</div>
+			<a class="jump-btn" href={jandaiaHref}>
+				{t('openJandaia')}
+				<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+					<path
+						d="M2 7h10M8 3l4 4-4 4"
+						stroke="currentColor"
+						stroke-width="1.7"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					/>
+				</svg>
+			</a>
+		</div>
+	</aside>
+
+	<div class="main-col">
+		<header class="topbar">
+			<div class="crumbs">
+				<span>{t('experiments')}</span><i>/</i><b>{t('scenarioName')}</b><i>/</i><span>
+					{t('compareBreadcrumb')}
+				</span>
+			</div>
+			<div class="top-actions">
+				<div class="mode-seg" role="group" aria-label={t('modeLabel')}>
+					<button
+						type="button"
+						class={mode === 'replay' ? 'active' : ''}
+						aria-pressed={mode === 'replay'}
+						onclick={() => toggleMode('replay')}
+					>
+						{t('replay')}
+					</button>
+					<button
+						type="button"
+						class={mode === 'live' ? 'active' : ''}
+						aria-pressed={mode === 'live'}
+						onclick={() => toggleMode('live')}
+					>
+						{t('liveMode')}
+					</button>
+				</div>
+				{#if mode === 'live'}
+					<div class={`ws-chip ${streamStatus === 'connected' ? 'on' : 'off'}`} title={wsLabel}>
+						<i aria-hidden="true"></i>
+						<span class="ws-text">{wsLabel}</span>
+					</div>
+				{/if}
+				<a class="lang-btn ghost-btn" href={languageHref} aria-label={t('switchLang')}>
+					{t('langButton')}
+				</a>
+				<button class="ghost-btn" type="button" disabled={!selectedCheckpoint} onclick={exportJson}>
+					{t('labExport')}
+				</button>
+				<button class="primary-btn" type="button" onclick={() => void load()}>
+					{t('labRefresh')}
+				</button>
+			</div>
+		</header>
+
+		<main>
+			{#if status === 'loading'}
+				<div class="state-panel panel" role="status" aria-live="polite">
+					<span class="spinner" aria-hidden="true"></span>
+					<p>{t('loadingRun')}</p>
+				</div>
+			{:else if status === 'error'}
+				<div class="state-panel panel" role="alert">
+					<div class="eyebrow">{t('appTitleLab')}</div>
+					<h1>{t('engineUnavailableTitle')}</h1>
+					<p>
+						{t('engineUnavailableBody', {
+							engine:
+								engineErrors.map((item) => engineLabel(item.engine)).join(', ') ||
+								engineLabel(engine)
+						})}
+					</p>
+					<button class="primary-btn" type="button" onclick={() => void load()}>
+						{t('retry')}
+					</button>
+				</div>
+			{:else if status === 'empty'}
+				<div class="state-panel panel">
+					<div class="eyebrow">{t('appTitleLab')}</div>
+					<h1>{t('noRunTitle')}</h1>
+					<p>{t('noRunBody')}</p>
+					{#if prepError}
+						<p class="state-error" role="alert">{t('prepareError', { message: prepError })}</p>
+					{/if}
+					<button
+						class="primary-btn"
+						type="button"
+						disabled={preparing}
+						onclick={() => void prepareDemo()}
+					>
+						{preparing ? t('preparingDemo') : t('prepareDemo')}
+					</button>
+				</div>
+			{:else if selectedLoad && selectedState && view}
+				{#if engineErrors.length > 0}
+					<div class="alert" role="alert">
+						<span>
+							{t('partialData', {
+								engine: engineErrors.map((item) => engineLabel(item.engine)).join(', ')
+							})}
+						</span>
+						<button class="alert-btn" type="button" onclick={() => void load()}>
+							{t('retry')}
+						</button>
+					</div>
+				{/if}
+
+				<div class="main-head">
+					<div>
+						<div class="eyebrow">{t('compareEyebrow', { branch: selectedBranch })}</div>
+						<h1>Python <span>×</span> Rust</h1>
+						<p class="sub">{t('compareSubtitle', { ticks: selectedState.last_tick + 1 })}</p>
+					</div>
+					<div class="head-side">
+						{#if engineErrors.length > 0 || !comparedAll}
+							{#if divergenceCount > 0}
+								<div class="ok-chip warn">
+									{t(divergenceCount === 1 ? 'divergenceOne' : 'divergenceMany', {
+										count: divergenceCount
+									})}
+								</div>
+							{:else if engineErrors.length > 0}
+								<div class="ok-chip warn">
+									{t('engineUnavailableShort', {
+										engine: engineErrors.map((item) => engineLabel(item.engine)).join(', ')
+									})}
+								</div>
+							{:else}
+								<div class="ok-chip ok">
+									<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+										<path
+											d="M2.2 6.3 4.8 8.9 9.8 3.4"
+											stroke="currentColor"
+											stroke-width="1.9"
+											stroke-linecap="round"
+											stroke-linejoin="round"
+										/>
+									</svg>
+									{t('divergencesZero')}
+								</div>
+							{/if}
+						{:else if divergenceCount > 0}
+							<div class="ok-chip warn">
+								{t(divergenceCount === 1 ? 'divergenceOne' : 'divergenceMany', {
+									count: divergenceCount
+								})}
+							</div>
+						{:else}
+							<div class="ok-chip ok">
+								<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+									<path
+										d="M2.2 6.3 4.8 8.9 9.8 3.4"
+										stroke="currentColor"
+										stroke-width="1.9"
+										stroke-linecap="round"
+										stroke-linejoin="round"
+									/>
+								</svg>
+								{t('divergencesZero')}
+							</div>
+						{/if}
+						<div class="meta-chip"><i class="dot-p"></i>Python <i class="dot-r"></i>Rust</div>
+					</div>
+				</div>
+
+				<section class="panel timeline-panel">
+					<div class="panel-head">
+						<div class="panel-title">{t('timelineTitle')}</div>
+						<div class="panel-legend">
+							<span><i class="dot-p"></i>{t('legendPython')}</span>
+							<span><i class="dot-r"></i>{t('legendRust')}</span>
+							<span class="muted">{t('checkpointsCount', { count: ticks.length })}</span>
+						</div>
+					</div>
+					<div class="tl-scroll">
+						<div class="tl-inner">
+							<div class="tl-row">
+								<div class="tl-axis-label"></div>
+								<div class="axis">
+									{#each tickCells as cell (cell.tick)}
+										<span class={`tick-num${cell.selected ? ' sel' : ''}`}>{cell.tick}</span>
+									{/each}
+								</div>
+							</div>
+							{#each lanes as lane (lane.engine)}
+								<div class="tl-row">
+									<div class="engine-cell">
+										<i class={`dot-${lane.engine === 'python' ? 'p' : 'r'}`}></i>
+										{engineLabel(lane.engine)}
+										<em>{lane.engine === 'python' ? 'LangGraph' : 'Rig'}</em>
+									</div>
+									<div class="lane">
+										{#each tickCells as cell (cell.tick)}
+											<button
+												type="button"
+												class={`cell${cell.selected ? ' sel' : ''}`}
+												disabled={cell.tick > selectedState.current_tick || !lane.run?.state}
+												aria-label={`${engineLabel(lane.engine)} · ${t('tickAria', { tick: cell.tick })}`}
+												aria-pressed={cell.selected}
+												onclick={() => selectTick(cell.tick)}
+											>
+												<i class="chk"></i>
+												{#if cell.eventLabel && lane.run?.state}
+													<i
+														class={`ev ${lane.engine === 'python' ? 'p' : 'r'}${cell.tick === 10 ? ' last' : ''}`}
+													></i>
+												{/if}
+											</button>
+										{/each}
+									</div>
+								</div>
+							{/each}
+							<div class="events-row">
+								<div class="events-label">{t('eventsLabel')}</div>
+								<div class="events-grid">
+									{#each tickCells as cell (cell.tick)}
+										<span class={`evlabel${cell.selected ? ' sel' : ''}`}>
+											{cell.eventLabel ?? ''}
+										</span>
+									{/each}
+								</div>
+							</div>
+						</div>
+					</div>
+				</section>
+
+				<div class="detail-grid">
+					<section class="panel detail-card dialogue-card">
+						<div class="panel-head">
+							<div class="eyebrow">
+								{t('tickChip', { tick: tickValue })} · {selectedResident.name}
+							</div>
+							{#if view.headline.kind === 'dialogue'}
+								<span class="mini-chip ok">
+									<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+										<path
+											d="M2.2 6.3 4.8 8.9 9.8 3.4"
+											stroke="currentColor"
+											stroke-width="1.9"
+											stroke-linecap="round"
+											stroke-linejoin="round"
+										/>
+									</svg>
+									{t('autoReply')}
+								</span>
+							{:else if view.headline.kind === 'memory'}
+								<span class="mini-chip">{t('memoryChip')}</span>
+							{/if}
+						</div>
+
+						<div class="resident-tabs" role="group" aria-label={t('residentFocus')}>
+							{#each RESIDENTS as resident (resident.id)}
+								<button
+									type="button"
+									class={`resident-tab${resident.id === residentId ? ' active' : ''}`}
+									aria-pressed={resident.id === residentId}
+									onclick={() => (residentId = resident.id)}
+								>
+									<img src={resident.avatar} alt="" width="20" height="20" />
+									{resident.name}
+								</button>
+							{/each}
+						</div>
+
+						<div class="quote-block">
+							<div class="eyebrow quote-eyebrow">{headlineEyebrow}</div>
+							<blockquote class={view.headline.kind === 'empty' ? 'empty-copy' : undefined}>
+								{headlineText}
+							</blockquote>
+							{#if attribution}
+								<div class="quote-attr">{attribution}</div>
+							{/if}
+							<div class="quote-chips">
+								{#if view.headline.kind === 'dialogue'}
+									<span class="chip-label">{t('streamEntryDialogue')}</span>
+									<code>{view.headline.dialogueId}</code>
+								{:else if view.headline.kind === 'memory'}
+									<span class="chip-label">{t('memoryChip')}</span>
+									<code>{view.headline.memoryId}</code>
+								{/if}
+								{#if view.belief.evidence}
+									<span class="chip-label">{t('evidenceLabel')}</span>
+									<code>{view.belief.evidence}</code>
+								{/if}
+							</div>
+						</div>
+
+						<div class="rule"></div>
+
+						<div class="split">
+							<div class="sub-col">
+								<div class="mini-label">{t('beliefTitle')}</div>
+								<div class="belief-line">
+									<span class={`belief-chip ${beliefTone}`}>
+										{#if view.belief.value === 'paid'}
+											<svg
+												width="12"
+												height="12"
+												viewBox="0 0 12 12"
+												fill="none"
+												aria-hidden="true"
+											>
+												<path
+													d="M2.2 6.3 4.8 8.9 9.8 3.4"
+													stroke="currentColor"
+													stroke-width="1.9"
+													stroke-linecap="round"
+													stroke-linejoin="round"
+												/>
+											</svg>
+										{/if}
+										{t(beliefKey(view.belief.value))}
+									</span>
+									{#if view.belief.value !== 'none' && view.belief.confidence !== null}
+										<span class="conf">
+											{t('confidenceLabel')}
+											{view.belief.confidence.toFixed(2)}
+										</span>
+									{/if}
+								</div>
+								{#if view.belief.source}
+									<div class="source-line">
+										{t('sourceLabel')} <b>{t(provenanceKey(view.belief.source))}</b>
+									</div>
+								{/if}
+								<div class="mini-label mem-title">
+									{t('memoriesTitle')} · {selectedResident.name}
+								</div>
+								{#if view.memories.length > 0}
+									{#each view.memories.slice(0, 2) as memory (memory.id)}
+										<div class="mem-line">
+											<code>{memory.id}</code><span>{t(provenanceKey(memory.provenance))}</span>
+										</div>
+									{/each}
+								{:else}
+									<p class="empty-inline">{t('noMemories')}</p>
+								{/if}
+							</div>
+							<div class="sub-col">
+								<div class="mini-label">
+									{t('relationTitle', { name: view.relationship.targetName })}
+								</div>
+								{#if metrics.length > 0}
+									<div class="metrics">
+										{#each metrics as metric (metric.label)}
+											<div class="metric">
+												<div class="mlabel">
+													<span>{metric.label}</span>
+													<b>{formatValue(metric.value)}</b>
+												</div>
+												<div class="track">
+													<i
+														class={metric.value < 0 ? 'negative' : undefined}
+														style={`width:${widthFor(metric.value)}`}
+													></i>
+												</div>
+											</div>
+										{/each}
+									</div>
+								{:else}
+									<p class="empty-inline">{t('relationEmpty')}</p>
+								{/if}
+							</div>
+						</div>
+
+						{#if view.headline.kind === 'dialogue'}
+							<div class="chain">
+								<div class="chain-item">
+									<span class="mini-label">{t('chainEvidence')}</span>
+									<code>{view.belief.evidence ?? '—'}</code>
+								</div>
+								<i class="chain-arrow">→</i>
+								<div class="chain-item">
+									<span class="mini-label">{t('chainBelief')}</span>
+									<code>
+										{view.belief.value === 'none'
+											? '—'
+											: `${t(beliefKey(view.belief.value))} · ${view.belief.confidence?.toFixed(2) ?? '—'}`}
+									</code>
+								</div>
+								<i class="chain-arrow">→</i>
+								<div class="chain-item">
+									<span class="mini-label">{t('chainDialogue')}</span>
+									<code>{view.headline.dialogueId}</code>
+								</div>
+								<i class="chain-arrow">→</i>
+								<div class="chain-item">
+									<span class="mini-label">{t('chainAction')}</span>
+									<code>
+										{view.headline.action} · {t('tokensCount', { count: view.headline.tokens })}
+									</code>
+								</div>
+							</div>
+						{/if}
+
+						<div class="card-foot">
+							<span><em>{t('cardPolicy')}</em>{t('policyValue')}</span>
+							<span>
+								<em>{t('cardTokens')}</em>{view.headline.kind === 'dialogue'
+									? t('tokensCount', { count: view.headline.tokens })
+									: '—'}
+							</span>
+							<span><em>{t('cardCheckpoint')}</em>{t('tickChip', { tick: tickValue })}</span>
+						</div>
+					</section>
+
+					<section class="panel detail-card runs-card">
+						<div class="panel-head">
+							<div class="panel-title">{t('executions')}</div>
+							<div class="panel-meta">{t('runsMeta', { count: runRows.length })}</div>
+						</div>
+						<div class="table-wrap">
+							<div class="table">
+								<div class="thead">
+									<span>{t('colRun')}</span><span>{t('colEngine')}</span><span>
+										{t('colBranch')}
+									</span><span>{t('colTicks')}</span><span>{t('colStatus')}</span>
+								</div>
+								{#each runRows as row (row.run.spec.runId)}
+									<button
+										type="button"
+										class={`trow${row.selected ? ' sel' : ''}`}
+										aria-pressed={row.selected}
+										onclick={() => selectRun(row.run.spec)}
+									>
+										<span class="run-id">{row.run.spec.runId}</span>
+										<span class="eng">
+											<i class={`dot-${row.run.spec.engine === 'python' ? 'p' : 'r'}`}
+											></i>{engineLabel(row.run.spec.engine)}
+										</span>
+										<span>{row.run.spec.branch}</span>
+										<span>{row.run.state.current_tick}/{row.run.state.last_tick}</span>
+										<span><span class={`st ${row.statusTone}`}>{t(row.statusKey)}</span></span>
+									</button>
+								{/each}
+							</div>
+						</div>
+						<div class="feed-label">
+							<div class="mini-label">{t('streamTitle')}</div>
+							<em
+								title={mode === 'live' ? wsLabel : 'HTTP'}
+								class={mode === 'live' && streamStatus === 'connected' ? 'feed-on' : 'feed-off'}
+							>
+								{mode === 'live' ? 'WebSocket' : 'HTTP'}
+							</em>
+						</div>
+						<div class="feed">
+							{#each feedEntries as entry (entry.seq)}
+								<div class="feed-row">
+									<span class="seq">#{String(entry.seq).padStart(2, '0')}</span>
+									<span class="tk">t{String(entry.tick).padStart(2, '0')}</span>
+									<span class="kind">{entryKindLabel(entry.kind)}</span>
+									<span class="detail">{entryDetail(entry)}</span>
+								</div>
+							{/each}
+							{#if feedEntries.length === 0}
+								<p class="empty-inline">{t('noRecords')}</p>
+							{/if}
+						</div>
+						<div class="card-foot">
+							<span><em>{t('branchLabel')}</em>{selectedBranch}</span>
+							<span><em>{t('divergencesLabel')}</em>{divergenceCount}</span>
+							<span><em>{t('digestLabel')}</em>{t(digestStatusKey)}</span>
+						</div>
+					</section>
+				</div>
+			{/if}
+		</main>
+	</div>
+</div>
+
+<style>
+	.lab-root {
+		width: 100%;
+		height: 100dvh;
+		display: grid;
+		grid-template-columns: 234px minmax(0, 1fr);
+		background: var(--bg);
+		color: var(--text);
+		font-family: var(--font-ui);
+		overflow: hidden;
+	}
+
+	.sidebar {
+		display: flex;
+		flex-direction: column;
+		background: var(--side);
+		border-right: 1px solid var(--border);
+		padding: 20px 16px 18px;
+		min-height: 0;
+		overflow-y: auto;
+	}
+
+	.side-brand {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		height: 36px;
+		padding: 0 4px;
+		margin-bottom: 20px;
+	}
+
+	.brand-name {
+		font: 700 18px/1 var(--font-ui);
+		letter-spacing: -0.02em;
+		color: var(--text);
+	}
+
+	.brand-name b {
+		font-weight: 500;
+		color: var(--muted);
+	}
+
+	.lab-badge {
+		font: 600 9px/1 var(--font-mono);
+		letter-spacing: 0.12em;
+		color: var(--accent);
+		border: 1px solid var(--border-2);
+		padding: 3px 5px;
+		border-radius: 4px;
+		margin-left: 2px;
+	}
+
+	.side-label {
+		font: 600 10.5px/1.2 var(--font-mono);
+		letter-spacing: 0.11em;
+		text-transform: uppercase;
+		color: var(--faint);
+		margin: 0 4px 9px;
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+	}
+
+	.side-label .count {
+		color: var(--muted);
+		letter-spacing: 0;
+	}
+
+	.exp-title {
+		font: 600 16px/1.2 var(--font-ui);
+		letter-spacing: -0.01em;
+		padding: 0 4px;
+	}
+
+	.exp-meta {
+		font: 500 11.5px/1.4 var(--font-ui);
+		color: var(--muted);
+		padding: 0 4px;
+		margin-top: 4px;
+	}
+
+	.runs-label {
+		margin-top: 20px;
+	}
+
+	.runs-list {
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+	}
+
+	.run {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		padding: 8px 9px;
+		border-radius: 9px;
+		border: 1px solid transparent;
+		background: transparent;
+		text-align: left;
+		min-width: 0;
+		width: 100%;
+	}
+
+	.run:hover {
+		background: var(--panel-2);
+	}
+
+	.run.selected {
+		background: #151b23;
+		border-color: var(--border-2);
+		box-shadow: inset 2px 0 0 var(--accent);
+	}
+
+	.run-dot {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		flex: none;
+	}
+
+	.run-dot.p,
+	.dot-p {
+		background: var(--py);
+	}
+
+	.run-dot.r,
+	.dot-r {
+		background: var(--rust);
+	}
+
+	.dot-p,
+	.dot-r {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		display: inline-block;
+		flex: none;
+	}
+
+	.run-text {
+		min-width: 0;
+		flex: 1;
+	}
+
+	.run-text b {
+		display: block;
+		font: 600 12.5px/1.2 var(--font-ui);
+		letter-spacing: -0.005em;
+		color: var(--text);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.run-text em {
+		display: block;
+		font: 500 10.5px/1.3 var(--font-mono);
+		font-style: normal;
+		color: var(--muted);
+		margin-top: 2px;
+		white-space: nowrap;
+	}
+
+	.run-tag {
+		font: 500 10px/1 var(--font-mono);
+		color: var(--muted);
+		border: 1px solid var(--border);
+		border-radius: 4px;
+		padding: 3px 4px;
+		flex: none;
+	}
+
+	.env-label {
+		margin-top: 20px;
+	}
+
+	.kv {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		padding: 5px 4px;
+		font: 500 11.5px/1.2 var(--font-ui);
+		color: var(--muted);
+		gap: 8px;
+	}
+
+	.kv b {
+		font: 500 11.5px/1.2 var(--font-mono);
+		color: var(--text);
+		text-align: right;
+	}
+
+	.side-bottom {
+		margin-top: auto;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding-top: 16px;
+	}
+
+	.digest-box {
+		border: 1px solid var(--border);
+		background: #10141a;
+		border-radius: 10px;
+		padding: 11px 11px 10px;
+	}
+
+	.digest-box .side-label {
+		margin: 0 0 7px;
+	}
+
+	.digest-box code {
+		display: block;
+		font: 500 11px/1.3 var(--font-mono);
+		color: var(--text);
+		letter-spacing: -0.01em;
+		overflow-wrap: anywhere;
+	}
+
+	.digest-status {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		font: 600 11px/1.2 var(--font-ui);
+		margin-top: 7px;
+	}
+
+	.digest-status i {
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: currentColor;
+		display: block;
+	}
+
+	.digest-status.ok {
+		color: var(--ok);
+	}
+
+	.digest-status.warn {
+		color: var(--accent);
+	}
+
+	.digest-status.missing {
+		color: var(--muted);
+	}
+
+	.jump-btn {
+		height: 38px;
+		border-radius: 9px;
+		border: 1px solid var(--border-2);
+		background: transparent;
+		color: var(--text);
+		font: 600 12.5px var(--font-ui);
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 0 12px;
+	}
+
+	.jump-btn:hover {
+		background: var(--panel-2);
+	}
+
+	.main-col {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+		background: var(--bg);
+	}
+
+	.topbar {
+		height: 60px;
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 16px;
+		padding: 0 28px;
+		border-bottom: 1px solid var(--border);
+		background: var(--top);
+	}
+
+	.crumbs {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font: 500 12px/1 var(--font-ui);
+		color: var(--muted);
+		white-space: nowrap;
+		overflow: hidden;
+	}
+
+	.crumbs b {
+		color: var(--text);
+		font-weight: 600;
+	}
+
+	.crumbs i {
+		font-style: normal;
+		color: var(--faint);
+	}
+
+	.top-actions {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		flex: none;
+	}
+
+	.mode-seg {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		padding: 3px;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--panel);
+	}
+
+	.mode-seg button {
+		height: 26px;
+		padding: 0 9px;
+		border: none;
+		border-radius: 5px;
+		background: transparent;
+		color: var(--muted);
+		font: 600 11px/1 var(--font-ui);
+		white-space: nowrap;
+	}
+
+	.mode-seg button.active {
+		background: var(--panel-2);
+		color: var(--text);
+	}
+
+	.ws-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		height: 34px;
+		padding: 0 11px;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		font: 500 11.5px/1 var(--font-ui);
+		color: var(--muted);
+		background: var(--panel);
+		white-space: nowrap;
+	}
+
+	.ws-chip i {
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		display: block;
+	}
+
+	.ws-chip.on i {
+		background: var(--ok);
+		box-shadow: 0 0 0 3px var(--ok-bg);
+	}
+
+	.ws-chip.off i {
+		background: var(--accent);
+	}
+
+	.ghost-btn {
+		height: 34px;
+		padding: 0 12px;
+		border: 1px solid var(--border-2);
+		border-radius: 8px;
+		background: transparent;
+		color: var(--text);
+		font: 600 12px var(--font-ui);
+		display: inline-flex;
+		align-items: center;
+		white-space: nowrap;
+	}
+
+	.ghost-btn:hover:not(:disabled) {
+		background: var(--panel-2);
+	}
+
+	.ghost-btn:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+
+	.primary-btn {
+		height: 34px;
+		padding: 0 13px;
+		border: none;
+		border-radius: 8px;
+		background: var(--accent);
+		color: var(--accent-ink);
+		font: 600 12px var(--font-ui);
+		white-space: nowrap;
+	}
+
+	.primary-btn:disabled {
+		opacity: 0.65;
+		cursor: progress;
+	}
+
+	main {
+		padding: 22px 28px 24px;
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+	}
+
+	.state-panel {
+		width: min(560px, 100%);
+		margin: auto;
+		padding: 28px 26px;
+		border-radius: var(--radius-panel);
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 12px;
+	}
+
+	.state-panel h1 {
+		font: 600 26px/1.15 var(--font-ui);
+		letter-spacing: -0.02em;
+		margin: 0;
+	}
+
+	.state-panel p {
+		font: 500 13.5px/1.5 var(--font-ui);
+		color: var(--muted);
+		margin: 0;
+	}
+
+	.state-panel .state-error {
+		font-family: var(--font-mono);
+		font-size: 11.5px;
+		color: var(--accent);
+		overflow-wrap: anywhere;
+	}
+
+	.spinner {
+		width: 22px;
+		height: 22px;
+		border-radius: 50%;
+		border: 2px solid var(--border-2);
+		border-top-color: var(--accent);
+		animation: spin 0.8s linear infinite;
+	}
+
+	@keyframes spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	.eyebrow {
+		font: 600 11px/1.2 var(--font-mono);
+		letter-spacing: 0.11em;
+		text-transform: uppercase;
+		color: var(--accent);
+	}
+
+	.alert {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+		background: var(--accent-soft);
+		border-radius: 10px;
+		padding: 10px 14px;
+		font: 600 12.5px/1.3 var(--font-ui);
+		color: var(--text);
+	}
+
+	.alert-btn {
+		height: 30px;
+		padding: 0 10px;
+		border-radius: 7px;
+		border: 1px solid var(--border-2);
+		background: var(--panel);
+		color: var(--text);
+		font: 600 11.5px var(--font-ui);
+		flex: none;
+	}
+
+	.main-head {
+		display: flex;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: 20px;
+		flex: none;
+	}
+
+	.main-head .eyebrow {
+		margin-bottom: 6px;
+	}
+
+	.main-head h1 {
+		font: 600 31px/1.05 var(--font-ui);
+		letter-spacing: -0.025em;
+		margin: 0;
+	}
+
+	.main-head h1 span {
+		font-weight: 400;
+		color: var(--faint);
+		padding: 0 3px;
+	}
+
+	.sub {
+		font: 500 13px/1.4 var(--font-ui);
+		color: var(--muted);
+		margin-top: 6px;
+	}
+
+	.head-side {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding-bottom: 2px;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+	}
+
+	.ok-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		height: 32px;
+		padding: 0 11px;
+		border-radius: var(--radius-pill);
+		border: 1px solid var(--ok-border);
+		background: var(--ok-bg);
+		color: var(--ok);
+		font: 600 12px/1 var(--font-ui);
+		white-space: nowrap;
+	}
+
+	.ok-chip.warn {
+		background: var(--accent-soft);
+		border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+		color: var(--accent);
+	}
+
+	.meta-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		height: 32px;
+		padding: 0 11px;
+		border-radius: var(--radius-pill);
+		border: 1px solid var(--border);
+		background: var(--panel);
+		font: 600 11.5px/1 var(--font-ui);
+		color: var(--muted);
+		white-space: nowrap;
+	}
+
+	.meta-chip .dot-r {
+		margin-left: 4px;
+	}
+
+	.panel {
+		background: var(--panel);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-panel);
+	}
+
+	.timeline-panel {
+		flex: none;
+		padding: 14px 18px 11px;
+	}
+
+	.panel-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		margin-bottom: 8px;
+	}
+
+	.panel-title {
+		font: 600 14px/1.2 var(--font-ui);
+		letter-spacing: -0.01em;
+	}
+
+	.panel-legend {
+		display: flex;
+		align-items: center;
+		gap: 15px;
+		font: 500 11.5px/1 var(--font-ui);
+		color: var(--muted);
+	}
+
+	.panel-legend span {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.panel-legend .muted {
+		color: var(--faint);
+		font-family: var(--font-mono);
+		font-size: 10.5px;
+	}
+
+	.tl-scroll {
+		overflow-x: auto;
+	}
+
+	.tl-inner {
+		min-width: 520px;
+	}
+
+	.tl-row {
+		display: grid;
+		grid-template-columns: 162px minmax(0, 1fr);
+		align-items: center;
+	}
+
+	.tl-axis-label {
+		height: 22px;
+	}
+
+	.axis {
+		display: grid;
+		grid-template-columns: repeat(11, 1fr);
+		height: 22px;
+		align-items: center;
+	}
+
+	.tick-num {
+		font: 500 11.5px/1 var(--font-mono);
+		color: var(--muted);
+		text-align: center;
+	}
+
+	.tick-num.sel {
+		color: var(--accent);
+		font-weight: 600;
+	}
+
+	.engine-cell {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font: 600 13px/1 var(--font-ui);
+		color: var(--text);
+		padding-left: 2px;
+	}
+
+	.engine-cell em {
+		font: 500 11px/1 var(--font-mono);
+		font-style: normal;
+		color: var(--muted);
+		margin-left: 1px;
+	}
+
+	.lane {
+		display: grid;
+		grid-template-columns: repeat(11, 1fr);
+		height: 44px;
+		position: relative;
+	}
+
+	.lane::before {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 50%;
+		height: 1.5px;
+		background: var(--lane-line);
+		z-index: 0;
+	}
+
+	.cell {
+		position: relative;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		height: 44px;
+		border: none;
+		background: transparent;
+		padding: 0;
+		border-radius: 0;
+	}
+
+	.cell:disabled {
+		cursor: default;
+	}
+
+	.cell.sel {
+		background: var(--sel);
+		box-shadow:
+			inset 1px 0 0 color-mix(in srgb, var(--accent) 35%, transparent),
+			inset -1px 0 0 color-mix(in srgb, var(--accent) 35%, transparent);
+	}
+
+	.cell:not(:disabled):hover {
+		background: var(--panel-2);
+	}
+
+	.cell.sel:not(:disabled):hover {
+		background: var(--sel);
+	}
+
+	.chk {
+		width: 5px;
+		height: 5px;
+		border-radius: 50%;
+		background: var(--chk);
+		position: relative;
+		z-index: 1;
+		display: block;
+	}
+
+	.ev {
+		position: absolute;
+		width: 12px;
+		height: 12px;
+		border-radius: 50%;
+		z-index: 2;
+		display: block;
+	}
+
+	.ev.p {
+		background: var(--py);
+		box-shadow:
+			0 0 0 4px var(--py-soft),
+			0 0 12px rgba(244, 91, 203, 0.45);
+	}
+
+	.ev.r {
+		background: var(--rust);
+		box-shadow:
+			0 0 0 4px var(--rust-soft),
+			0 0 12px rgba(189, 238, 75, 0.35);
+	}
+
+	.ev.last {
+		width: 14px;
+		height: 14px;
+	}
+
+	.events-row {
+		display: grid;
+		grid-template-columns: 162px minmax(0, 1fr);
+		align-items: center;
+		height: 26px;
+		margin-top: 1px;
+	}
+
+	.events-label {
+		font: 600 10.5px/1 var(--font-mono);
+		letter-spacing: 0.11em;
+		text-transform: uppercase;
+		color: var(--faint);
+		padding-left: 2px;
+	}
+
+	.events-grid {
+		display: grid;
+		grid-template-columns: repeat(11, 1fr);
+		height: 26px;
+		align-items: center;
+	}
+
+	.evlabel {
+		font: 500 11.5px/1 var(--font-mono);
+		color: var(--muted);
+		text-align: center;
+		white-space: nowrap;
+	}
+
+	.evlabel.sel {
+		color: var(--accent);
+		font-weight: 600;
+	}
+
+	.detail-grid {
+		display: grid;
+		grid-template-columns: 1.05fr 0.95fr;
+		gap: 16px;
+		flex: 1;
+		min-height: 0;
+	}
+
+	.detail-card {
+		padding: 16px 20px 17px;
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+	}
+
+	.dialogue-card {
+		background: linear-gradient(180deg, #12171e, #10141a);
+	}
+
+	.dialogue-card .panel-head {
+		margin-bottom: 6px;
+	}
+
+	.mini-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		height: 24px;
+		padding: 0 8px;
+		border-radius: 6px;
+		border: 1px solid var(--border);
+		font: 600 11px/1 var(--font-mono);
+		color: var(--muted);
+		white-space: nowrap;
+	}
+
+	.mini-chip.ok {
+		background: var(--ok-bg);
+		border-color: var(--ok-border);
+		color: var(--ok);
+	}
+
+	.resident-tabs {
+		display: flex;
+		gap: 6px;
+		margin-bottom: 10px;
+		flex-wrap: wrap;
+	}
+
+	.resident-tab {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		height: 30px;
+		padding: 0 9px 0 5px;
+		border-radius: 8px;
+		border: 1px solid var(--border);
+		background: var(--panel-2);
+		color: var(--muted);
+		font: 600 11.5px/1 var(--font-ui);
+	}
+
+	.resident-tab img {
+		width: 20px;
+		height: 20px;
+		border-radius: 5px;
+		image-rendering: pixelated;
+		object-fit: cover;
+	}
+
+	.resident-tab.active {
+		background: var(--accent-soft);
+		border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+		color: var(--text);
+	}
+
+	.quote-block {
+		min-width: 0;
+	}
+
+	.quote-eyebrow {
+		color: var(--accent);
+	}
+
+	blockquote {
+		font: 500 22px/1.35 var(--font-ui);
+		letter-spacing: -0.018em;
+		color: var(--text);
+		max-width: 440px;
+		margin: 8px 0 6px;
+	}
+
+	blockquote.empty-copy {
+		color: var(--muted);
+		font-weight: 400;
+	}
+
+	.quote-attr {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		flex-wrap: wrap;
+		font: 500 12px/1.4 var(--font-ui);
+		color: var(--muted);
+	}
+
+	.quote-chips {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		flex-wrap: wrap;
+		margin-top: 9px;
+	}
+
+	.chip-label {
+		font: 500 11.5px/1 var(--font-ui);
+		color: var(--muted);
+	}
+
+	.quote-chips code {
+		font: 500 12px/1 var(--font-mono);
+		color: var(--text);
+		background: var(--panel-2);
+		border: 1px solid var(--border);
+		border-radius: 5px;
+		padding: 4px 6px;
+	}
+
+	.rule {
+		height: 1px;
+		background: var(--border);
+		margin: 14px 0 13px;
+	}
+
+	.split {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 24px;
+	}
+
+	.sub-col {
+		min-width: 0;
+	}
+
+	.mini-label {
+		font: 600 10.5px/1.2 var(--font-mono);
+		letter-spacing: 0.11em;
+		text-transform: uppercase;
+		color: var(--faint);
+		margin-bottom: 8px;
+	}
+
+	.belief-line {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+
+	.belief-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		height: 26px;
+		padding: 0 9px;
+		border-radius: 6px;
+		border: 1px solid var(--border);
+		font: 600 11.5px/1 var(--font-mono);
+		white-space: nowrap;
+	}
+
+	.belief-chip.ok {
+		background: var(--ok-bg);
+		border-color: var(--ok-border);
+		color: var(--ok);
+	}
+
+	.belief-chip.info {
+		background: color-mix(in srgb, var(--cyan) 14%, transparent);
+		border-color: color-mix(in srgb, var(--cyan) 40%, transparent);
+		color: var(--cyan);
+	}
+
+	.belief-chip.warn {
+		background: var(--accent-soft);
+		border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+		color: var(--accent);
+	}
+
+	.belief-chip.none {
+		background: var(--panel-2);
+		color: var(--muted);
+	}
+
+	.conf {
+		font: 500 11.5px/1 var(--font-mono);
+		color: var(--muted);
+	}
+
+	.source-line {
+		font: 500 11.5px/1.3 var(--font-ui);
+		color: var(--muted);
+		margin-top: 7px;
+	}
+
+	.source-line b {
+		font-family: var(--font-mono);
+		font-weight: 500;
+		color: var(--text);
+	}
+
+	.mem-title {
+		margin-top: 15px;
+	}
+
+	.mem-line {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		height: 29px;
+		border-bottom: 1px solid var(--border);
+		font: 500 12px/1 var(--font-mono);
+	}
+
+	.mem-line:first-of-type {
+		border-top: 1px solid var(--border);
+	}
+
+	.mem-line code {
+		color: var(--text);
+		font-family: inherit;
+		overflow-wrap: anywhere;
+	}
+
+	.mem-line span {
+		font-size: 10.5px;
+		text-transform: uppercase;
+		letter-spacing: 0.07em;
+		color: var(--faint);
+		flex: none;
+	}
+
+	.metrics {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		margin-top: 1px;
+	}
+
+	.metric {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+	}
+
+	.mlabel {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		font: 500 12px/1 var(--font-ui);
+		color: var(--muted);
+	}
+
+	.mlabel b {
+		font: 500 11.5px/1 var(--font-mono);
+		color: var(--text);
+	}
+
+	.track {
+		height: 6px;
+		border-radius: 99px;
+		background: var(--panel-2);
+		border: 1px solid var(--border);
+		overflow: hidden;
+	}
+
+	.track i {
+		display: block;
+		height: 100%;
+		border-radius: 99px;
+	}
+
+	.track i.negative {
+		margin-left: auto;
+		opacity: 0.85;
+	}
+
+	.metric:nth-child(1) .track i {
+		background: var(--cyan);
+	}
+
+	.metric:nth-child(2) .track i {
+		background: var(--accent);
+	}
+
+	.metric:nth-child(3) .track i {
+		background: var(--rust);
+	}
+
+	.empty-inline {
+		font: 500 12px/1.4 var(--font-ui);
+		color: var(--muted);
+		margin: 0;
+	}
+
+	.chain {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		margin-top: 12px;
+		padding: 9px 11px;
+		border: 1px solid var(--border);
+		border-radius: 9px;
+		background: var(--panel-2);
+		white-space: nowrap;
+		overflow-x: auto;
+	}
+
+	.chain-item {
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+		min-width: 0;
+	}
+
+	.chain-item .mini-label {
+		margin: 0;
+		font-size: 9.5px;
+		letter-spacing: 0.1em;
+	}
+
+	.chain-item code {
+		font: 500 11.5px/1.1 var(--font-mono);
+		color: var(--text);
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.chain-arrow {
+		font: 500 12px/1 var(--font-mono);
+		color: var(--faint);
+		flex: none;
+		font-style: normal;
+	}
+
+	.card-foot {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		border-top: 1px solid var(--border);
+		padding-top: 10px;
+		margin-top: auto;
+		font: 500 11px/1.2 var(--font-mono);
+		color: var(--text);
+		white-space: nowrap;
+		flex-wrap: wrap;
+	}
+
+	.chain + .card-foot {
+		margin-top: auto;
+		margin-top: 12px;
+	}
+
+	.card-foot span {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.card-foot em {
+		font-style: normal;
+		font-weight: 600;
+		font-size: 10px;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--faint);
+	}
+
+	.card-foot span:last-child {
+		margin-left: auto;
+	}
+
+	.runs-card .panel-head {
+		margin-bottom: 4px;
+	}
+
+	.panel-meta {
+		font: 500 11px/1 var(--font-mono);
+		color: var(--faint);
+	}
+
+	.table-wrap {
+		overflow-x: auto;
+	}
+
+	.table {
+		min-width: 430px;
+	}
+
+	.thead,
+	.trow {
+		display: grid;
+		grid-template-columns: 1.5fr 0.85fr 0.7fr 0.5fr 0.85fr;
+		align-items: center;
+		gap: 4px;
+	}
+
+	.thead {
+		padding: 7px 6px 7px 0;
+		border-bottom: 1px solid var(--border);
+		font: 600 10px/1 var(--font-mono);
+		letter-spacing: 0.09em;
+		text-transform: uppercase;
+		color: var(--faint);
+	}
+
+	.thead span:last-child {
+		text-align: right;
+	}
+
+	.trow {
+		width: 100%;
+		border: none;
+		background: transparent;
+		border-bottom: 1px solid var(--border);
+		padding: 0 6px 0 0;
+		height: 37px;
+		text-align: left;
+		font: 500 12px/1 var(--font-mono);
+		color: var(--muted);
+		white-space: nowrap;
+	}
+
+	.trow:hover {
+		background: var(--panel-2);
+	}
+
+	.trow.sel {
+		background: var(--row-sel);
+		box-shadow: inset 2px 0 0 var(--accent);
+	}
+
+	.trow.sel .run-id {
+		color: var(--text);
+	}
+
+	.trow > span:last-child {
+		text-align: right;
+	}
+
+	.run-id {
+		color: var(--text);
+		font-weight: 500;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		padding-left: 6px;
+	}
+
+	.eng {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-family: var(--font-ui);
+		font-weight: 600;
+		font-size: 12px;
+		color: var(--text);
+	}
+
+	.eng .dot-p,
+	.eng .dot-r {
+		width: 6px;
+		height: 6px;
+	}
+
+	.st {
+		display: inline-flex;
+		align-items: center;
+		height: 22px;
+		padding: 0 7px;
+		border-radius: 5px;
+		border: 1px solid var(--border);
+		font: 600 10px/1 var(--font-ui);
+		color: var(--muted);
+	}
+
+	.st.ok {
+		background: var(--ok-bg);
+		border-color: var(--ok-border);
+		color: var(--ok);
+	}
+
+	.st.warn {
+		background: var(--accent-soft);
+		border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+		color: var(--accent);
+	}
+
+	.feed-label {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin: 13px 0 5px;
+	}
+
+	.feed-label .mini-label {
+		margin-bottom: 0;
+	}
+
+	.feed-label em {
+		font: 500 10px/1 var(--font-mono);
+		font-style: normal;
+		color: var(--faint);
+	}
+
+	.feed-label em.feed-on::before,
+	.feed-label em.feed-off::before {
+		content: '';
+		display: inline-block;
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		margin-right: 5px;
+	}
+
+	.feed-label em.feed-on::before {
+		background: var(--ok);
+	}
+
+	.feed-label em.feed-off::before {
+		background: var(--accent);
+	}
+
+	.feed-row {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 25px;
+		font: 500 11px/1 var(--font-mono);
+		color: var(--muted);
+		white-space: nowrap;
+		overflow: hidden;
+	}
+
+	.feed-row .seq {
+		color: var(--faint);
+		width: 26px;
+		flex: none;
+	}
+
+	.feed-row .tk {
+		color: var(--faint);
+		width: 24px;
+		flex: none;
+	}
+
+	.feed-row .kind {
+		width: 78px;
+		flex: none;
+		color: var(--accent);
+		font-weight: 600;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.feed-row .detail {
+		color: var(--text);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		min-width: 0;
+	}
+
+	@media (max-width: 1180px) and (min-width: 921px) {
+		.lab-root {
+			grid-template-columns: 210px minmax(0, 1fr);
+		}
+
+		.sidebar {
+			padding: 18px 12px 14px;
+		}
+
+		main {
+			padding: 18px 18px 20px;
+		}
+
+		.topbar {
+			padding: 0 18px;
+		}
+
+		.ws-text {
+			display: none;
+		}
+
+		.tl-row {
+			grid-template-columns: 138px minmax(0, 1fr);
+		}
+
+		.events-row {
+			grid-template-columns: 138px minmax(0, 1fr);
+		}
+	}
+
+	@media (max-width: 920px) {
+		.lab-root {
+			display: flex;
+			flex-direction: column;
+			height: auto;
+			min-height: 100dvh;
+			overflow: visible;
+		}
+
+		.sidebar {
+			border-right: none;
+			border-bottom: 1px solid var(--border);
+			padding: 12px 12px 12px;
+			overflow: visible;
+		}
+
+		.side-brand {
+			margin-bottom: 10px;
+			padding: 0;
+		}
+
+		.exp-meta {
+			padding: 0;
+		}
+
+		.exp-title {
+			padding: 0;
+		}
+
+		.runs-label {
+			margin-top: 12px;
+		}
+
+		.runs-list {
+			flex-direction: row;
+			overflow-x: auto;
+			gap: 6px;
+			padding-bottom: 3px;
+		}
+
+		.run {
+			width: auto;
+			flex: 0 0 auto;
+			margin: 0;
+			border-color: var(--border);
+			background: var(--panel);
+			padding: 7px 9px;
+		}
+
+		.run.selected {
+			background: #151b23;
+		}
+
+		.run-tag {
+			display: none;
+		}
+
+		.env-label,
+		.kv {
+			display: none;
+		}
+
+		.side-bottom {
+			flex-direction: row;
+			align-items: center;
+			padding-top: 10px;
+		}
+
+		.digest-box {
+			display: none;
+		}
+
+		.jump-btn {
+			width: auto;
+			flex: 1;
+			padding: 0 12px;
+		}
+
+		.topbar {
+			height: auto;
+			padding: 10px 12px;
+			flex-wrap: wrap;
+			gap: 8px;
+			position: sticky;
+			top: 0;
+			z-index: 30;
+		}
+
+		.crumbs {
+			font-size: 11px;
+			flex: 1 1 100%;
+		}
+
+		.top-actions {
+			width: 100%;
+			flex-wrap: wrap;
+		}
+
+		.ws-chip {
+			flex: 1;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.ws-text {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		main {
+			overflow: visible;
+			padding: 14px 12px 24px;
+			gap: 12px;
+		}
+
+		.main-head {
+			flex-direction: column;
+			align-items: flex-start;
+			gap: 10px;
+		}
+
+		.main-head h1 {
+			font-size: 27px;
+		}
+
+		.head-side {
+			justify-content: flex-start;
+			padding-bottom: 0;
+		}
+
+		.timeline-panel {
+			padding: 12px 12px 9px;
+		}
+
+		.panel-head {
+			flex-wrap: wrap;
+			gap: 6px;
+		}
+
+		.panel-legend {
+			flex-wrap: wrap;
+			gap: 8px 12px;
+		}
+
+		.tl-inner {
+			min-width: 500px;
+		}
+
+		.detail-grid {
+			grid-template-columns: 1fr;
+			flex: none;
+		}
+
+		.detail-card {
+			padding: 14px;
+		}
+
+		blockquote {
+			font-size: 20px;
+		}
+
+		.split {
+			grid-template-columns: 1fr;
+			gap: 16px;
+		}
+
+		.chain {
+			flex-wrap: wrap;
+			white-space: normal;
+		}
+
+		.card-foot {
+			gap: 10px 14px;
+			white-space: normal;
+		}
+
+		.card-foot span:last-child {
+			margin-left: 0;
+		}
+
+		.table {
+			min-width: 430px;
+		}
+		.mode-seg {
+			flex: none;
+		}
+
+		.runs-list {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			gap: 6px;
+			overflow: visible;
+		}
+
+		.run {
+			width: 100%;
+			min-width: 0;
+		}
+
+		.tl-scroll {
+			overflow-x: visible;
+		}
+
+		.tl-inner {
+			min-width: 0;
+		}
+
+		.tl-row {
+			grid-template-columns: 1fr;
+		}
+
+		.tl-axis-label {
+			display: none;
+		}
+
+		.engine-cell {
+			padding: 6px 2px 1px;
+			font-size: 12.5px;
+		}
+
+		.lane {
+			height: 38px;
+		}
+
+		.cell {
+			height: 38px;
+		}
+
+		.tick-num {
+			font-size: 10px;
+		}
+
+		.events-row {
+			grid-template-columns: 1fr;
+			height: auto;
+			margin-top: 2px;
+		}
+
+		.events-label {
+			padding: 3px 2px 1px;
+			font-size: 9.5px;
+		}
+
+		.events-grid {
+			height: 22px;
+		}
+
+		.evlabel {
+			font-size: 9.5px;
+		}
+
+		.table-wrap {
+			overflow-x: visible;
+		}
+
+		.table {
+			min-width: 0;
+		}
+
+		.thead,
+		.trow {
+			grid-template-columns: 1.45fr 0.74fr 0.68fr 0.43fr 0.86fr;
+			gap: 2px;
+		}
+
+		.thead {
+			font-size: 8.5px;
+			letter-spacing: 0.04em;
+			padding: 6px 4px 6px 0;
+		}
+
+		.trow {
+			font-size: 10px;
+			height: 36px;
+			padding-right: 4px;
+		}
+
+		.run-id {
+			padding-left: 5px;
+			overflow: visible;
+			text-overflow: clip;
+		}
+
+		.eng {
+			font-size: 10.5px;
+			gap: 4px;
+		}
+
+		.eng .dot-p,
+		.eng .dot-r {
+			width: 5px;
+			height: 5px;
+		}
+
+		.st {
+			font-size: 9px;
+			height: 20px;
+			padding: 0 5px;
+		}
+
+		.feed-row {
+			display: grid;
+			grid-template-columns: 24px 22px 66px minmax(0, 1fr);
+			gap: 6px;
+			height: auto;
+			min-height: 24px;
+			padding: 3px 0;
+			align-items: start;
+			white-space: normal;
+			overflow: visible;
+			font-size: 10.5px;
+			line-height: 1.25;
+		}
+
+		.feed-row .seq,
+		.feed-row .tk {
+			width: auto;
+		}
+
+		.feed-row .kind {
+			width: auto;
+			font-size: 10px;
+		}
+
+		.feed-row .detail {
+			white-space: normal;
+			overflow: visible;
+			text-overflow: clip;
+			overflow-wrap: anywhere;
+		}
+
+		.chain-item code {
+			overflow: visible;
+			text-overflow: clip;
+			white-space: normal;
+			overflow-wrap: anywhere;
+		}
+
+		.chain-arrow {
+			display: none;
+		}
+	}
+</style>
