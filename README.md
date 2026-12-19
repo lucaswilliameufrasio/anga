@@ -1,0 +1,159 @@
+# Angá
+
+An open-source cognitive engine for comparing Python and Rust agents in the
+same social simulation. **Jandaia** is its first society.
+
+**Phases 1–10 — replay, owner-scoped memory, deterministic cognition/appraisal,
+tick runtime, checkpoints, model providers/cassettes, persisted agent profiles,
+automatic tick replies and a live WebSocket stream.** Start with
+[The Forgotten Debt](packages/scenarios/forgotten-debt.json): can Carlos
+distinguish a payment he received from one Maria merely heard about?
+
+The local suite exercises both implementations against separate real
+PostgreSQL 19 + pgvector 1.0.0 stores:
+
+- **Phase 1:** recorded decisions for `r1` (rumor) and `r2` (receipt), including
+  validation, concurrent writes and persistence.
+- **Phase 2:** perceptions, episodic/semantic/social/working memories, evidence
+  provenance, deterministic local embeddings (`local-hash-v1`, 32 dimensions),
+  exact cosine retrieval, pinned commitments, similarity/importance/recency/
+  affect ranking, retirement of incidental memories, owner isolation and state
+  persistence across engine restarts.
+- **Phase 3:** append-only belief intervals with historical queries, provenance
+  rules where hearsay cannot revise a direct belief or settle a loan, directed
+  trust history, reflective memories that preserve reported/direct uncertainty,
+  and settlement of pinned commitments reflected in historical retrieval.
+- **Phase 4:** Big Five personality profiles with tick history, deterministic
+  emotion appraisal with decay and labels, and relationship dimensions
+  (`trust`, `affection` for friendship/rivalry, `attraction`) with historical
+  queries and provenance.
+- **Phase 5:** atomic tick runtime over the shared scenario; automatic
+  deterministic policy for loans, overdue events, repayments, observations and
+  messages; balanced transfers, owner-scoped memories, beliefs, emotions,
+  relationships and day-end retirement.
+- **Phase 6:** per-tick PostgreSQL checkpoints with canonical SHA-256 state
+  digests and JSON snapshots, ordered stream with pagination, and historical
+  fork restoring state/checkpoints/stream up to any committed tick.
+- **Phase 7:** structured agent response endpoint with deterministic offline
+  `local-policy-v1`, live `openai-compatible`/`ollama` transports implemented
+  through LangChain (Python) and Rig (Rust), timeout/retry/output-token limits,
+  strict JSON/evidence validation, canonical request digests and persistent
+  record/replay cassettes.
+- **Phase 8:** persisted per-agent model profiles, profile-driven `/reply`
+  endpoint with offline fallback, and PostgreSQL `model_calls` audit with
+  aggregate usage/cassette counters per run.
+- **Phase 9:** automatic model replies during tick processing for
+  `expects_reply` scenario messages; deterministic `dialogue` events and
+  stream entries; responder/recipient dialogue memories and perceptions;
+  transactional rollback on failed model calls; `model_profiles` included in
+  checkpoint snapshots/digests and restored on fork.
+- **Phase 10:** WebSocket live stream at `/runs/{id}/stream/ws` with ready and
+  paginated entries frames, history replay, live tick updates, ping/pong and
+  close codes, matching the HTTP stream payloads in both engines.
+
+The embedder is a dependency-free lexical baseline for offline parity; it is
+not a semantic model. No provider keys or paid inference are used. See
+[memory.md](docs/memory.md), [cognition.md](docs/cognition.md),
+[runtime.md](docs/runtime.md) and [models.md](docs/models.md) for models,
+rules, limits and remaining work.
+
+## Run on Linux
+
+Use Python 3.14, uv, Rust/Cargo (tested with 1.100.0, rustfmt and Clippy),
+GNU Make and Docker Compose with `--wait` support. Select your local Docker
+context first. From the repository root:
+
+```sh
+make check  # format, lint, typecheck, build and run both engines against real stores
+make local  # Python :8101, Rust :8102; Ctrl+C tears down this isolated session
+```
+
+Each session creates two disposable PostgreSQL 19 stores with pgvector 1.0.0.
+Data survives requests, not launcher shutdown. `make test` runs the build and
+the Phase 1–9 integration suites on dynamically allocated loopback ports; it
+restarts both engines and compares persisted memory, cognition, appraisal,
+run, checkpoint, stream, fork, cassette, model-profile/usage and automatic
+dialogue snapshots. Model tests start a local fake OpenAI-compatible server;
+no external keys or paid calls are used.
+
+With `make local` running, use a second terminal with jq and curl:
+
+```sh
+jq '.request' packages/contracts/example.json | curl -sS --json @- http://127.0.0.1:8101/runs/r1/decisions
+jq '.request' packages/contracts/example.json | curl -sS --json @- http://127.0.0.1:8102/runs/r1/decisions
+```
+
+### Web client
+
+`apps/web` is the SvelteKit 3 + TypeScript + PixiJS client scaffolded with
+`sv create` and themed with the **Costa clara** direction
+([design system](docs/design-system.md)). It consumes the real engine HTTP,
+checkpoint and WebSocket APIs through a SvelteKit server proxy (engines reject
+browser `Origin` headers and omit CORS, so the browser never calls them
+directly):
+
+- `/` — **Jandaia**: PixiJS pixel-art scene, selectable residents, real
+  belief/relationship/memory inspector, checkpoint timeline and PT-BR/EN.
+- `/lab` — **Angá Lab**: Python × Rust timeline with per-tick checkpoint
+  digests, divergence count, dialogue/evidence card, runs table, stream feed,
+  replay/`ao vivo` WebSocket toggle, JSON export and empty/error/partial
+  states.
+- Workspace switches carry `engine`, `run`, `tick`, `resident`, `mode` and
+  `lang` in the URL. If no sample runs exist yet, the UI offers
+  `Preparar experimento`, which idempotently creates `fd-receipt-py`,
+  `fd-receipt-rs`, `fd-rumor-py` and `fd-rumor-rs`, configures Carlos with
+  `local-policy-v1` and advances them to tick 10.
+
+```sh
+# terminal 1: engines + disposable PostgreSQL stores (:8101 Python, :8102 Rust)
+DOCKER_CONTEXT=rootless make local
+
+# terminal 2: web client (:3000)
+cd apps/web
+npm ci
+npm run build && HOST=127.0.0.1 PORT=3000 node build
+# or: npm run dev -- --host 127.0.0.1 --port 3000
+```
+
+Environment (declared in `apps/web/src/env.ts`): `ANGA_PYTHON_URL`
+(default `http://127.0.0.1:8101`), `ANGA_RUST_URL`
+(default `http://127.0.0.1:8102`), and optional browser-facing
+`PUBLIC_PYTHON_WS_URL` / `PUBLIC_RUST_WS_URL`
+(default `ws://<hostname>:8101` / `:8102`). Local runs use `npm run check`,
+`npm run lint`, `japu verify http://127.0.0.1:3000` and
+`japu verify http://127.0.0.1:3000/lab`. Captures live in `docs/screens/`.
+
+For the payment variant use [receipt.json](packages/contracts/receipt.json)
+and `r2` in both URLs. The endpoints for Phase 2 are `POST
+/runs/{run_id}/perceptions`, `/memories`, `/memories/retrieve` and
+`/memories/maintenance`; Phase 3 adds `/memories/reflect`, `/beliefs/revise`,
+`/beliefs/query`, `/relationships/update` and `/relationships/query`; Phase 4
+adds `/agents/profile`, `/agents/profile/query`, `/emotions/appraise` and
+`/emotions/query`; Phases 5–6 add `POST /runs`, `/runs/{id}/state`,
+`/advance`, `/checkpoints`, `/checkpoints/query`, `/stream` and `/fork`;
+Phase 7 adds `POST /runs/{id}/agents/{agent}/respond`; Phase 8 adds
+`.../model-profile`, `.../model-profile/query`, `.../reply` and
+`/runs/{id}/models/usage`; Phase 10 adds the
+`WS /runs/{id}/stream/ws?after_seq=N` live stream. Request fields, status codes
+and response fields are specified in [contract.md](docs/contract.md) and
+[websocket.md](docs/websocket.md).
+The Python graph uses LangGraph
+and LangChain Core; the Rust service uses Axum/Tokio and Rig's cosine metric
+to cross-check the database probe. Each `GET /ready` checks the PG major,
+vector extension and nearest neighbor.
+
+## Design notes
+
+1. [Product and delivery plan](docs/jandaia.md)
+2. [Architecture decisions](docs/architecture.md)
+3. [Memory and storage model](docs/memory.md)
+4. [Cognition baseline](docs/cognition.md)
+5. [Runtime, policy, checkpoints and fork](docs/runtime.md)
+6. [Model providers, responses and cassettes](docs/models.md)
+7. [Live WebSocket stream](docs/websocket.md)
+8. [Engine contract](docs/contract.md) and [sample exchange](packages/contracts/example.json)
+9. [Research and evaluation protocol](docs/evaluation.md) and [held-out checks](evaluations/forgotten-debt.json)
+10. [Jandaia and Angá Lab workspaces](docs/design.md) and [design system](docs/design-system.md)
+
+Code and documentation use English; the interface targets Brazilian Portuguese
+and English. Licensed under [Apache-2.0](LICENSE).

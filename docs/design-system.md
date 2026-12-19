@@ -1,0 +1,324 @@
+# Angá design system · Costa clara · 2026-12-19
+
+Owner-selected direction: **1 — Costa clara**, chosen from the second research
+round after the first three proposals were rejected. Composition C still holds:
+two independent full-viewport workspaces, one simulation. This file is the
+token and component source of truth; `docs/design.md` keeps the reference
+research and direction rationale.
+
+## Product split
+
+| Workspace | Role | Climate | Theme |
+|---|---|---|---|
+| **Jandaia** | Follow the city and a resident | Vivid daylight coastal pixel diorama, glass dark-indigo HUD | `theme="jandaia"` |
+| **Angá Lab** | Find the first divergence in an experiment | Calm graphite scientific instrument with neon data marks | `theme="lab"` |
+
+Both use the same semantic token names, spacing, focus rules and component
+geometry. Values change per theme. The workspace switch preserves run, branch,
+selected resident, tick, cursor and live/replay mode. Lab works without a city
+or spatial data.
+
+## Typography
+
+Fonts ship locally from `apps/web/static/fonts/` (SIL Open Font License 1.1).
+No runtime network font requests.
+
+| Token | Family | Weights | Use |
+|---|---|---|---|
+| `--font-display` | `Jersey 10` | 400 | Jandaia wordmark and tick numerals only. Never body copy. |
+| `--font-ui` (Jandaia) | `Sora` | 400, 500, 600, 700 | Jandaia UI, headings, body, buttons |
+| `--font-ui` (Lab) | `Inter Tight` | 400, 500, 600, 700 | Lab UI, headings, body, buttons |
+| `--font-mono` | `JetBrains Mono` | 400, 500, 600 | IDs, hashes, counts, labels, ticks, table figures |
+
+Scale (desktop, 1440×900 reference):
+
+| Role | Size / line-height | Weight | Notes |
+|---|---|---|---|
+| Display wordmark | 29 px / 1, tracking .04em | 400 Jersey 10 | uppercase `ANGÁ` |
+| Screen title | 31 px / 1.05, tracking −.02em | 600 `--font-ui` | Lab h1 |
+| Resident name | 23 px / 1.1, tracking −.015em | 600 | inspector |
+| Quote | 22 px / 1.35, tracking −.018em | 500 | dialogue evidence |
+| Body/subtitle | 13–14 px / 1.4 | 500 | |
+| Section label | 11 px / 1.2, tracking .11em | 600 mono | uppercase |
+| Table/feed data | 12 px / 1.2 mono | 500 | |
+| Fine print | never below 10.5 px | 500 | AA contrast required |
+
+## Color tokens
+
+### Jandaia — daylight coast
+
+Source palette: saturated Sea of Stars/Eastward daylight pixel scenes, glass
+indigo HUD kept neutral so the scene carries color.
+
+| Token | Value | Role |
+|---|---|---|
+| `--panel` | `rgba(8,19,34,.84)` + blur(20px) | glass surfaces |
+| `--panel-solid` | `#0A1424` | fallback / solid panels |
+| `--panel-2` | `rgba(255,255,255,.075)` | inset blocks |
+| `--border` | `rgba(255,255,255,.17)` | 1 px panel edge |
+| `--hair` | `rgba(255,255,255,.13)` | row dividers |
+| `--text` | `#F6F9FC` | primary text |
+| `--muted` | `#BCC9D5` | secondary text |
+| `--accent` | `#FF7A59` | action, active tab, selected tick |
+| `--accent-ink` | `#200C06` | text on accent |
+| `--accent-soft` | `rgba(255,122,89,.16)` | active tick wash |
+| `--accent-2` | `#4FD1C5` | info, trust bars, pin icon |
+| `--success` | `#9BE564` | paid belief, completed status |
+| `--success-bg` | `rgba(155,229,100,.16)` | chip fill |
+| `--success-border` | `rgba(155,229,100,.38)` | chip edge |
+
+Scene palette (assets, not UI chrome): sea `#2FB9BC` / `#0F7C8C`, roofs
+`#D85A3A` / `#2F8F94`, walls `#E86A4A` / `#E8B04C` / `#EDF0E8` / `#E88FA0` /
+`#4F97C7`, foliage `#2F7449` / `#63B86B`, ink outline `#14243B`.
+
+### Angá Lab — graphite instrument
+
+Source palette: Rerun Viewer graphite framing and Arize Phoenix chroma on dark,
+without copying either identity.
+
+| Token | Value | Role |
+|---|---|---|
+| `--bg` | `#0A0C10` | canvas |
+| `--side` | `#0D1015` | left rail |
+| `--top` | `#0B0D12` | top bar |
+| `--panel` | `#11151B` | cards/rail blocks |
+| `--panel-2` | `#171D25` | inset blocks/chips |
+| `--border` | `#222A35` | hairlines |
+| `--border-2` | `#313B49` | controls/selected edges |
+| `--text` | `#F2F5F8` | primary text |
+| `--muted` | `#93A0B1` | secondary text |
+| `--faint` | `#8492A3` | micro labels (still ≥ 4.5:1) |
+| `--accent` | `#F45BCB` | action/selection, Python series |
+| `--accent-ink` | `#1B0716` | text on accent |
+| `--py` / `--py-soft` | `#F45BCB` / `rgba(244,91,203,.18)` | Python lane/data |
+| `--rust` / `--rust-soft` | `#BDEE4B` / `rgba(189,238,75,.16)` | Rust lane/data |
+| `--cyan` | `#56CFE1` | info, trust bars |
+| `--warm` | `#FF8A4C` | dialogue/warnings |
+| `--ok` | `#8FE388` | success text/dots |
+| `--ok-bg` | `rgba(143,227,136,.12)` | success chip fill |
+| `--ok-border` | `rgba(143,227,136,.28)` | success chip edge |
+
+Series rules: data colors identify engines/runs only. Never use color as the
+only status signal; pair with text (`paid`, `idêntico`, `0 divergências`).
+
+## Contrast contract
+
+All pairs below pass WCAG AA for normal text (≥ 4.5:1), checked 2026-12-19:
+
+- Jandaia: text/panel 17.5:1 · muted/panel 10.9:1 · ink on coral 7.3:1 ·
+  coral/panel 7.2:1 · cyan/panel 9.9:1 ·
+  success/panel 12.1:1.
+- Angá Lab: text/panel 16.7:1 · muted/panel 6.9:1 · faint/panel 5.8:1 ·
+  magenta/panel 6.3:1 · lime/panel 13.5:1 · cyan/panel 9.9:1 ·
+  success/panel 11.8:1.
+
+Glass panels are composited over scene pixels; during implementation verify
+the worst-case bright scene area behind glass still keeps muted text ≥ 4.5:1
+(raise panel opacity to `.88` if needed).
+
+## Space, shape, elevation
+
+- Spacing scale: `4, 8, 12, 16, 20, 24, 32, 40` px.
+- Desktop stage reference 1440×900; main horizontal padding 24 px (Jandaia)
+  and 28 px (Lab). Dense row height 31–37 px; control heights 32–40 px;
+  primary CTA 46 px; touch targets ≥ 44 px on mobile.
+- Radii: Jandaia/Lab panels `16 px`/`12 px` respectively; inner blocks 10 px;
+  chips 6–8 px; pills 999 px. Jandaia uses frosted glass
+  `blur(20px) saturate(1.2)` + long soft shadow; Lab uses flat hairline panels
+  with at most `0 12px 30px rgba(0,0,0,.18)`.
+- Icons: inline stroke SVGs, 1.7–1.9 px stroke, currentColor. Logo mark is a
+  3-block pixel glyph (coral, aqua, white on transparent) drawn from an 8×8
+  viewBox with crisp edges; no third-party marks.
+- Focus ring: `outline: 2px solid var(--accent-2)` (Jandaia) /
+  `var(--accent)` (Lab), offset 2 px, never removed. All interactive elements
+  are native buttons/links with visible PT-BR/EN labels.
+
+## Components
+
+### Jandaia (`/`)
+
+- **Top bar**: floating over scene; brand glass pill (logo, `ANGÁ` wordmark,
+  divider, `Jandaia` + run label), workspace switch (Jandaia active, Angá Lab
+  link), live/replay status pill with dot + tick.
+- **Place chip**: pin icon + place/sector, top-left under bar.
+- **City viewport**: full-bleed original pixel-art scene rendered in PixiJS
+  (`pixi.js` v8, WebGL/Canvas fallback). Resident sprites and selection ring
+  are Pixi layers; DOM overlay provides an accessible resident list/markers.
+  Selected resident gets a ring at the feet, a name tag above the head and a
+  pressed state on the accessible marker so selection is never color-only.
+- **Resident inspector**: 356 px glass panel, right 24 px, top 92 px, bottom
+  24 px. Sections: selected label + tick chip; 56 px pixel avatar, name, role;
+  dialogue quote block (accent eyebrow, 17 px quote, attribution); belief
+  block (success chip + evidence mono chip + confidence/source); relationship
+  metrics (label/value rows with 6 px bars: trust cyan, affection coral,
+  attraction green); recent memories (mono IDs + provenance, hairline rows);
+  bottom CTA `Abrir no Angá Lab` (coral, ink text, 46 px, arrow).
+- **Timeline scrubber**: bottom-left glass bar spanning to 12 px before the
+  inspector; round coral play button, ticks 0–10 with dots; done ticks use
+  text color, active tick 10 is a coral pill with dark numeral, status
+  `10 / 10` + `concluído` success chip. Keyboard: left/right step ticks,
+  Home/End jump, Enter/Space activates.
+- **Mobile (< 900 px)**: top bar wraps to brand + status on row 1 and switch
+  on row 2 (or switch in menu); city viewport becomes a 16:10 top region with
+  the selected resident centered; inspector becomes a bottom sheet under the
+  map in document flow (no fixed overlap); timeline becomes a full-width
+  sticky bottom scrubber; tap targets ≥ 44 px.
+
+### Angá Lab (`/lab`) — expansion after the first validated screen
+
+- 234 px left rail: brand, experiment meta, 4 runs with engine dots + tags,
+  environment key/values, checkpoint digest block, `Abrir Jandaia` switch.
+- Top bar: breadcrumb, replay/live segmented control, export ghost button,
+  primary `+ Novo experimento` (magenta fill, ink text).
+- Main: title `Python × Rust`; timeline panel with shared tick axis 0–10,
+  Python (magenta) and Rust (lime) lanes, checkpoint dots each tick, event dots
+  at ticks 1/2/5/6/9/10 and event band labels `lend/hat/late/claim/repay/reply`;
+  selected tick column wash + accent label.
+- Detail grid: left dialogue card (quote, dialogue/evidence chips, belief,
+  relationship metrics, memory rows, evidence chain `payment_carlos → paid ·
+  0.99 → reply_question_carlos → say · 0 tokens`, card footer); right runs card
+  (runs table with engine dots + status chips, stream feed rows with seq/tick/
+  kind/detail, card footer).
+- Lab works for non-spatial experiments: hide Jandaia switch/city actions and
+  omit place references.
+- Mobile: rail becomes top summary + horizontally scrollable run chips;
+  timeline and cards stack single-column; table and feed horizontal scroll
+  with sticky first column where needed.
+
+### Shared states
+
+Every data view defines: loading skeleton (no layout shift), empty (Lab
+non-spatial / no runs), error with retry, disconnected with reconnect action,
+paused/replay, restricted (participant cannot see other residents' memories or
+evaluator data). Loading/error copy uses plain language; no fake data shown as
+live. Demo data must be labelled `exemplo`/`sample`.
+
+## Motion
+
+- Jandaia: 180–240 ms ease-out for panel/tick selection, 120 ms marker press,
+  subtle 8 s opacity pulse on selection ring; optional water/sprite ambient
+  motion later in PixiJS ticker.
+- Lab: 140 ms hover/selection transitions; no decorative looping motion.
+- `prefers-reduced-motion: reduce` disables pulse, parallax and transitions
+  longer than a cross-fade; timeline stepping still updates immediately.
+
+## Internationalization
+
+- Default locale `pt-BR`; English `en` complete for every visible string,
+  including aria-labels, status chips, provenance labels (`direct`, `reported`,
+  `inferred`), timestamps and empty/error states. Locale persists per session;
+  no string concatenation for grammar-sensitive sentences. Dates/numbers use
+  `Intl` formatting; JSON IDs/hashes stay verbatim.
+
+## Assets and provenance
+
+- Preview scene in `docs/visual-directions/1-costa-clara-jandaia.png` is
+  original programmatic pixel art generated for this project (no third-party
+  sprites). It is a design reference, not a shipped asset.
+- Shipped fonts: `Jersey 10`, `Sora`, `Inter Tight`, `JetBrains Mono` under
+  SIL OFL 1.1; keep license files alongside `apps/web/static/fonts/`.
+- No reference game's palette, artwork, logo or UI layout is copied. PixiJS
+  renders original/CC0-compatible art only.
+
+## Implementation tokens
+
+`apps/web/src/lib/styles/tokens.css` mirrors this document:
+`:root` / `[data-theme="jandaia"]` / `[data-theme="lab"]` custom properties,
+with `--font-display`, `--font-ui`, `--font-mono`, surfaces, text, accents,
+series, radii, spacing and motion tokens. Components consume tokens only; no
+hard-coded palette values in route components.
+
+## Implemented slices — 2026-12-19
+
+### Slice 1 — tokens + Jandaia shell
+
+- `apps/web` created with the official SvelteKit CLI (`npx sv create
+  --template minimal --types ts --add prettier eslint`), SvelteKit 3.2, PixiJS
+  8.24 loaded dynamically and `@sveltejs/adapter-node`. Fonts + OFL texts ship
+  in `apps/web/static/fonts/`; original scene and avatars in
+  `apps/web/static/scenes/` and `static/avatars/`.
+- `src/lib/styles/tokens.css` + `base.css` hold the Costa clara tokens, type
+  faces, focus ring and reduced-motion reset.
+- Jandaia (`/`): PixiJS scene with `<img>` fallback; DOM hotspots for Carlos,
+  João and Maria; ring + name tag (not color-only); glass inspector; playback
+  timeline; PT-BR/EN toggle; workspace switch preserves state through URL
+  parameters.
+
+### Slice 2 — real API wiring + Angá Lab (`/lab`)
+
+- **Server proxy**: `src/routes/api/engine/[engine]/[...path]/+server.ts`
+  forwards allowlisted JSON `runs/...` paths to the local engines through
+  Node, stripping browser `Origin` (engines reject it and omit CORS) with a
+  64 KiB body limit, 15 s timeout, `application/json` only and `503` when an
+  engine is unreachable. `src/env.ts` (`@sveltejs/kit/env`) declares:
+  `ANGA_PYTHON_URL` (default `http://127.0.0.1:8101`), `ANGA_RUST_URL`
+  (`http://127.0.0.1:8102`), and optional public `PUBLIC_PYTHON_WS_URL` /
+  `PUBLIC_RUST_WS_URL` (fallback `ws://<hostname>:8101|8102`).
+- **Engine client** (`src/lib/engine/`): typed state, checkpoint, stream,
+  model-profile, advance and run creation calls; idempotent sample setup
+  (`fd-receipt-py`, `fd-receipt-rs`, `fd-rumor-py`, `fd-rumor-rs`, Carlos
+  profile `local-policy-v1`, advanced to tick 10); checkpoint loading for
+  ticks `0..current_tick`; HTTP stream loader; WebSocket subscriber with cursor
+  resume and reconnect. `view.ts` derives active belief, relationship
+  interval, active/retired memories and dialogue events only from real
+  checkpoint snapshots (no fixture data; owner visibility preserved).
+- **Jandaia** now loads real `state` + historical `checkpoints`; timeline
+  seeks across checkpoint ticks; resident selections show real memories,
+  beliefs and relationship values; replay/live mode toggles the stream
+  subscription; URLs carry `engine`, `run`, `tick`, `resident`, `mode`, `lang`.
+- **Angá Lab** is full: 234 px rail with experiment meta, 4 real runs,
+  environment and checkpoint digest; shared-axis timeline with Python/Rust
+  lanes, per-tick checkpoint digests, event markers/labels and clickable
+  ticks; divergence count and parity chip; dialogue/evidence card with
+  resident tabs, real quote/memory, belief, relationship bars, memories,
+  evidence chain and footer; clickable runs table; stream feed (HTTP replay,
+  WebSocket when `ao vivo`); JSON export; refresh; loading, empty (prepare
+  runs), error/retry, partial-engine banner and empty tick states. Mobile
+  (≤ 920 px) stacks the rail, uses a 2-column run grid, fits the timeline and
+  table without horizontal clipping, wraps the stream rows and keeps controls
+  reachable.
+- **Captures**: `docs/screens/jandaia-1440x900.png`,
+  `jandaia-390x844.png`, `lab-1440x900.png`, `lab-390x844.png`,
+  `lab-live-1440x900.png`.
+
+### Local checks — 2026-12-19
+
+Engines ran locally with `DOCKER_CONTEXT=rootless make local` and disposable
+PostgreSQL/pgvector stores. Seeding the receipt runs produced identical tick-10
+state digests on Python and Rust (`9895224d…`).
+
+- `npm run check`: 0 errors, 0 warnings. `npm run lint`: Prettier + ESLint clean.
+- `npm run build`: adapter-node build succeeds (only Vite's >500 kB chunk
+  warning for the dynamically loaded PixiJS chunk).
+- `japu verify http://127.0.0.1:3000` (Jandaia, real data): **PASS, exit 0**
+  at 1440×900, 768×1024, 390×844; HTTP 200 (49 requests), no console/JS errors.
+  Contrast indeterminate 52/50/50 (glass over scene image), reported
+  separately; worst-case panel-over-white ratios remain ≥ 4.5:1 (see contrast
+  contract above).
+- `japu verify http://127.0.0.1:3000/lab`: **PASS, exit 0** at the same three
+  sizes; HTTP 200 (74 requests), no console/JS errors; contrast indeterminate
+  31/31/31, reported separately.
+- `japu run` flow A (20 steps): **PASS, exit 0** — select João, real tick-5
+  memory, open Lab preserving `João · tick 5`, Maria's empty tick-5 state,
+  seek tick 10, real dialogue/attribution, switch to the rumor run, Carlos's
+  overdue belief/quote.
+- `japu run` flow C (13 steps): **PASS, exit 0** — Lab rumor branch → back to
+  Jandaia preserving run/tick/resident → switch to EN, real English role and
+  `overdue` belief.
+- **WebSocket live mode**: clicking `ao vivo` in Lab connects to the engine WS
+  and reached `WebSocket conectado` (all 15 functional expects in flow B
+  passed, screenshot `lab-live-1440x900.png`). `japu run` exits 1 after those
+  steps because its post-run HTTP audit counts the expected WebSocket `101`
+  upgrade responses as failed resources; this is a japu monitor limitation,
+  reported separately rather than claimed as PASS.
+
+## Remaining work
+
+1. Add a control to create/advance runs from the UI (currently the setup
+   button creates/advances the four sample runs; `ao vivo` follows new commits
+   from other clients without a tick-advance control).
+2. Remote/shared deployment wiring: configure public WS URLs behind a
+   same-origin WS proxy, and enforce OIDC/participant restricted states (local
+   mode has no auth).
+3. Fork/branch switching UI, non-spatial Lab empty views, keyboard/reduced
+   motion hardening and automated end-to-end tests folded into `make check`.
