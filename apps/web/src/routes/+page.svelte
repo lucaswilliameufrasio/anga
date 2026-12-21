@@ -159,6 +159,8 @@
 		)
 	);
 
+	const worldHref = $derived(resolve((locale === 'en' ? '/world?lang=en' : '/world') as '/world'));
+
 	const labHref = $derived(
 		resolve(
 			locale === 'en'
@@ -326,6 +328,7 @@
 			<nav class="switch glass" aria-label={t('workspaces')}>
 				<a class="active" href={jandaiaHref} aria-current="page">{t('jandaia')}</a>
 				{#if !isParticipant}
+					<a href={worldHref}>{t('world')}</a>
 					<a href={labHref}>{t('lab')}</a>
 				{/if}
 			</nav>

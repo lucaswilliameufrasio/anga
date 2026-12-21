@@ -314,7 +314,7 @@ test('non-spatial Escrow Relay scenario and branch-changing fork', async ({ page
 	await page.locator('.topbar .primary-btn').click();
 	const modal = page.locator('.new-run-modal');
 	await expect(modal).toBeVisible();
-	await expect(modal.locator('.scenario-option')).toHaveCount(3);
+	await expect(modal.locator('.scenario-option')).toHaveCount(4);
 	await modal.locator('.scenario-option').filter({ hasText: 'Escrow Relay' }).click();
 	await expect(modal.locator('.branch-option')).toHaveText(['settled', 'delayed']);
 	await expect(modal.locator('.branch-option').filter({ hasText: 'settled' })).toHaveAttribute(
@@ -428,7 +428,7 @@ test('Harbor Works economy and administrator intervention fork keep baseline int
 	await page.locator('.topbar .primary-btn').click();
 	const modal = page.locator('.new-run-modal');
 	await expect(modal).toBeVisible();
-	await expect(modal.locator('.scenario-option')).toHaveCount(3);
+	await expect(modal.locator('.scenario-option')).toHaveCount(4);
 	await modal.locator('.scenario-option').filter({ hasText: 'Harbor Works' }).click();
 	await expect(modal.locator('.branch-option')).toHaveText(['steady', 'layoff']);
 	await expect(modal.locator('.branch-option').filter({ hasText: 'steady' })).toHaveAttribute(
@@ -562,6 +562,94 @@ test('Harbor Works economy and administrator intervention fork keep baseline int
 	expect(baselineAfterState.agents.map((agent) => [agent.agent_id, agent.balance]).sort()).toEqual(
 		baselineBalances
 	);
+
+	expect(errors).toEqual([]);
+});
+
+test('Quay Days world map: follow a resident, needs, and both endings in PT-BR and EN', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
+	page.on('console', (message) => {
+		if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) {
+			errors.push(`console: ${message.text()}`);
+		}
+	});
+	page.on('response', (response) => {
+		const missingRun =
+			response.status() === 404 && /\/runs\/qd-[a-z]+-(py|rs)\/state$/.test(response.url());
+		if (response.status() >= 400 && !missingRun) {
+			errors.push(`http ${response.status()} ${response.url()}`);
+		}
+	});
+
+	const inspector = page.locator('.inspector');
+	const prepare = page.locator('.state-card .primary');
+	const slider = page.locator('.timeline input[type=range]');
+	const parity = page.locator('.inspector .parity');
+
+	await page.goto('/world');
+	await expect(prepare.or(inspector)).toBeVisible({ timeout: 30_000 });
+	if (await prepare.isVisible()) await prepare.click();
+	await expect(inspector).toBeVisible({ timeout: 60_000 });
+	await expect(page.locator('.world-map canvas')).toBeVisible();
+	await expect(page.locator('.clock')).toContainText('Dia 1 · 06:00');
+	await expect(parity).toHaveText(/Python = Rust no tick 0/);
+
+	// Rosa skips breakfast: hungry at tick 6, at the market by tick 8.
+	await slider.fill('6');
+	await expect(page.locator('.clock')).toContainText('12:00');
+	await expect(page.locator('.events')).toContainText('ficou com fome (31)');
+	await expect(page.locator('.meter').first()).toHaveAttribute('aria-valuenow', '31');
+	await slider.fill('8');
+	await expect(page.locator('.resident-card .where')).toHaveText('em Mercado do cais');
+	await expect(page.locator('.resident-card .goal b')).toHaveText('comer');
+
+	// Selecting on the map and following keep the URL shareable.
+	await page.locator('.world-map .hotspot[aria-label="Selecionar Davi"]').click();
+	await expect(page.locator('.resident-btn[aria-pressed="true"]')).toContainText('Davi');
+	await page.locator('.resident-btn', { hasText: 'Rosa' }).click();
+	await page.locator('.follow').click();
+	await expect(page.locator('.follow')).toContainText('Seguindo Rosa');
+	await expect(page).toHaveURL(/resident=rosa/);
+	await expect(page).toHaveURL(/follow=1/);
+
+	// Festival branch: everyone gathers in the square until 23:00.
+	await page.locator('.segmented button', { hasText: 'festival' }).click();
+	await slider.fill('17');
+	await expect(page.locator('.clock')).toContainText('23:00');
+	await expect(page.locator('.resident-card .where')).toHaveText('em Praça');
+	await expect(page.locator('.resident-card .scripted')).toHaveText('Roteiro: Praça até o tick 17');
+	await expect(parity).toHaveText(/Python = Rust no tick 17/);
+
+	// Compare both endings at the last tick.
+	await page.locator('.inspector .secondary').click();
+	await expect(page.locator('.clock')).toContainText('Dia 2 · 12:00');
+	await expect(inspector).toContainText('divergem a partir do tick 12');
+	const rows = page.locator('table.compare tbody tr');
+	await expect(rows.filter({ hasText: 'Rosa' }).locator('.delta')).toHaveText('-31');
+	await expect(rows.filter({ hasText: 'Davi' }).locator('.delta')).toHaveText('-35');
+	await expect(rows.filter({ hasText: 'Noemi' }).locator('.delta')).toHaveText('0');
+
+	// The Rust engine shows the same world and agrees with Python.
+	await page.locator('.segmented button', { hasText: 'Rust' }).click();
+	await expect(page.locator('.clock')).toContainText('Dia 2 · 12:00');
+	await expect(parity).toHaveText(/Python = Rust no tick 30/);
+	await expect(rows.filter({ hasText: 'Rosa' }).locator('.delta')).toHaveText('-31');
+
+	// English keeps the full selection.
+	await page.locator('.lang-btn').click();
+	await expect(page).toHaveURL(/lang=en/);
+	await expect(page.locator('.clock')).toContainText('Day 2 · 12:00');
+	await expect(inspector).toContainText('Compare endings · tick 30');
+	await expect(inspector).toContainText('worlds diverge from tick 12');
+	await expect(page.locator('.follow')).toContainText('Following Rosa');
+	await expect(page.locator('.segmented button[aria-pressed="true"]')).toHaveText([
+		'festival',
+		'Rust'
+	]);
+	await expect(rows.filter({ hasText: 'Davi' }).locator('.delta')).toHaveText('-35');
 
 	expect(errors).toEqual([]);
 });

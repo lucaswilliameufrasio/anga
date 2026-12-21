@@ -521,6 +521,7 @@
 	);
 
 	const jandaiaHref = $derived(resolve(`/?${stateQuerySuffix}`));
+	const worldHref = $derived(resolve((locale === 'en' ? '/world?lang=en' : '/world') as '/world'));
 	const languageHref = $derived(
 		resolve(
 			locale === 'en'
@@ -1368,6 +1369,19 @@
 			{#if selectedScenario.spatial}
 				<a class="jump-btn" href={jandaiaHref}>
 					{t('openJandaia')}
+					<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+						<path
+							d="M2 7h10M8 3l4 4-4 4"
+							stroke="currentColor"
+							stroke-width="1.7"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						/>
+					</svg>
+				</a>
+			{:else if selectedScenario.id === 'quay-days'}
+				<a class="jump-btn" href={worldHref}>
+					{t('openWorld')}
 					<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
 						<path
 							d="M2 7h10M8 3l4 4-4 4"

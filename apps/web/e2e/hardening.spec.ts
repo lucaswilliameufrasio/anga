@@ -157,3 +157,17 @@ test('reduced motion disables pulses and transitions', async ({ page }) => {
 	expect(timings.langTransitionMs).not.toBeNull();
 	expect(timings.langTransitionMs ?? 1).toBeLessThan(1);
 });
+
+test.describe('world map mobile', () => {
+	test.use({ viewport: { width: 390, height: 844 } });
+
+	test('world controls meet the 44px target size', async ({ page }) => {
+		await page.goto('/world');
+		const prepare = page.locator('.state-card .primary');
+		const inspector = page.locator('.inspector');
+		await expect(prepare.or(inspector)).toBeVisible({ timeout: 30_000 });
+		if (await prepare.isVisible()) await prepare.click();
+		await expect(inspector).toBeVisible({ timeout: 60_000 });
+		expect(await smallTargets(page, 'body')).toEqual([]);
+	});
+});

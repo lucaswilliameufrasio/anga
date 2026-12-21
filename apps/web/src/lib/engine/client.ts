@@ -406,3 +406,60 @@ export function subscribeStream(
 		socket?.close();
 	};
 }
+
+export type WorldBranch = 'ordinary' | 'festival';
+export const WORLD_SCENARIO = 'quay-days';
+export const WORLD_BRANCHES: WorldBranch[] = ['ordinary', 'festival'];
+
+export function worldRunId(branch: WorldBranch, engine: EngineId): string {
+	return `qd-${branch}-${engine === 'python' ? 'py' : 'rs'}`;
+}
+
+export function isWorldBranch(value: string | null | undefined): value is WorldBranch {
+	return value === 'ordinary' || value === 'festival';
+}
+
+/** Creates (idempotently) and completes the four Quay Days demo runs. */
+export async function ensureWorldRuns(): Promise<void> {
+	const engines: EngineId[] = ['python', 'rust'];
+	await Promise.all(
+		WORLD_BRANCHES.flatMap((branch) =>
+			engines.map(async (engine) => {
+				const runId = worldRunId(branch, engine);
+				let state = await loadRunState(engine, runId);
+				if (!state) {
+					state = await apiPost<RunView>(engine, 'runs', {
+						version: 1,
+						run_id: runId,
+						scenario: WORLD_SCENARIO,
+						branch
+					});
+				}
+				if (state.current_tick < state.last_tick) {
+					await apiPost<RunView>(engine, `runs/${runId}/advance`, {
+						version: 1,
+						run_id: runId,
+						until_tick: state.last_tick
+					});
+				}
+			})
+		)
+	);
+}
+
+export async function loadCheckpoint(
+	engine: EngineId,
+	runId: string,
+	tick: number
+): Promise<CheckpointResponse | null> {
+	try {
+		return await apiPost<CheckpointResponse>(
+			engine,
+			`runs/${encodeURIComponent(runId)}/checkpoints/query`,
+			{ version: 1, run_id: runId, tick }
+		);
+	} catch (error) {
+		if (error instanceof EngineError && error.status === 404) return null;
+		throw error;
+	}
+}

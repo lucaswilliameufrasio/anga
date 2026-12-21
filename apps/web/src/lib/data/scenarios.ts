@@ -64,6 +64,21 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
 			{ id: 'tomas', name: 'Tomás', roleKey: 'roleTomas', avatar: '/avatars/tomas.svg' },
 			{ id: 'lia', name: 'Lia', roleKey: 'roleLia', avatar: '/avatars/lia.svg' }
 		]
+	},
+	'quay-days': {
+		id: 'quay-days',
+		nameKey: 'scenarioQuayDays',
+		spatial: false,
+		seed: 11,
+		lastTick: 30,
+		branches: ['ordinary', 'festival'],
+		defaultBranch: 'ordinary',
+		responderAgentId: 'davi',
+		agents: [
+			{ id: 'rosa', name: 'Rosa', roleKey: 'roleRosa', avatar: '/avatars/rosa.svg' },
+			{ id: 'davi', name: 'Davi', roleKey: 'roleDavi', avatar: '/avatars/davi.svg' },
+			{ id: 'noemi', name: 'Noemi', roleKey: 'roleNoemi', avatar: '/avatars/noemi.svg' }
+		]
 	}
 };
 

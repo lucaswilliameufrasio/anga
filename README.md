@@ -70,8 +70,13 @@ PostgreSQL 19 + pgvector 1.0.0 stores:
   scripted `move` events and deterministic movement emitting
   `need`/`depart`/`arrive` events, all integer-only and with Python/Rust
   digest parity; the `quay-days` scenario (`ordinary`/`festival`) shows two
-  comparable endings. The Jandaia map and resident following (Phase 12) are
-  next.
+  comparable endings.
+- **Phase 12 (web):** the `/world` page renders the world in PixiJS from an
+  original, script-generated pixel-art spritesheet (terrain, five building
+  kinds and residents), with a clock, day/night shading, animated movement,
+  map selection, resident following, a needs/goal/events inspector, a
+  Python = Rust digest check per tick and a side-by-side comparison of both
+  endings, in PT-BR and EN.
 
 The embedder is a dependency-free lexical baseline for offline parity; it is
 not a semantic model. No provider keys or paid inference are used. See
@@ -128,6 +133,13 @@ directly):
   OIDC participant mode the resident is locked to the bound agent, the Lab
   link is hidden and the inspector includes a participant composer to send a
   message or propose a transfer on active runs.
+- `/world` — **Jandaia · Mundo**: the `quay-days` pixel-art quay map. Play,
+  pause, step or scrub 30 hourly ticks; select or follow Rosa, Davi or
+  Noemi; read their place, goal, satiety/energy meters, scripted moves and
+  world events; switch branch (`cotidiano`/`festival`) and engine; check
+  Python/Rust digest parity at the current tick; and compare both endings
+  per resident. The URL keeps engine, branch, tick, resident and follow
+  state. **Preparar mundo** creates and completes the four demo runs.
 - `/lab` — **Angá Lab**: Python × Rust timeline with per-tick checkpoint
   digests, divergence count, dialogue/evidence card, runs table, stream feed,
   replay/`ao vivo` WebSocket toggle, JSON export and empty/error/partial

@@ -219,6 +219,11 @@ live. Demo data must be labelled `exemplo`/`sample`.
   SIL OFL 1.1; keep license files alongside `apps/web/static/fonts/`.
 - No reference game's palette, artwork, logo or UI layout is copied. PixiJS
   renders original/CC0-compatible art only.
+- The world spritesheet `apps/web/static/sprites/quay-block.png` (16 px
+  terrain tiles, 32 px buildings, 16 px two-frame residents) and the
+  `rosa`/`davi`/`noemi` avatars are drawn from rectangles and a seeded
+  generator by `apps/web/scripts/generate-world-sprites.mjs`; rerun it to
+  regenerate. Frame coordinates live in `src/lib/world/sprites.ts`.
 
 ## Implementation tokens
 
@@ -659,13 +664,40 @@ state digests on Python and Rust (`9895224d…`).
   `/auth/signed-out` and `/auth/denied` (contrast indeterminate reported
   separately: 52/50/50, 33/33/33, 4/4/4, 4/4/4).
 
+### Slice 13 — Phase 12 world map (2026-12-21)
+
+- **Route**: `/world` (theme `jandaia`) with Jandaia/Mundo/Lab navigation;
+  the Jandaia home links to it and the Lab links to it for `quay-days`.
+- **Map**: `WorldMap.svelte` builds the scene in PixiJS v8 from
+  `snapshot.world`: water margin, grass, sand row, roads that follow the
+  engines' X-then-Y movement rule, dock planks, buildings by place kind and
+  resident sprites. Camera uses integer scales from 2× (quarter steps below,
+  for phones), follow mode zooms one step and clamps to the map edges.
+  Residents interpolate between ticks with a walk cycle (instant under
+  `prefers-reduced-motion`), water animates, evening/night add a shade.
+  44 px HTML hotspots over the canvas select residents; if PixiJS fails the
+  inspector keeps working with a notice.
+- **Inspector**: branch and engine segmented controls, per-tick Python/Rust
+  digest check, resident list with avatars, follow toggle, place/goal,
+  satiety/energy `role="meter"` bars, scripted move, recent world events
+  (need/depart/arrive/move), and a per-resident comparison of both branches
+  at the current tick with the first tick where the worlds diverge.
+- **Timeline**: previous/play-pause/next and a range slider; on phones the
+  clock moves into the timeline bar so it never covers the map.
+- **Validation**: `npm test` 22/22 (new `tests/world.test.mjs` for roads,
+  events, comparison, fingerprints, interpolation and camera); E2E adds the
+  Quay Days journey (needs, map selection, follow, festival, endings, Rust
+  parity, EN) and a 44 px target check for `/world` on 390 px; `japu verify`
+  PASS for `/`, `/lab` and `/world`.
+
 ## Remaining work
 
 No open work from the design-system, hardening, scenario/fork, auth,
 participant-command or Phase 13–14 society/control tracks (including the
 slot-gating, market/rent, multi-event intervention and benchmark-runner
-limits). Further roadmap phases (world needs/time/movement/pixel art,
-paired/mixed ownership and telemetry, family/education/health/elections/
+limits) or Phases 11–12 (world simulation and map). Further roadmap phases
+(world obstacles/pathfinding and needs feeding memory, paired/mixed ownership
+and telemetry, family/education/health/elections/
 religion/disasters/reputation/culture, semantic embeddings, model budgets/
 policy snapshots, LISTEN/NOTIFY streaming and reproducible distribution) are
 tracked in [jandaia.md](jandaia.md).

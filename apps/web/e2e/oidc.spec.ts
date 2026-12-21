@@ -59,7 +59,7 @@ test('OIDC login, logout, roles and participant-restricted views', async ({ page
 	}
 	await expect(page.locator('.inspector .name')).toBeVisible({ timeout: 30_000 });
 	await expect(page.locator('.inspector .name')).toHaveText('Carlos');
-	await expect(page.locator('.switch a')).toHaveCount(2);
+	await expect(page.locator('.switch a')).toHaveCount(3);
 
 	const evaluatorSession = await page.request.get('/auth/session');
 	expect(evaluatorSession.status()).toBe(200);

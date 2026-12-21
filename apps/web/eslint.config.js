@@ -27,7 +27,7 @@ export default defineConfig(
 		}
 	},
 	{
-		files: ['server.js', 'tests/**/*.mjs', 'e2e/**/*.mjs'],
+		files: ['server.js', 'tests/**/*.mjs', 'e2e/**/*.mjs', 'scripts/**/*.mjs'],
 		...ts.configs.disableTypeChecked
 	},
 	{

@@ -1,3 +1,5 @@
+import type { WorldSnapshot } from '#lib/world/model';
+
 export type EngineId = 'python' | 'rust';
 export type Branch = string;
 export type Provenance = 'direct' | 'reported' | 'inferred';
@@ -135,6 +137,7 @@ export interface Snapshot {
 	properties?: PropertyRow[];
 	market?: MarketRow[];
 	slots?: SlotRow[];
+	world?: WorldSnapshot;
 	events: SnapshotEvent[];
 	model_profiles: Array<{
 		agent_id: string;
