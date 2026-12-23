@@ -5,6 +5,10 @@ This is the standalone paired benchmark runner. It creates fresh run pairs (or
 uses explicitly supplied existing run IDs), advances them through the scenario,
 compares per-tick checkpoint digests/snapshots and the engine benchmark summary,
 and refuses to include intervention runs in paired results.
+
+Worker imbalance comes from each engine's ``/runs/{id}/timings`` telemetry
+(wall-clock microseconds per committed tick). It is reported next to, never
+inside, the parity comparison: timings cannot make a pair divergent.
 """
 
 from __future__ import annotations
@@ -82,6 +86,44 @@ def checkpoints(base_url: str, run_id: str, last_tick: int) -> list[dict[str, An
         )
         result.append(require(status, body, f"{base_url} tick {tick}"))
     return result
+
+
+def timings(base_url: str, run_id: str) -> dict[str, Any] | None:
+    status, body = post_json(
+        base_url, f"runs/{run_id}/timings", {"version": 1, "run_id": run_id}
+    )
+    # Engines older than phase 15 have no timings endpoint.
+    return body if status == 200 else None
+
+
+def ratio(numerator: int | None, denominator: int | None) -> float | None:
+    if numerator is None or not denominator:
+        return None
+    return round(numerator / denominator, 3)
+
+
+def imbalance(python_url: str, rust_url: str, python_run: str, rust_run: str) -> dict[str, Any]:
+    """Median/p95/max per engine and Python÷Rust ratios (wall clock, not parity)."""
+    py_timings = timings(python_url, python_run)
+    rs_timings = timings(rust_url, rust_run)
+    empty = {"count": 0, "total_us": 0, "median_us": None, "p95_us": None, "max_us": None}
+    py_summary = py_timings["summary"] if py_timings else empty
+    rs_summary = rs_timings["summary"] if rs_timings else empty
+    return {
+        "unit": "us",
+        "python": py_summary,
+        "rust": rs_summary,
+        "median_ratio": ratio(py_summary["median_us"], rs_summary["median_us"]),
+        "p95_ratio": ratio(py_summary["p95_us"], rs_summary["p95_us"]),
+        "max_ratio": ratio(py_summary["max_us"], rs_summary["max_us"]),
+    }
+
+
+def median(values: list[float]) -> float | None:
+    ordered = sorted(values)
+    if not ordered:
+        return None
+    return ordered[(len(ordered) + 1) // 2 - 1]
 
 
 def compare_pair(
@@ -175,6 +217,7 @@ def compare_pair(
             "event_count": rs_bench["event_count"],
             "stream_entries": rs_bench["stream_entries"],
         },
+        "imbalance": imbalance(python_url, rust_url, python_run, rust_run),
         "ticks_compared": tick_count + 1,
         "digest_divergences": digest_divergences,
         "differences": differences,
@@ -263,6 +306,11 @@ def main() -> int:
     compared = [entry for entry in entries if entry["status"] == "compared"]
     excluded = [entry for entry in entries if entry["status"] == "excluded"]
     divergent = [entry for entry in compared if not entry["parity"]]
+    ratios = [
+        entry["imbalance"]["median_ratio"]
+        for entry in compared
+        if entry["imbalance"]["median_ratio"] is not None
+    ]
     report = {
         "version": 1,
         "pairs": entries,
@@ -273,6 +321,13 @@ def main() -> int:
             "excluded_reasons": [
                 entry.get("excluded_reason") for entry in excluded
             ],
+        },
+        # Wall-clock telemetry, reported beside (never inside) the parity summary.
+        "imbalance": {
+            "unit": "us",
+            "pairs_with_timings": len(ratios),
+            "median_of_median_ratios": median(ratios),
+            "max_median_ratio": max(ratios) if ratios else None,
         },
     }
     print(json.dumps(report, ensure_ascii=False, indent=2))

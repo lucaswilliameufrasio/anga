@@ -1,4 +1,5 @@
 mod embedding;
+mod paired;
 mod world;
 
 use axum::{
@@ -478,6 +479,8 @@ struct AdvanceRequest {
     version: u8,
     run_id: String,
     until_tick: i32,
+    request_id: Option<String>,
+    expected_tick: Option<i32>,
 }
 
 #[derive(Deserialize)]
@@ -4267,6 +4270,16 @@ async fn process_runtime_event(
                         if responder.as_str() == speaker {
                             continue;
                         }
+                        if paired::active_controller(conn, run_id, responder)
+                            .await?
+                            .is_some()
+                        {
+                            // A human controls this resident: never let a model speak.
+                            dialogues.push(paired::awaiting_event(
+                                &event_id, tick, responder, speaker, subject_id,
+                            ));
+                            continue;
+                        }
                         let profile: Option<(String, String, String, Option<String>)> =
                             sqlx::query_as(
                                 "SELECT provider, model, mode, cassette_id FROM agent_model_profiles WHERE run_id=$1 AND agent_id=$2",
@@ -4919,6 +4932,10 @@ async fn apply_tick_event(
         .await
         .map_err(unavailable)?;
     for dialogue in dialogues {
+        if dialogue["kind"] != "dialogue" {
+            record_derived_event(conn, run_id, tick, &dialogue).await?;
+            continue;
+        }
         let seq: i32 =
             sqlx::query_scalar("SELECT COALESCE(MAX(seq), 0) + 1 FROM run_events WHERE run_id=$1")
                 .bind(run_id)
@@ -4961,6 +4978,9 @@ async fn process_tick(
         .execute(&mut *conn)
         .await
         .map_err(unavailable)?;
+    for outcome in paired::reply_outcome_events(conn, &run_id, tick).await? {
+        record_derived_event(conn, &run_id, tick, &outcome).await?;
+    }
     let injected: Vec<Value> = match intervention_event {
         Some(Value::Array(items)) => items.clone(),
         Some(other) if other.is_object() => vec![other.clone()],
@@ -5273,7 +5293,12 @@ async fn advance_run(
     check_headers(&headers)?;
     let data: AdvanceRequest =
         serde_json::from_slice(&body).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
-    if data.version != 1 || !valid_id(&data.run_id) || data.until_tick <= 0 {
+    if data.version != 1
+        || !valid_id(&data.run_id)
+        || data.until_tick <= 0
+        || data.request_id.as_deref().is_some_and(|id| !valid_id(id))
+        || data.expected_tick.is_some_and(|tick| tick < 0)
+    {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
     if data.run_id != run {
@@ -5288,9 +5313,26 @@ async fn advance_run(
     .await
     .map_err(unavailable)?
     .ok_or(StatusCode::NOT_FOUND)?;
-    if data.until_tick < run_row.6 || data.until_tick > run_row.5 {
-        return Err(StatusCode::CONFLICT);
+    let stored = match data.request_id.as_deref() {
+        Some(request_id) => paired::load_advance_request(&mut tx, &run, request_id).await?,
+        None => None,
+    };
+    match paired::advance_decision(
+        stored.as_ref().map(|(key, _)| *key),
+        data.until_tick,
+        data.expected_tick,
+        run_row.6,
+        run_row.5,
+    ) {
+        paired::AdvanceDecision::Replay => {
+            if let Some((_, response)) = stored {
+                return Ok(Json(response));
+            }
+        }
+        paired::AdvanceDecision::Advance | paired::AdvanceDecision::Noop => {}
+        _ => return Err(StatusCode::CONFLICT),
     }
+    let from_tick = run_row.6;
     if data.until_tick > run_row.6 {
         let scenario = load_scenario(&run_row.1)?;
         let events = scenario_events(&scenario, &run_row.2)?;
@@ -5301,6 +5343,7 @@ async fn advance_run(
             .collect();
         while run_row.6 < data.until_tick {
             let tick = run_row.6 + 1;
+            let started = std::time::Instant::now();
             process_tick(
                 &mut tx,
                 &run_row,
@@ -5311,6 +5354,8 @@ async fn advance_run(
                 run_row.12.as_ref(),
             )
             .await?;
+            let elapsed = i64::try_from(started.elapsed().as_micros()).unwrap_or(i64::MAX);
+            paired::record_tick_timing(&mut tx, &run, tick, elapsed).await?;
             run_row = get_run_row(&mut tx, &run)
                 .await
                 .map_err(unavailable)?
@@ -5318,7 +5363,27 @@ async fn advance_run(
         }
     }
     let agents = get_run_agents(&mut tx, &run).await.map_err(unavailable)?;
-    let view = run_view(&run_row, &agents);
+    let mut view = run_view(&run_row, &agents);
+    if data.request_id.is_some() || data.expected_tick.is_some() {
+        view["advance"] = paired::advance_receipt(
+            data.request_id.as_deref(),
+            data.expected_tick,
+            from_tick,
+            data.until_tick,
+        );
+        if let Some(request_id) = data.request_id.as_deref() {
+            paired::store_advance_request(
+                &mut tx,
+                &run,
+                request_id,
+                data.until_tick,
+                data.expected_tick,
+                from_tick,
+                &view,
+            )
+            .await?;
+        }
+    }
     tx.commit().await.map_err(unavailable)?;
     ok_json(&view)
 }
@@ -7725,6 +7790,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/runs", post(create_run))
         .route("/runs/{run}/state", post(query_run_state))
         .route("/runs/{run}/advance", post(advance_run))
+        .route("/runs/{run}/ownership", post(paired::query_ownership))
+        .route("/runs/{run}/timings", post(paired::query_timings))
         .route("/runs/{run}/checkpoints", post(create_current_checkpoint))
         .route("/runs/{run}/checkpoints/query", post(query_checkpoint))
         .route("/runs/{run}/stream", post(query_stream))

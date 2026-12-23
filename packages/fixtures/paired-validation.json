@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "advance": [
+    { "name": "fresh advance", "stored": null, "until_tick": 3, "expected_tick": 2, "current_tick": 2, "last_tick": 10, "decision": "advance" },
+    { "name": "legacy advance without guard", "stored": null, "until_tick": 4, "expected_tick": null, "current_tick": 2, "last_tick": 10, "decision": "advance" },
+    { "name": "no-op at current tick", "stored": null, "until_tick": 2, "expected_tick": null, "current_tick": 2, "last_tick": 10, "decision": "noop" },
+    { "name": "stale expected tick", "stored": null, "until_tick": 3, "expected_tick": 1, "current_tick": 2, "last_tick": 10, "decision": "stale" },
+    { "name": "stale guard checked before range", "stored": null, "until_tick": 11, "expected_tick": 1, "current_tick": 2, "last_tick": 10, "decision": "stale" },
+    { "name": "beyond last tick", "stored": null, "until_tick": 11, "expected_tick": 2, "current_tick": 2, "last_tick": 10, "decision": "out_of_range" },
+    { "name": "behind current tick", "stored": null, "until_tick": 1, "expected_tick": null, "current_tick": 2, "last_tick": 10, "decision": "out_of_range" },
+    { "name": "identical retry after the run moved on", "stored": [3, 2], "until_tick": 3, "expected_tick": 2, "current_tick": 5, "last_tick": 10, "decision": "replay" },
+    { "name": "identical retry without guard", "stored": [3, null], "until_tick": 3, "expected_tick": null, "current_tick": 3, "last_tick": 10, "decision": "replay" },
+    { "name": "same request id, other target", "stored": [3, 2], "until_tick": 4, "expected_tick": 2, "current_tick": 3, "last_tick": 10, "decision": "conflict" },
+    { "name": "same request id, guard added", "stored": [3, null], "until_tick": 3, "expected_tick": 2, "current_tick": 3, "last_tick": 10, "decision": "conflict" },
+    { "name": "same request id, guard removed", "stored": [3, 2], "until_tick": 3, "expected_tick": null, "current_tick": 3, "last_tick": 10, "decision": "conflict" }
+  ],
+  "timings": [
+    { "durations": [], "summary": { "count": 0, "total_us": 0, "median_us": null, "p95_us": null, "max_us": null } },
+    { "durations": [7], "summary": { "count": 1, "total_us": 7, "median_us": 7, "p95_us": 7, "max_us": 7 } },
+    { "durations": [40, 10, 30, 20], "summary": { "count": 4, "total_us": 100, "median_us": 20, "p95_us": 40, "max_us": 40 } },
+    { "durations": [5, 1, 4, 2, 3], "summary": { "count": 5, "total_us": 15, "median_us": 3, "p95_us": 5, "max_us": 5 } },
+    {
+      "durations": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21],
+      "summary": { "count": 21, "total_us": 231, "median_us": 11, "p95_us": 20, "max_us": 21 }
+    }
+  ],
+  "awaiting": {
+    "message_id": "question",
+    "tick": 10,
+    "responder": "carlos",
+    "asker": "maria",
+    "subject_id": "joao",
+    "event": {
+      "id": "await_question_carlos",
+      "kind": "reply_awaiting",
+      "tick": 10,
+      "message_id": "question",
+      "responder": "carlos",
+      "asker": "maria",
+      "subject_id": "joao",
+      "owner": "human",
+      "outcome": "awaiting",
+      "visible_to": ["carlos", "maria"]
+    }
+  },
+  "outcomes": [
+    {
+      "tick": 11,
+      "answer_id": null,
+      "event": {
+        "id": "outcome_question_carlos",
+        "kind": "reply_outcome",
+        "tick": 11,
+        "message_id": "question",
+        "responder": "carlos",
+        "asker": "maria",
+        "subject_id": "joao",
+        "outcome": "unanswered",
+        "answer_id": null,
+        "visible_to": ["carlos", "maria"]
+      }
+    },
+    {
+      "tick": 11,
+      "answer_id": "cmd-reply",
+      "event": {
+        "id": "outcome_question_carlos",
+        "kind": "reply_outcome",
+        "tick": 11,
+        "message_id": "question",
+        "responder": "carlos",
+        "asker": "maria",
+        "subject_id": "joao",
+        "outcome": "answered",
+        "answer_id": "cmd-reply",
+        "visible_to": ["carlos", "maria"]
+      }
+    }
+  ]
+}
