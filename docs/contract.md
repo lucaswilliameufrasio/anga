@@ -1,4 +1,4 @@
-# Engine boundary v1 · Phases 1–10 and 13–14 (replay, memory, cognition, appraisal, runtime, models, profiles, auto replies, WebSocket, society)
+# Engine boundary v1 · Phases 1–10, 13–14 and 16 (replay, memory, cognition, appraisal, runtime, models, profiles, auto replies, WebSocket, society, subsystems)
 
 ## Implemented subset
 
@@ -246,6 +246,31 @@ in [runtime.md](runtime.md).
   `agent_id` with `403`. `POST /api/participant/hand-back`
   `{engine,run_id}` best-effort releases the bound slot and removes the run
   from the participant membership allow-list.
+
+### Phase 16: society subsystems (foundation)
+
+Full contract in [subsystems.md](subsystems.md).
+
+- Scenario files may add `subsystems` (`{<registered name>: config}`,
+  unknown names or invalid configs `422`) and `agents[].active` (bool,
+  default `true`). Events may use namespaced kinds `<subsystem>.<kind>` in
+  scenarios, branches and interventions; they require the subsystem to be
+  declared (`422`).
+- `POST /runs` accepts optional `disabled_subsystems` (declared names, no
+  duplicates; `422` otherwise). It is part of idempotent creation (a
+  different set for the same `run_id` is `409`) and inherited by forks and
+  interventions.
+- Run views add `disabled_subsystems` (sorted) when the scenario declares
+  subsystems and `inactive_agents` (sorted) when any resident is inactive.
+  Snapshots add `subsystems` (`{name: state}`) and `agent_status`
+  (`[{agent_id, active, since_tick}]`) only when present, so existing
+  digests are unchanged.
+- Commands to or from an inactive resident and slot claims for one return
+  `409`. A subsystem event or step that conflicts with run state returns
+  `409`; a malformed subsystem outcome `503`; both roll the tick back.
+- Pure behaviour is pinned by `packages/fixtures/subsystems/<name>.json` and
+  `packages/fixtures/subsystem-rng.json`, checked by both engines.
+- BFF: participant snapshots omit `subsystems`.
 
 ### Phase 7: model providers, structured responses and cassettes
 

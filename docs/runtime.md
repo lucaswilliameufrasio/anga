@@ -1,4 +1,4 @@
-# Runtime, policy and checkpoints · Phases 5–6 and 13–14 implemented
+# Runtime, policy and checkpoints · Phases 5–6, 13–14 and 16 (foundation) implemented
 
 This layer turns the manual memory/cognition primitives into an executable
 simulation. It loads shared scenario files from
@@ -13,7 +13,7 @@ digest-bound checkpoint at every tick. No LLM or paid inference is used.
   are discovered from `packages/scenarios`: `forgotten-debt` (branches `rumor`
   and `receipt`, last tick `10`), the non-spatial `escrow-relay` (branches
   `settled` and `delayed`, last tick `8`) and the non-spatial `harbor-works`
-  economy scenario (branches `steady` and `layoff`, last tick `8`). Scenario IDs are validated against
+  economy scenario (branches `steady` and `layoff`, last tick `8`); `quay-days` and `evening-school` are listed in their sections. Scenario IDs are validated against
   a safe filename pattern; missing/invalid scenario files and unknown
   branches return `422`, unreadable/malformed files `503`. The run starts at
   `current_tick: 0` with the scenario seed, ticks per day, last tick and
@@ -172,6 +172,22 @@ follow work schedules, eat at the market when hungry and sleep at home. In
 everyone to the square until tick 17 (23:00). Hunger delays Noemi until tick
 16, everyone gets home after midnight, and on day 2 at 12:00 Davi and Rosa
 finish with energy 44 and 51 instead of 79 and 82.
+
+### Society subsystems (`evening-school`)
+
+A scenario may declare `subsystems: {"<name>": config}` and residents with
+`"active": false`. Namespaced scripted events (`<name>.<kind>`) call the
+subsystem's pure `apply_event`; after the world step every enabled subsystem
+`step` runs in name order. Subsystems return their next state, derived
+events and generic effects (perception, memory, transfer, belief,
+relationship, emotion, activity) that the core validates and applies in the
+tick transaction; any failure rolls the tick back. Inactive residents get no
+perceptions, commands, slots, rents, wages or world step, and their jobs end
+when they leave. `POST /runs` accepts `disabled_subsystems` for a comparable
+control run. Snapshots add `subsystems` and `agent_status` only when
+present. The full contract, the `education`/`residency` reference
+subsystems and the add-a-subsystem checklist are in
+[subsystems.md](subsystems.md).
 
 ## Checkpoints and state digest
 

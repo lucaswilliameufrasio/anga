@@ -736,7 +736,8 @@ async def set_activity(conn, run_id: str, agent: str, active: bool, tick: int) -
     if active:
         return
     # An inactive resident neither works nor employs: end their jobs at this
-    # tick (wages for this tick were already paid) and vacate their slot.
+    # tick and vacate their slot. In the event phase this tick's rents and
+    # wages are then skipped; in the step phase they were already settled.
     await conn.execute(
         "UPDATE run_jobs SET status='ended', ended_tick=GREATEST(started_tick, %s) "
         "WHERE run_id=%s AND status='active' AND (employer_id=%s OR employee_id=%s)",

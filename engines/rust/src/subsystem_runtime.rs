@@ -987,7 +987,8 @@ async fn set_activity(
         return Ok(());
     }
     // An inactive resident neither works nor employs: end their jobs at this
-    // tick (wages for this tick were already paid) and vacate their slot.
+    // tick and vacate their slot. In the event phase this tick's rents and
+    // wages are then skipped; in the step phase they were already settled.
     sqlx::query(
         "UPDATE run_jobs SET status='ended', ended_tick=GREATEST(started_tick, $1) WHERE run_id=$2 AND status='active' AND (employer_id=$3 OR employee_id=$3)",
     )
