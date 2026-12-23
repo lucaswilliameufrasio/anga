@@ -20,6 +20,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from . import subsystem_runtime
 from . import world as world_model
 from .embedding import EMBEDDING_MODEL, embed, vector_literal
 
@@ -319,6 +320,7 @@ class RunCreateRequest(Strict):
     run_id: str
     scenario: str
     branch: str
+    disabled_subsystems: list[str] | None = Field(default=None, max_length=64)
 
     @field_validator("run_id", "scenario", "branch")
     @classmethod
@@ -1915,7 +1917,7 @@ RUN_COLUMNS = (
     "run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, "
     "parent_run_id, fork_tick, intervention_id, intervention_actor, "
     "intervention_origin, intervention_event"
-)
+) + subsystem_runtime.RUN_EXTRA_COLUMNS
 
 
 def scenario_root() -> Path:
@@ -1963,6 +1965,7 @@ def load_scenario(name: str) -> dict[str, Any]:
         raise HTTPException(422)
     validate_scenario_society(scenario)
     world_config(scenario)
+    subsystem_runtime.validate_scenario(scenario)
     return scenario
 
 
@@ -2033,12 +2036,14 @@ def validate_scenario_event(
         check_id(event_id)
     except ValueError:
         raise HTTPException(422) from None
-    if kind not in EVENT_KINDS:
+    if kind not in EVENT_KINDS and "." not in kind:
         raise HTTPException(422)
     if not is_json_int(tick) or tick < min_tick or tick > max_tick:
         raise HTTPException(422)
     agent_ids = {agent["id"] for agent in scenario["agents"]}
     validate_visible_to(event, agent_ids)
+    if "." in kind:
+        return subsystem_runtime.validate_event(event, scenario)
 
     def agent_id(key: str) -> str:
         value = event.get(key)
@@ -2314,6 +2319,7 @@ def run_view(run_row, agents) -> dict[str, Any]:
         "agents": [
             {"agent_id": row[0], "balance": row[1], "persona": row[2]} for row in agents
         ],
+        **subsystem_runtime.run_view_extras(run_row),
     }
 
 
@@ -2619,6 +2625,7 @@ async def build_snapshot(conn, run_row, tick: int) -> dict[str, Any]:
     world_state = await load_world_state(conn, run_id)
     if world_state is not None:
         snapshot["world"] = world_model.snapshot_view(world_state, tick)
+    await subsystem_runtime.extend_snapshot(conn, run_id, snapshot)
     return snapshot
 
 
@@ -2933,6 +2940,7 @@ async def process_runtime_event(
     visible = event.get(
         "visible_to", sorted(agent["id"] for agent in scenario["agents"])
     )
+    visible = await subsystem_runtime.active_only(conn, run_id, list(visible))
     p_source = "reported" if kind == "message" else "direct"
     p_speaker = event.get("speaker") if kind == "message" else None
     p_text = event.get("text")
@@ -3625,7 +3633,8 @@ async def world_tick(conn, run_id: str, scenario: dict[str, Any], tick: int) -> 
     if state is None or config is None:
         return
     try:
-        state, derived = world_model.step(state, config, tick)
+        inactive = await subsystem_runtime.inactive_set(conn, run_id)
+        state, derived = world_model.step(state, config, tick, inactive)
     except world_model.WorldError, KeyError:
         raise HTTPException(503) from None
     await save_world_state(conn, run_id, state)
@@ -3639,7 +3648,9 @@ async def scheduled_rent_events(conn, run_id: str, tick: int) -> list[dict[str, 
         "SELECT property_id, owner_id, tenant_id, rent, rent_every, "
         "rent_started_tick FROM run_properties "
         "WHERE run_id=%s AND tenant_id IS NOT NULL AND rent > 0 "
-        "AND rent_started_tick <= %s ORDER BY property_id",
+        "AND rent_started_tick <= %s AND NOT EXISTS (SELECT 1 FROM run_agent_status "
+        "AS s WHERE s.run_id=run_properties.run_id AND NOT s.active "
+        "AND s.agent_id IN (owner_id, tenant_id)) ORDER BY property_id",
         (run_id, tick),
     )
     events: list[dict[str, Any]] = []
@@ -3668,7 +3679,9 @@ async def scheduled_wage_events(conn, run_id: str, tick: int) -> list[dict[str, 
         "SELECT job_id, employer_id, employee_id, wage, pay_every, started_tick "
         "FROM run_jobs WHERE run_id=%s AND status='active' "
         "AND started_tick <= %s AND (ended_tick IS NULL OR ended_tick >= %s) "
-        "ORDER BY job_id",
+        "AND NOT EXISTS (SELECT 1 FROM run_agent_status AS s WHERE "
+        "s.run_id=run_jobs.run_id AND NOT s.active "
+        "AND s.agent_id IN (employer_id, employee_id)) ORDER BY job_id",
         (run_id, tick, tick),
     )
     events: list[dict[str, Any]] = []
@@ -3700,6 +3713,8 @@ async def apply_tick_event(
     tick: int,
     event: dict[str, Any],
 ):
+    if await subsystem_runtime.handle_event(conn, run_id, scenario, tick, event):
+        return
     run_row = await get_run_row(conn, run_id)
     if run_row is None:
         raise HTTPException(503)
@@ -3779,6 +3794,7 @@ async def process_tick(
             conn, run_id, scenario, all_events, initial_trust, tick, event
         )
     await world_tick(conn, run_id, scenario, tick)
+    await subsystem_runtime.step_all(conn, run_row, scenario, tick)
     retired = await runtime_maintenance(conn, run_id, tick, int(run_row[4]))
     await append_stream(
         conn, run_id, tick, "maintenance", {"tick": tick, "retired": retired}
@@ -3805,6 +3821,7 @@ async def create_run(request: Request):
     seed = int(scenario["seed"])
     ticks_per_day = int(scenario["ticks_per_day"])
     last_tick = int(scenario["last_tick"])
+    disabled = subsystem_runtime.normalize_disabled(scenario, data.disabled_subsystems)
     async with request.app.state.pool.connection() as conn, conn.transaction():
         existing = await get_run_row(conn, data.run_id)
         if existing is not None:
@@ -3816,6 +3833,7 @@ async def create_run(request: Request):
                 and existing[5] == last_tick
                 and existing[7] is None
                 and existing[9] is None
+                and subsystem_runtime.same_disabled(existing, disabled)
             ):
                 return run_view(existing, await get_run_agents(conn, data.run_id))
             raise HTTPException(409)
@@ -3848,6 +3866,7 @@ async def create_run(request: Request):
                 and existing[5] == last_tick
                 and existing[7] is None
                 and existing[9] is None
+                and subsystem_runtime.same_disabled(existing, disabled)
             ):
                 return run_view(existing, await get_run_agents(conn, data.run_id))
             raise HTTPException(409)
@@ -3904,6 +3923,7 @@ async def create_run(request: Request):
         config = world_config(scenario)
         if config is not None:
             await save_world_state(conn, data.run_id, world_model.initial_state(config))
+        await subsystem_runtime.initialize_run(conn, data.run_id, scenario, disabled)
         run_row = await get_run_row(conn, data.run_id)
         if run_row is None:
             raise HTTPException(503)
@@ -4222,6 +4242,7 @@ async def run_command(run_id: str, request: Request):
         )
         if slot is not None and slot[0] != data.controller:
             raise HTTPException(403)
+        await subsystem_runtime.ensure_active(conn, run_id, [data.agent_id, data.to])
         if run_row[6] == 0 or run_row[6] >= run_row[5]:
             raise HTTPException(409)
         tick = int(run_row[6])
@@ -4505,6 +4526,7 @@ async def claim_slot(run_id: str, request: Request):
             raise HTTPException(409)
         if tick >= int(run_row[5]):
             raise HTTPException(409)
+        await subsystem_runtime.ensure_active(conn, run_id, [data.agent_id])
         other = await fetch_one(
             conn,
             "SELECT agent_id FROM run_slots WHERE run_id=%s AND controller=%s",
@@ -4703,6 +4725,7 @@ async def create_fork_run(
             key: value for key, value in snapshot["world"].items() if key != "clock"
         }
         await save_world_state(conn, fork_run_id, world_state)
+    await subsystem_runtime.restore_fork(conn, run_id, fork_run_id, snapshot)
     for item in snapshot.get("slots", []):
         await conn.execute(
             "INSERT INTO run_slots (run_id, agent_id, controller, claimed_tick) "

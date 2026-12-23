@@ -23,6 +23,8 @@ import websockets
 from psycopg.types.json import Jsonb
 from websockets.exceptions import ConnectionClosed
 
+import subsystem_checks
+
 ROOT = Path(__file__).resolve().parents[2]
 ENGINES = {
     "python": [str(Path(sys.executable).parent / "anga-python")],
@@ -526,6 +528,9 @@ def initialize(db, recordings):
         conn.execute(cast(LiteralString, (ROOT / "database/runtime.sql").read_text()))
         conn.execute(cast(LiteralString, (ROOT / "database/society.sql").read_text()))
         conn.execute(cast(LiteralString, (ROOT / "database/world.sql").read_text()))
+        conn.execute(
+            cast(LiteralString, (ROOT / "database/subsystems.sql").read_text())
+        )
         conn.execute(cast(LiteralString, (ROOT / "database/models.sql").read_text()))
         conn.execute(cast(LiteralString, (ROOT / "database/model_ops.sql").read_text()))
         for _, data, reply in recordings:
@@ -5659,6 +5664,7 @@ def main():
             society_snapshots = verify_society_all(instances)
             verify_benchmark_runner(instances)
             world_snapshots = verify_world_all(instances)
+            subsystem_snapshots = subsystem_checks.verify_all(instances)
             model_snapshots = verify_model_all(instances, fake_model)
             profile_snapshots = verify_model_profile_all(instances, fake_model)
             auto_snapshots = verify_auto_reply_all(instances, fake_model)
@@ -5674,6 +5680,7 @@ def main():
             verify_runtime_after_restart(instances, runtime_snapshots)
             verify_society_after_restart(instances, society_snapshots)
             verify_world_after_restart(instances, world_snapshots)
+            subsystem_checks.verify_after_restart(instances, subsystem_snapshots)
             verify_model_after_restart(instances, model_snapshots)
             verify_model_profile_after_restart(instances, profile_snapshots, fake_model)
             verify_auto_reply_after_restart(instances, auto_snapshots, fake_model)

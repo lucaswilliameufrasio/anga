@@ -1,0 +1,427 @@
+{
+  "subsystem": "residency",
+  "description": "Shared residency fixture: arrivals activate pre-declared residents, departures deactivate and may pass the balance to an heir.",
+  "scenario": {
+    "agents": [
+      "davi",
+      "lia",
+      "noemi",
+      "rosa"
+    ],
+    "ticks_per_day": 4,
+    "seed": 16,
+    "last_tick": 24
+  },
+  "config": {},
+  "config_cases": [
+    {
+      "name": "empty config",
+      "valid": true
+    },
+    {
+      "name": "unknown key",
+      "set": [
+        {
+          "path": [
+            "notice"
+          ],
+          "value": true
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "not an object",
+      "replace": null,
+      "valid": false
+    }
+  ],
+  "event_cases": [
+    {
+      "name": "arrive",
+      "event": {
+        "tick": 9,
+        "id": "a",
+        "kind": "residency.arrive",
+        "agent": "lia"
+      },
+      "valid": true
+    },
+    {
+      "name": "arrive unknown",
+      "event": {
+        "tick": 9,
+        "id": "a",
+        "kind": "residency.arrive",
+        "agent": "ghost"
+      },
+      "valid": false
+    },
+    {
+      "name": "depart with heir",
+      "event": {
+        "tick": 9,
+        "id": "d",
+        "kind": "residency.depart",
+        "agent": "davi",
+        "heir": "noemi"
+      },
+      "valid": true
+    },
+    {
+      "name": "depart without heir",
+      "event": {
+        "tick": 9,
+        "id": "d",
+        "kind": "residency.depart",
+        "agent": "davi"
+      },
+      "valid": true
+    },
+    {
+      "name": "depart heir self",
+      "event": {
+        "tick": 9,
+        "id": "d",
+        "kind": "residency.depart",
+        "agent": "davi",
+        "heir": "davi"
+      },
+      "valid": false
+    },
+    {
+      "name": "depart unknown heir",
+      "event": {
+        "tick": 9,
+        "id": "d",
+        "kind": "residency.depart",
+        "agent": "davi",
+        "heir": "ghost"
+      },
+      "valid": false
+    },
+    {
+      "name": "unknown kind",
+      "event": {
+        "tick": 9,
+        "id": "d",
+        "kind": "residency.visit",
+        "agent": "davi"
+      },
+      "valid": false
+    }
+  ],
+  "traces": [
+    {
+      "name": "arrival activates and remembers",
+      "state": null,
+      "ctx": {
+        "tick": 9,
+        "ticks_per_day": 4,
+        "seed": 16,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 300,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 9,
+        "id": "lia_arrives",
+        "kind": "residency.arrive",
+        "agent": "lia"
+      },
+      "expect": {
+        "state": {
+          "arrivals": [
+            {
+              "agent": "lia",
+              "tick": 9
+            }
+          ],
+          "departures": []
+        },
+        "events": [],
+        "effects": [
+          {
+            "type": "activity",
+            "agent": "lia",
+            "active": true
+          },
+          {
+            "type": "perception",
+            "agent": "lia",
+            "event_id": "lia_arrives",
+            "source": "direct",
+            "speaker": null,
+            "text": "I arrived in town on tick 9."
+          },
+          {
+            "type": "memory",
+            "agent": "lia",
+            "memory_id": "lia_arrives_lia",
+            "kind": "episodic",
+            "text": "I arrived in town on tick 9.",
+            "source": "direct",
+            "evidence": [
+              "lia_arrives"
+            ],
+            "importance": 700,
+            "affect": 400,
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "arrival of an active resident fails",
+      "state": null,
+      "ctx": {
+        "tick": 9,
+        "ticks_per_day": 4,
+        "seed": 16,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 300,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 9,
+        "id": "x",
+        "kind": "residency.arrive",
+        "agent": "rosa"
+      },
+      "error": true
+    },
+    {
+      "name": "departure passes the balance to the heir",
+      "state": null,
+      "ctx": {
+        "tick": 12,
+        "ticks_per_day": 4,
+        "seed": 16,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 300,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 12,
+        "id": "davi_leaves",
+        "kind": "residency.depart",
+        "agent": "davi",
+        "heir": "noemi"
+      },
+      "expect": {
+        "state": {
+          "arrivals": [],
+          "departures": [
+            {
+              "agent": "davi",
+              "tick": 12,
+              "heir": "noemi",
+              "amount": 600
+            }
+          ]
+        },
+        "events": [],
+        "effects": [
+          {
+            "type": "transfer",
+            "from": "davi",
+            "to": "noemi",
+            "amount": 600
+          },
+          {
+            "type": "activity",
+            "agent": "davi",
+            "active": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "departure to an inactive heir fails",
+      "state": null,
+      "ctx": {
+        "tick": 12,
+        "ticks_per_day": 4,
+        "seed": 16,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 300,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 12,
+        "id": "x",
+        "kind": "residency.depart",
+        "agent": "davi",
+        "heir": "lia"
+      },
+      "error": true
+    },
+    {
+      "name": "departure of an inactive resident fails",
+      "state": null,
+      "ctx": {
+        "tick": 12,
+        "ticks_per_day": 4,
+        "seed": 16,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 300,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 12,
+        "id": "x",
+        "kind": "residency.depart",
+        "agent": "lia"
+      },
+      "error": true
+    },
+    {
+      "name": "step is a no-op",
+      "state": {
+        "arrivals": [
+          {
+            "agent": "lia",
+            "tick": 9
+          }
+        ],
+        "departures": []
+      },
+      "ctx": {
+        "tick": 10,
+        "ticks_per_day": 4,
+        "seed": 16,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 300,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "arrivals": [
+            {
+              "agent": "lia",
+              "tick": 9
+            }
+          ],
+          "departures": []
+        },
+        "events": [],
+        "effects": []
+      }
+    }
+  ],
+  "normalized": {}
+}

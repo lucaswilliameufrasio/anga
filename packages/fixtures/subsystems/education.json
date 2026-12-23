@@ -1,0 +1,1943 @@
+{
+  "subsystem": "education",
+  "description": "Shared education fixture: config/event validation and exact pure-function traces. Both engines must agree on every case.",
+  "scenario": {
+    "agents": [
+      "davi",
+      "lia",
+      "noemi",
+      "rosa"
+    ],
+    "ticks_per_day": 4,
+    "seed": 16,
+    "last_tick": 24
+  },
+  "config": {
+    "topics": [
+      "letters",
+      "numbers"
+    ],
+    "skills": [
+      {
+        "agent": "noemi",
+        "topic": "letters",
+        "level": 900
+      },
+      {
+        "agent": "noemi",
+        "topic": "numbers",
+        "level": 700
+      },
+      {
+        "agent": "rosa",
+        "topic": "letters",
+        "level": 100
+      },
+      {
+        "agent": "davi",
+        "topic": "letters",
+        "level": 250
+      },
+      {
+        "agent": "davi",
+        "topic": "numbers",
+        "level": 400
+      }
+    ],
+    "rate": 25,
+    "practice_bonus": 5,
+    "practice_cap": 4,
+    "max_gain": 150,
+    "attention": 850,
+    "forget_every": 4,
+    "forget_amount": 15
+  },
+  "config_cases": [
+    {
+      "name": "base config",
+      "valid": true
+    },
+    {
+      "name": "minimal config",
+      "replace": {
+        "topics": [
+          "letters"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "not an object",
+      "replace": [
+        "letters"
+      ],
+      "valid": false
+    },
+    {
+      "name": "unknown key",
+      "set": [
+        {
+          "path": [
+            "speed"
+          ],
+          "value": 1
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "missing topics",
+      "remove": [
+        [
+          "topics"
+        ]
+      ],
+      "valid": false
+    },
+    {
+      "name": "empty topics",
+      "set": [
+        {
+          "path": [
+            "topics"
+          ],
+          "value": []
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "duplicate topic",
+      "set": [
+        {
+          "path": [
+            "topics"
+          ],
+          "value": [
+            "letters",
+            "letters"
+          ]
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "invalid topic id",
+      "set": [
+        {
+          "path": [
+            "topics"
+          ],
+          "value": [
+            "two words"
+          ]
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "seventeen topics",
+      "set": [
+        {
+          "path": [
+            "topics"
+          ],
+          "value": [
+            "t0",
+            "t1",
+            "t2",
+            "t3",
+            "t4",
+            "t5",
+            "t6",
+            "t7",
+            "t8",
+            "t9",
+            "t10",
+            "t11",
+            "t12",
+            "t13",
+            "t14",
+            "t15",
+            "t16"
+          ]
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "unknown skill agent",
+      "set": [
+        {
+          "path": [
+            "skills",
+            0,
+            "agent"
+          ],
+          "value": "ghost"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "undeclared skill topic",
+      "set": [
+        {
+          "path": [
+            "skills",
+            0,
+            "topic"
+          ],
+          "value": "music"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "duplicate skill",
+      "set": [
+        {
+          "path": [
+            "skills",
+            1
+          ],
+          "value": {
+            "agent": "noemi",
+            "topic": "letters",
+            "level": 10
+          }
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "skill above 1000",
+      "set": [
+        {
+          "path": [
+            "skills",
+            0,
+            "level"
+          ],
+          "value": 1001
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "negative skill",
+      "set": [
+        {
+          "path": [
+            "skills",
+            0,
+            "level"
+          ],
+          "value": -1
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "boolean skill level",
+      "set": [
+        {
+          "path": [
+            "skills",
+            0,
+            "level"
+          ],
+          "value": true
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "float skill level",
+      "set": [
+        {
+          "path": [
+            "skills",
+            0,
+            "level"
+          ],
+          "value": 10.5
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "skill extra key",
+      "set": [
+        {
+          "path": [
+            "skills",
+            0,
+            "note"
+          ],
+          "value": "x"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "rate zero",
+      "set": [
+        {
+          "path": [
+            "rate"
+          ],
+          "value": 0
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "rate 100",
+      "set": [
+        {
+          "path": [
+            "rate"
+          ],
+          "value": 100
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "attention zero",
+      "set": [
+        {
+          "path": [
+            "attention"
+          ],
+          "value": 0
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "forget_every zero",
+      "set": [
+        {
+          "path": [
+            "forget_every"
+          ],
+          "value": 0
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "forget_amount zero",
+      "set": [
+        {
+          "path": [
+            "forget_amount"
+          ],
+          "value": 0
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "practice_cap 21",
+      "set": [
+        {
+          "path": [
+            "practice_cap"
+          ],
+          "value": 21
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "inactive agent may hold skills",
+      "set": [
+        {
+          "path": [
+            "skills",
+            0,
+            "agent"
+          ],
+          "value": "lia"
+        }
+      ],
+      "valid": true
+    }
+  ],
+  "event_cases": [
+    {
+      "name": "lesson",
+      "event": {
+        "tick": 3,
+        "id": "lesson_letters_1",
+        "kind": "education.lesson",
+        "teacher": "noemi",
+        "learners": [
+          "rosa",
+          "davi"
+        ],
+        "topic": "letters",
+        "fee": 10,
+        "visible_to": [
+          "davi",
+          "noemi",
+          "rosa"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "lesson without visible_to",
+      "event": {
+        "tick": 3,
+        "id": "lesson_letters_1",
+        "kind": "education.lesson",
+        "teacher": "noemi",
+        "learners": [
+          "rosa",
+          "davi"
+        ],
+        "topic": "letters",
+        "fee": 10
+      },
+      "valid": true
+    },
+    {
+      "name": "lesson hidden from a learner",
+      "event": {
+        "tick": 3,
+        "id": "lesson_letters_1",
+        "kind": "education.lesson",
+        "teacher": "noemi",
+        "learners": [
+          "rosa",
+          "davi"
+        ],
+        "topic": "letters",
+        "fee": 10,
+        "visible_to": [
+          "noemi",
+          "rosa"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "lesson unknown topic",
+      "event": {
+        "tick": 3,
+        "id": "lesson_letters_1",
+        "kind": "education.lesson",
+        "teacher": "noemi",
+        "learners": [
+          "rosa",
+          "davi"
+        ],
+        "topic": "music",
+        "fee": 10,
+        "visible_to": [
+          "davi",
+          "noemi",
+          "rosa"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "lesson unknown teacher",
+      "event": {
+        "tick": 3,
+        "id": "lesson_letters_1",
+        "kind": "education.lesson",
+        "teacher": "ghost",
+        "learners": [
+          "rosa",
+          "davi"
+        ],
+        "topic": "letters",
+        "fee": 10,
+        "visible_to": [
+          "davi",
+          "noemi",
+          "rosa"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "teacher among learners",
+      "event": {
+        "tick": 3,
+        "id": "lesson_letters_1",
+        "kind": "education.lesson",
+        "teacher": "noemi",
+        "learners": [
+          "noemi",
+          "rosa"
+        ],
+        "topic": "letters",
+        "fee": 10,
+        "visible_to": [
+          "davi",
+          "noemi",
+          "rosa"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "duplicate learner",
+      "event": {
+        "tick": 3,
+        "id": "lesson_letters_1",
+        "kind": "education.lesson",
+        "teacher": "noemi",
+        "learners": [
+          "rosa",
+          "rosa"
+        ],
+        "topic": "letters",
+        "fee": 10,
+        "visible_to": [
+          "davi",
+          "noemi",
+          "rosa"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "no learners",
+      "event": {
+        "tick": 3,
+        "id": "lesson_letters_1",
+        "kind": "education.lesson",
+        "teacher": "noemi",
+        "learners": [],
+        "topic": "letters",
+        "fee": 10,
+        "visible_to": [
+          "davi",
+          "noemi",
+          "rosa"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "learners not a list",
+      "event": {
+        "tick": 3,
+        "id": "lesson_letters_1",
+        "kind": "education.lesson",
+        "teacher": "noemi",
+        "learners": "rosa",
+        "topic": "letters",
+        "fee": 10,
+        "visible_to": [
+          "davi",
+          "noemi",
+          "rosa"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "fee above limit",
+      "event": {
+        "tick": 3,
+        "id": "lesson_letters_1",
+        "kind": "education.lesson",
+        "teacher": "noemi",
+        "learners": [
+          "rosa",
+          "davi"
+        ],
+        "topic": "letters",
+        "fee": 1000001,
+        "visible_to": [
+          "davi",
+          "noemi",
+          "rosa"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "negative fee",
+      "event": {
+        "tick": 3,
+        "id": "lesson_letters_1",
+        "kind": "education.lesson",
+        "teacher": "noemi",
+        "learners": [
+          "rosa",
+          "davi"
+        ],
+        "topic": "letters",
+        "fee": -1,
+        "visible_to": [
+          "davi",
+          "noemi",
+          "rosa"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "fee zero",
+      "event": {
+        "tick": 3,
+        "id": "lesson_letters_1",
+        "kind": "education.lesson",
+        "teacher": "noemi",
+        "learners": [
+          "rosa",
+          "davi"
+        ],
+        "topic": "letters",
+        "fee": 0,
+        "visible_to": [
+          "davi",
+          "noemi",
+          "rosa"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "practice",
+      "event": {
+        "tick": 5,
+        "id": "p1",
+        "kind": "education.practice",
+        "agent": "rosa",
+        "topic": "letters"
+      },
+      "valid": true
+    },
+    {
+      "name": "practice unknown agent",
+      "event": {
+        "tick": 5,
+        "id": "p1",
+        "kind": "education.practice",
+        "agent": "ghost",
+        "topic": "letters"
+      },
+      "valid": false
+    },
+    {
+      "name": "practice hidden from agent",
+      "event": {
+        "tick": 5,
+        "id": "p1",
+        "kind": "education.practice",
+        "agent": "rosa",
+        "topic": "letters",
+        "visible_to": [
+          "davi"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "unknown kind",
+      "event": {
+        "tick": 5,
+        "id": "x",
+        "kind": "education.exam",
+        "agent": "rosa",
+        "topic": "letters"
+      },
+      "valid": false
+    }
+  ],
+  "traces": [
+    {
+      "name": "first lesson with a distracted learner and fees",
+      "state": null,
+      "ctx": {
+        "tick": 3,
+        "ticks_per_day": 4,
+        "seed": 16,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 300,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 3,
+        "id": "lesson_letters_1",
+        "kind": "education.lesson",
+        "teacher": "noemi",
+        "learners": [
+          "rosa",
+          "davi"
+        ],
+        "topic": "letters",
+        "fee": 10,
+        "visible_to": [
+          "davi",
+          "noemi",
+          "rosa"
+        ]
+      },
+      "expect": {
+        "state": {
+          "lessons": 1,
+          "skills": [
+            {
+              "agent": "davi",
+              "topic": "letters",
+              "level": 400,
+              "practice": 1,
+              "last_tick": 3
+            },
+            {
+              "agent": "davi",
+              "topic": "numbers",
+              "level": 400,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "noemi",
+              "topic": "letters",
+              "level": 900,
+              "practice": 0,
+              "last_tick": 3
+            },
+            {
+              "agent": "noemi",
+              "topic": "numbers",
+              "level": 700,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "rosa",
+              "topic": "letters",
+              "level": 175,
+              "practice": 1,
+              "last_tick": 3
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "lesson_letters_1_progress",
+            "kind": "education.progress",
+            "tick": 3,
+            "lesson_id": "lesson_letters_1",
+            "teacher": "noemi",
+            "topic": "letters",
+            "teacher_level": 900,
+            "gains": [
+              {
+                "agent": "davi",
+                "before": 250,
+                "after": 400,
+                "distracted": false
+              },
+              {
+                "agent": "rosa",
+                "before": 100,
+                "after": 175,
+                "distracted": true
+              }
+            ],
+            "skipped": [],
+            "visible_to": [
+              "davi",
+              "noemi",
+              "rosa"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "noemi",
+            "memory_id": "lesson_letters_1_noemi",
+            "kind": "episodic",
+            "text": "I taught letters to davi, rosa.",
+            "source": "direct",
+            "evidence": [
+              "lesson_letters_1"
+            ],
+            "importance": 500,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "transfer",
+            "from": "davi",
+            "to": "noemi",
+            "amount": 10
+          },
+          {
+            "type": "memory",
+            "agent": "davi",
+            "memory_id": "lesson_letters_1_davi",
+            "kind": "procedural",
+            "text": "I studied letters with noemi and kept up; my skill is 400/1000.",
+            "source": "direct",
+            "evidence": [
+              "lesson_letters_1"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "davi",
+            "target": "noemi",
+            "trust": 50,
+            "affection": 30,
+            "attraction": 0,
+            "evidence_memory_id": "lesson_letters_1_davi"
+          },
+          {
+            "type": "transfer",
+            "from": "rosa",
+            "to": "noemi",
+            "amount": 10
+          },
+          {
+            "type": "memory",
+            "agent": "rosa",
+            "memory_id": "lesson_letters_1_rosa",
+            "kind": "procedural",
+            "text": "I studied letters with noemi but lost focus; my skill is 175/1000.",
+            "source": "direct",
+            "evidence": [
+              "lesson_letters_1"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "rosa",
+            "target": "noemi",
+            "trust": 50,
+            "affection": 30,
+            "attraction": 0,
+            "evidence_memory_id": "lesson_letters_1_rosa"
+          }
+        ]
+      }
+    },
+    {
+      "name": "lesson skips inactive learner",
+      "state": null,
+      "ctx": {
+        "tick": 3,
+        "ticks_per_day": 4,
+        "seed": 16,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 300,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 3,
+        "id": "lesson_letters_1",
+        "kind": "education.lesson",
+        "teacher": "noemi",
+        "learners": [
+          "lia",
+          "rosa"
+        ],
+        "topic": "letters",
+        "fee": 0,
+        "visible_to": [
+          "lia",
+          "noemi",
+          "rosa"
+        ]
+      },
+      "expect": {
+        "state": {
+          "lessons": 1,
+          "skills": [
+            {
+              "agent": "davi",
+              "topic": "letters",
+              "level": 250,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "davi",
+              "topic": "numbers",
+              "level": 400,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "noemi",
+              "topic": "letters",
+              "level": 900,
+              "practice": 0,
+              "last_tick": 3
+            },
+            {
+              "agent": "noemi",
+              "topic": "numbers",
+              "level": 700,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "rosa",
+              "topic": "letters",
+              "level": 175,
+              "practice": 1,
+              "last_tick": 3
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "lesson_letters_1_progress",
+            "kind": "education.progress",
+            "tick": 3,
+            "lesson_id": "lesson_letters_1",
+            "teacher": "noemi",
+            "topic": "letters",
+            "teacher_level": 900,
+            "gains": [
+              {
+                "agent": "rosa",
+                "before": 100,
+                "after": 175,
+                "distracted": true
+              }
+            ],
+            "skipped": [
+              "lia"
+            ],
+            "visible_to": [
+              "lia",
+              "noemi",
+              "rosa"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "noemi",
+            "memory_id": "lesson_letters_1_noemi",
+            "kind": "episodic",
+            "text": "I taught letters to rosa.",
+            "source": "direct",
+            "evidence": [
+              "lesson_letters_1"
+            ],
+            "importance": 500,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "rosa",
+            "memory_id": "lesson_letters_1_rosa",
+            "kind": "procedural",
+            "text": "I studied letters with noemi but lost focus; my skill is 175/1000.",
+            "source": "direct",
+            "evidence": [
+              "lesson_letters_1"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "rosa",
+            "target": "noemi",
+            "trust": 50,
+            "affection": 30,
+            "attraction": 0,
+            "evidence_memory_id": "lesson_letters_1_rosa"
+          }
+        ]
+      }
+    },
+    {
+      "name": "inactive teacher cancels the lesson",
+      "state": null,
+      "ctx": {
+        "tick": 3,
+        "ticks_per_day": 4,
+        "seed": 16,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 300,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 500,
+            "active": false
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 3,
+        "id": "lesson_letters_1",
+        "kind": "education.lesson",
+        "teacher": "noemi",
+        "learners": [
+          "rosa",
+          "davi"
+        ],
+        "topic": "letters",
+        "fee": 10,
+        "visible_to": [
+          "davi",
+          "noemi",
+          "rosa"
+        ]
+      },
+      "expect": {
+        "state": {
+          "lessons": 0,
+          "skills": [
+            {
+              "agent": "davi",
+              "topic": "letters",
+              "level": 250,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "davi",
+              "topic": "numbers",
+              "level": 400,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "noemi",
+              "topic": "letters",
+              "level": 900,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "noemi",
+              "topic": "numbers",
+              "level": 700,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "rosa",
+              "topic": "letters",
+              "level": 100,
+              "practice": 0,
+              "last_tick": 0
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "lesson_letters_1_progress",
+            "kind": "education.progress",
+            "tick": 3,
+            "lesson_id": "lesson_letters_1",
+            "teacher": "noemi",
+            "topic": "letters",
+            "teacher_level": 900,
+            "gains": [],
+            "skipped": [
+              "davi",
+              "rosa"
+            ],
+            "visible_to": [
+              "davi",
+              "noemi",
+              "rosa"
+            ]
+          }
+        ],
+        "effects": []
+      }
+    },
+    {
+      "name": "learner at teacher level gains nothing",
+      "state": {
+        "lessons": 2,
+        "skills": [
+          {
+            "agent": "davi",
+            "topic": "numbers",
+            "level": 700,
+            "practice": 3,
+            "last_tick": 2
+          },
+          {
+            "agent": "noemi",
+            "topic": "numbers",
+            "level": 700,
+            "practice": 0,
+            "last_tick": 0
+          }
+        ]
+      },
+      "ctx": {
+        "tick": 7,
+        "ticks_per_day": 4,
+        "seed": 16,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 300,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 7,
+        "id": "lesson_numbers_1",
+        "kind": "education.lesson",
+        "teacher": "noemi",
+        "learners": [
+          "davi"
+        ],
+        "topic": "numbers",
+        "fee": 0,
+        "visible_to": [
+          "davi",
+          "noemi",
+          "rosa"
+        ]
+      },
+      "expect": {
+        "state": {
+          "lessons": 3,
+          "skills": [
+            {
+              "agent": "davi",
+              "topic": "numbers",
+              "level": 700,
+              "practice": 4,
+              "last_tick": 7
+            },
+            {
+              "agent": "noemi",
+              "topic": "numbers",
+              "level": 700,
+              "practice": 0,
+              "last_tick": 7
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "lesson_numbers_1_progress",
+            "kind": "education.progress",
+            "tick": 7,
+            "lesson_id": "lesson_numbers_1",
+            "teacher": "noemi",
+            "topic": "numbers",
+            "teacher_level": 700,
+            "gains": [
+              {
+                "agent": "davi",
+                "before": 700,
+                "after": 700,
+                "distracted": false
+              }
+            ],
+            "skipped": [],
+            "visible_to": [
+              "davi",
+              "noemi"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "noemi",
+            "memory_id": "lesson_numbers_1_noemi",
+            "kind": "episodic",
+            "text": "I taught numbers to davi.",
+            "source": "direct",
+            "evidence": [
+              "lesson_numbers_1"
+            ],
+            "importance": 500,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "davi",
+            "memory_id": "lesson_numbers_1_davi",
+            "kind": "procedural",
+            "text": "I studied numbers with noemi and kept up; my skill is 700/1000.",
+            "source": "direct",
+            "evidence": [
+              "lesson_numbers_1"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "davi",
+            "target": "noemi",
+            "trust": 50,
+            "affection": 30,
+            "attraction": 0,
+            "evidence_memory_id": "lesson_numbers_1_davi"
+          }
+        ]
+      }
+    },
+    {
+      "name": "practice raises share and caps at max_gain",
+      "state": {
+        "lessons": 5,
+        "skills": [
+          {
+            "agent": "noemi",
+            "topic": "letters",
+            "level": 1000,
+            "practice": 0,
+            "last_tick": 0
+          },
+          {
+            "agent": "rosa",
+            "topic": "letters",
+            "level": 0,
+            "practice": 9,
+            "last_tick": 1
+          }
+        ]
+      },
+      "ctx": {
+        "tick": 8,
+        "ticks_per_day": 4,
+        "seed": 3,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 300,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 8,
+        "id": "l8",
+        "kind": "education.lesson",
+        "teacher": "noemi",
+        "learners": [
+          "rosa"
+        ],
+        "topic": "letters",
+        "fee": 0,
+        "visible_to": [
+          "noemi",
+          "rosa"
+        ]
+      },
+      "expect": {
+        "state": {
+          "lessons": 6,
+          "skills": [
+            {
+              "agent": "noemi",
+              "topic": "letters",
+              "level": 1000,
+              "practice": 0,
+              "last_tick": 8
+            },
+            {
+              "agent": "rosa",
+              "topic": "letters",
+              "level": 150,
+              "practice": 10,
+              "last_tick": 8
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "l8_progress",
+            "kind": "education.progress",
+            "tick": 8,
+            "lesson_id": "l8",
+            "teacher": "noemi",
+            "topic": "letters",
+            "teacher_level": 1000,
+            "gains": [
+              {
+                "agent": "rosa",
+                "before": 0,
+                "after": 150,
+                "distracted": false
+              }
+            ],
+            "skipped": [],
+            "visible_to": [
+              "noemi",
+              "rosa"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "noemi",
+            "memory_id": "l8_noemi",
+            "kind": "episodic",
+            "text": "I taught letters to rosa.",
+            "source": "direct",
+            "evidence": [
+              "l8"
+            ],
+            "importance": 500,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "rosa",
+            "memory_id": "l8_rosa",
+            "kind": "procedural",
+            "text": "I studied letters with noemi and kept up; my skill is 150/1000.",
+            "source": "direct",
+            "evidence": [
+              "l8"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "rosa",
+            "target": "noemi",
+            "trust": 50,
+            "affection": 30,
+            "attraction": 0,
+            "evidence_memory_id": "l8_rosa"
+          }
+        ]
+      }
+    },
+    {
+      "name": "practice by inactive resident is ignored",
+      "state": null,
+      "ctx": {
+        "tick": 5,
+        "ticks_per_day": 4,
+        "seed": 16,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 300,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 5,
+        "id": "lia_practice",
+        "kind": "education.practice",
+        "agent": "lia",
+        "topic": "letters"
+      },
+      "expect": {
+        "state": {
+          "lessons": 0,
+          "skills": [
+            {
+              "agent": "davi",
+              "topic": "letters",
+              "level": 250,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "davi",
+              "topic": "numbers",
+              "level": 400,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "noemi",
+              "topic": "letters",
+              "level": 900,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "noemi",
+              "topic": "numbers",
+              "level": 700,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "rosa",
+              "topic": "letters",
+              "level": 100,
+              "practice": 0,
+              "last_tick": 0
+            }
+          ]
+        },
+        "events": [],
+        "effects": []
+      }
+    },
+    {
+      "name": "practice creates a record",
+      "state": null,
+      "ctx": {
+        "tick": 5,
+        "ticks_per_day": 4,
+        "seed": 16,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 300,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 5,
+        "id": "rosa_practice_1",
+        "kind": "education.practice",
+        "agent": "rosa",
+        "topic": "numbers"
+      },
+      "expect": {
+        "state": {
+          "lessons": 0,
+          "skills": [
+            {
+              "agent": "davi",
+              "topic": "letters",
+              "level": 250,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "davi",
+              "topic": "numbers",
+              "level": 400,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "noemi",
+              "topic": "letters",
+              "level": 900,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "noemi",
+              "topic": "numbers",
+              "level": 700,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "rosa",
+              "topic": "letters",
+              "level": 100,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "rosa",
+              "topic": "numbers",
+              "level": 0,
+              "practice": 1,
+              "last_tick": 5
+            }
+          ]
+        },
+        "events": [],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "rosa",
+            "memory_id": "rosa_practice_1_rosa",
+            "kind": "procedural",
+            "text": "I practised numbers on my own; my skill is 0/1000.",
+            "source": "direct",
+            "evidence": [
+              "rosa_practice_1"
+            ],
+            "importance": 300,
+            "affect": 100,
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "forgetting every four idle ticks",
+      "state": null,
+      "ctx": {
+        "tick": 4,
+        "ticks_per_day": 4,
+        "seed": 16,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 300,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "lessons": 0,
+          "skills": [
+            {
+              "agent": "davi",
+              "topic": "letters",
+              "level": 235,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "davi",
+              "topic": "numbers",
+              "level": 385,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "noemi",
+              "topic": "letters",
+              "level": 885,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "noemi",
+              "topic": "numbers",
+              "level": 685,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "rosa",
+              "topic": "letters",
+              "level": 85,
+              "practice": 0,
+              "last_tick": 0
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "education_forgot_4",
+            "kind": "education.forgot",
+            "tick": 4,
+            "losses": [
+              {
+                "agent": "davi",
+                "topic": "letters",
+                "before": 250,
+                "after": 235
+              },
+              {
+                "agent": "davi",
+                "topic": "numbers",
+                "before": 400,
+                "after": 385
+              },
+              {
+                "agent": "noemi",
+                "topic": "letters",
+                "before": 900,
+                "after": 885
+              },
+              {
+                "agent": "noemi",
+                "topic": "numbers",
+                "before": 700,
+                "after": 685
+              },
+              {
+                "agent": "rosa",
+                "topic": "letters",
+                "before": 100,
+                "after": 85
+              }
+            ],
+            "visible_to": [
+              "davi",
+              "noemi",
+              "rosa"
+            ]
+          }
+        ],
+        "effects": []
+      }
+    },
+    {
+      "name": "no forgetting off-cycle",
+      "state": null,
+      "ctx": {
+        "tick": 5,
+        "ticks_per_day": 4,
+        "seed": 16,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 300,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "lessons": 0,
+          "skills": [
+            {
+              "agent": "davi",
+              "topic": "letters",
+              "level": 250,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "davi",
+              "topic": "numbers",
+              "level": 400,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "noemi",
+              "topic": "letters",
+              "level": 900,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "noemi",
+              "topic": "numbers",
+              "level": 700,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "rosa",
+              "topic": "letters",
+              "level": 100,
+              "practice": 0,
+              "last_tick": 0
+            }
+          ]
+        },
+        "events": [],
+        "effects": []
+      }
+    },
+    {
+      "name": "forgetting floors at zero and skips inactive",
+      "state": {
+        "lessons": 0,
+        "skills": [
+          {
+            "agent": "lia",
+            "topic": "letters",
+            "level": 50,
+            "practice": 0,
+            "last_tick": 0
+          },
+          {
+            "agent": "rosa",
+            "topic": "letters",
+            "level": 10,
+            "practice": 1,
+            "last_tick": 4
+          },
+          {
+            "agent": "davi",
+            "topic": "letters",
+            "level": 0,
+            "practice": 0,
+            "last_tick": 0
+          }
+        ]
+      },
+      "ctx": {
+        "tick": 8,
+        "ticks_per_day": 4,
+        "seed": 16,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 300,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "lessons": 0,
+          "skills": [
+            {
+              "agent": "lia",
+              "topic": "letters",
+              "level": 50,
+              "practice": 0,
+              "last_tick": 0
+            },
+            {
+              "agent": "rosa",
+              "topic": "letters",
+              "level": 0,
+              "practice": 1,
+              "last_tick": 4
+            },
+            {
+              "agent": "davi",
+              "topic": "letters",
+              "level": 0,
+              "practice": 0,
+              "last_tick": 0
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "education_forgot_8",
+            "kind": "education.forgot",
+            "tick": 8,
+            "losses": [
+              {
+                "agent": "rosa",
+                "topic": "letters",
+                "before": 10,
+                "after": 0
+              }
+            ],
+            "visible_to": [
+              "rosa"
+            ]
+          }
+        ],
+        "effects": []
+      }
+    }
+  ],
+  "normalized": {
+    "topics": [
+      "letters",
+      "numbers"
+    ],
+    "skills": [
+      {
+        "agent": "davi",
+        "topic": "letters",
+        "level": 250
+      },
+      {
+        "agent": "davi",
+        "topic": "numbers",
+        "level": 400
+      },
+      {
+        "agent": "noemi",
+        "topic": "letters",
+        "level": 900
+      },
+      {
+        "agent": "noemi",
+        "topic": "numbers",
+        "level": 700
+      },
+      {
+        "agent": "rosa",
+        "topic": "letters",
+        "level": 100
+      }
+    ],
+    "rate": 25,
+    "practice_bonus": 5,
+    "practice_cap": 4,
+    "max_gain": 150,
+    "attention": 850,
+    "forget_every": 4,
+    "forget_amount": 15
+  }
+}

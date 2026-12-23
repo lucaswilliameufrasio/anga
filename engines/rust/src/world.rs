@@ -583,7 +583,12 @@ fn scripted_active(resident: &StateResident, tick: i64) -> bool {
     }
 }
 
-pub fn step(state: &Value, config: &Config, tick: i32) -> WorldResult<(Value, Vec<Value>)> {
+pub fn step(
+    state: &Value,
+    config: &Config,
+    tick: i32,
+    inactive: &HashSet<String>,
+) -> WorldResult<(Value, Vec<Value>)> {
     let mut parsed = parse_state(state)?;
     let tick = i64::from(tick);
     let places: HashMap<String, StatePlace> = parsed
@@ -607,6 +612,10 @@ pub fn step(state: &Value, config: &Config, tick: i32) -> WorldResult<(Value, Ve
     let mut events: Vec<Value> = Vec::new();
     for resident in &mut parsed.residents {
         let agent_id = resident.agent_id.clone();
+        if inactive.contains(&agent_id) {
+            // Inactive residents (departed, dead, unborn) are frozen in place.
+            continue;
+        }
         let before = [resident.satiety, resident.energy];
         let current = resident.place_id.clone();
         if let Some(place_id) = &current {
@@ -819,7 +828,7 @@ mod tests {
         );
         let mut ids = Vec::new();
         for tick in 1..=8 {
-            let (next, events) = step(&state, &config, tick).expect("step");
+            let (next, events) = step(&state, &config, tick, &HashSet::new()).expect("step");
             ids.extend(events.iter().map(|event| event["id"].clone()));
             state = next;
         }

@@ -276,7 +276,10 @@ def scripted_active(resident: dict[str, Any], tick: int) -> bool:
 
 
 def step(
-    state: dict[str, Any], config: dict[str, Any], tick: int
+    state: dict[str, Any],
+    config: dict[str, Any],
+    tick: int,
+    inactive: set[str] | frozenset[str] = frozenset(),
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     next_state = copy.deepcopy(state)
     places = {place["place_id"]: place for place in next_state["places"]}
@@ -289,6 +292,9 @@ def step(
     events: list[dict[str, Any]] = []
     for resident in next_state["residents"]:
         agent_id = resident["agent_id"]
+        if agent_id in inactive:
+            # Inactive residents (departed, dead, unborn) are frozen in place.
+            continue
         before = {key: resident[key] for key in NEED_KEYS}
         current = resident["place_id"]
         if current is not None:

@@ -1,0 +1,168 @@
+{
+  "version": 1,
+  "id": "evening-school",
+  "seed": 16,
+  "ticks_per_day": 4,
+  "last_tick": 24,
+  "agents": [
+    {
+      "id": "noemi",
+      "balance": 500,
+      "persona": "Teacher who opens an evening school for the quay workers."
+    },
+    {
+      "id": "rosa",
+      "balance": 400,
+      "persona": "Fisher who wants to read the harbor notices herself."
+    },
+    {
+      "id": "davi",
+      "balance": 600,
+      "persona": "Cook who keeps the kitchen accounts and needs numbers."
+    },
+    {
+      "id": "lia",
+      "balance": 300,
+      "active": false,
+      "persona": "Newcomer expected on day three to work in Davi's kitchen."
+    }
+  ],
+  "jobs": [
+    {
+      "id": "kitchen",
+      "employer": "davi",
+      "employee": "lia",
+      "wage": 20,
+      "pay_every": 4,
+      "start_tick": 1
+    }
+  ],
+  "subsystems": {
+    "education": {
+      "topics": ["letters", "numbers"],
+      "skills": [
+        { "agent": "noemi", "topic": "letters", "level": 900 },
+        { "agent": "noemi", "topic": "numbers", "level": 700 },
+        { "agent": "rosa", "topic": "letters", "level": 100 },
+        { "agent": "davi", "topic": "letters", "level": 250 },
+        { "agent": "davi", "topic": "numbers", "level": 400 }
+      ],
+      "rate": 25,
+      "practice_bonus": 5,
+      "practice_cap": 4,
+      "max_gain": 150,
+      "attention": 850,
+      "forget_every": 4,
+      "forget_amount": 15
+    },
+    "residency": {}
+  },
+  "events": [
+    {
+      "tick": 1,
+      "id": "school_notice",
+      "kind": "message",
+      "speaker": "noemi",
+      "text": "Evening school opens at the schoolroom tonight: letters and numbers.",
+      "importance": 0.6,
+      "affect": 0.3
+    },
+    {
+      "tick": 3,
+      "id": "lesson_letters_1",
+      "kind": "education.lesson",
+      "teacher": "noemi",
+      "learners": ["rosa", "davi"],
+      "topic": "letters",
+      "fee": 10,
+      "text": "Noemi teaches letters at the schoolroom.",
+      "visible_to": ["davi", "noemi", "rosa"]
+    },
+    {
+      "tick": 5,
+      "id": "rosa_practice_1",
+      "kind": "education.practice",
+      "agent": "rosa",
+      "topic": "letters",
+      "text": "Rosa reads the harbor notices aloud.",
+      "visible_to": ["rosa"]
+    },
+    {
+      "tick": 7,
+      "id": "lesson_numbers_1",
+      "kind": "education.lesson",
+      "teacher": "noemi",
+      "learners": ["davi", "rosa"],
+      "topic": "numbers",
+      "fee": 10,
+      "text": "Noemi teaches numbers at the schoolroom.",
+      "visible_to": ["davi", "noemi", "rosa"]
+    },
+    {
+      "tick": 9,
+      "id": "lia_arrives",
+      "kind": "residency.arrive",
+      "agent": "lia",
+      "text": "Lia arrives at the quay to work in the kitchen."
+    },
+    {
+      "tick": 11,
+      "id": "lesson_letters_2",
+      "kind": "education.lesson",
+      "teacher": "noemi",
+      "learners": ["rosa", "davi", "lia"],
+      "topic": "letters",
+      "fee": 10,
+      "text": "Noemi teaches letters at the schoolroom.",
+      "visible_to": ["davi", "lia", "noemi", "rosa"]
+    }
+  ],
+  "branches": {
+    "weekly": [
+      {
+        "tick": 15,
+        "id": "lesson_letters_3",
+        "kind": "education.lesson",
+        "teacher": "noemi",
+        "learners": ["rosa", "davi", "lia"],
+        "topic": "letters",
+        "fee": 10,
+        "text": "Noemi teaches letters at the schoolroom.",
+        "visible_to": ["davi", "lia", "noemi", "rosa"]
+      },
+      {
+        "tick": 19,
+        "id": "lesson_numbers_2",
+        "kind": "education.lesson",
+        "teacher": "noemi",
+        "learners": ["davi", "lia", "rosa"],
+        "topic": "numbers",
+        "fee": 10,
+        "text": "Noemi teaches numbers at the schoolroom.",
+        "visible_to": ["davi", "lia", "noemi", "rosa"]
+      },
+      {
+        "tick": 23,
+        "id": "lesson_letters_4",
+        "kind": "education.lesson",
+        "teacher": "noemi",
+        "learners": ["rosa", "davi", "lia"],
+        "topic": "letters",
+        "fee": 10,
+        "text": "Noemi teaches letters at the schoolroom.",
+        "visible_to": ["davi", "lia", "noemi", "rosa"]
+      }
+    ],
+    "lapsed": [
+      {
+        "tick": 15,
+        "id": "school_closed",
+        "kind": "message",
+        "speaker": "noemi",
+        "text": "The schoolroom roof leaks; evening lessons are suspended.",
+        "importance": 0.7,
+        "affect": 0.6
+      }
+    ]
+  }
+}

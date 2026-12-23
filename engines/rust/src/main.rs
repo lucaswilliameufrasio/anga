@@ -1,4 +1,7 @@
 mod embedding;
+#[macro_use]
+mod subsystem_runtime;
+mod subsystems;
 mod world;
 
 use axum::{
@@ -94,6 +97,8 @@ type RunTuple = (
     Option<String>,
     Option<String>,
     Option<String>,
+    Option<Value>,
+    Option<Value>,
     Option<Value>,
 );
 type RunAgentTuple = (String, i32, String);
@@ -402,6 +407,8 @@ struct Scenario {
     market: Vec<ScenarioGood>,
     #[serde(default)]
     world: Option<Value>,
+    #[serde(default)]
+    subsystems: Option<Value>,
     events: Vec<Value>,
     branches: HashMap<String, Vec<Value>>,
 }
@@ -412,6 +419,8 @@ struct ScenarioAgent {
     balance: i32,
     #[serde(default)]
     persona: String,
+    #[serde(default)]
+    active: Option<Value>,
 }
 
 #[derive(Deserialize, Clone)]
@@ -463,6 +472,8 @@ struct RunCreateRequest {
     run_id: String,
     scenario: String,
     branch: String,
+    #[serde(default)]
+    disabled_subsystems: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -2802,6 +2813,7 @@ fn load_scenario(name: &str) -> Result<Scenario, StatusCode> {
     }
     validate_scenario_society(&scenario)?;
     world_config(&scenario)?;
+    subsystem_runtime::validate_scenario(&scenario)?;
     Ok(scenario)
 }
 
@@ -2881,8 +2893,9 @@ async fn world_tick(
     let (Some(state), Some(config)) = (state, config) else {
         return Ok(());
     };
-    let (next, derived) =
-        world::step(&state, &config, tick).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let inactive = subsystem_runtime::inactive_set(conn, run_id).await?;
+    let (next, derived) = world::step(&state, &config, tick, &inactive)
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     save_world_state(conn, run_id, &next)
         .await
         .map_err(unavailable)?;
@@ -3005,7 +3018,7 @@ fn validate_scenario_event(
                 "trade",
                 "move",
             ],
-        )
+        ) && !kind.contains('.')
     {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
@@ -3022,6 +3035,9 @@ fn validate_scenario_event(
         .map(|agent| agent.id.as_str())
         .collect();
     validate_event_visible(event, &agents)?;
+    if kind.contains('.') {
+        return subsystem_runtime::validate_event(event, scenario);
+    }
     let agent_id = |key: &str| -> Result<&str, StatusCode> {
         let value = event.get(key).and_then(Value::as_str).unwrap_or("");
         if agents.contains(value) {
@@ -3235,7 +3251,7 @@ fn run_view(run: &RunTuple, agents: &[RunAgentTuple]) -> Value {
         }
         _ => Value::Null,
     };
-    json!({
+    let mut view = json!({
         "version": 1,
         "run_id": run.0,
         "scenario": run.1,
@@ -3249,7 +3265,9 @@ fn run_view(run: &RunTuple, agents: &[RunAgentTuple]) -> Value {
         "fork_tick": run.8,
         "intervention": intervention,
         "agents": agent_values,
-    })
+    });
+    subsystem_runtime::run_view_extras(run, &mut view);
+    view
 }
 
 async fn get_run_row(
@@ -3257,7 +3275,11 @@ async fn get_run_row(
     run_id: &str,
 ) -> Result<Option<RunTuple>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event FROM runs WHERE run_id=$1",
+        concat!(
+            "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event",
+            run_extra_columns!(),
+            " FROM runs WHERE run_id=$1"
+        ),
     )
     .bind(run_id)
     .fetch_optional(&mut *conn)
@@ -3561,6 +3583,7 @@ async fn build_snapshot(
         snapshot["world"] = world::snapshot_view(&state, tick)
             .map_err(|_| sqlx::Error::Protocol("invalid world state".to_string()))?;
     }
+    subsystem_runtime::extend_snapshot(conn, run_id, &mut snapshot).await?;
     Ok(snapshot)
 }
 
@@ -3941,7 +3964,8 @@ async fn process_runtime_event(
     let tick = event_tick(event);
     let event_id = event_str(event, "id");
     let kind = event_str(event, "kind");
-    let visible = event_visible(event, scenario);
+    let visible =
+        subsystem_runtime::active_only(conn, run_id, event_visible(event, scenario)).await?;
     let mut dialogues: Vec<Value> = Vec::new();
     let perception_source = if kind == "message" {
         "reported"
@@ -4827,7 +4851,7 @@ async fn scheduled_rent_events(
     tick: i32,
 ) -> Result<Vec<Value>, StatusCode> {
     let rows: Vec<(String, String, String, i32, i32, i32)> = sqlx::query_as(
-        "SELECT property_id, owner_id, tenant_id, rent, rent_every, rent_started_tick FROM run_properties WHERE run_id=$1 AND tenant_id IS NOT NULL AND rent > 0 AND rent_started_tick <= $2 ORDER BY property_id",
+        "SELECT property_id, owner_id, tenant_id, rent, rent_every, rent_started_tick FROM run_properties WHERE run_id=$1 AND tenant_id IS NOT NULL AND rent > 0 AND rent_started_tick <= $2 AND NOT EXISTS (SELECT 1 FROM run_agent_status AS s WHERE s.run_id=run_properties.run_id AND NOT s.active AND s.agent_id IN (owner_id, tenant_id)) ORDER BY property_id",
     )
     .bind(run_id)
     .bind(tick)
@@ -4859,7 +4883,7 @@ async fn scheduled_wage_events(
     tick: i32,
 ) -> Result<Vec<Value>, StatusCode> {
     let rows: Vec<(String, String, String, i32, i32, i32)> = sqlx::query_as(
-        "SELECT job_id, employer_id, employee_id, wage, pay_every, started_tick FROM run_jobs WHERE run_id=$1 AND status='active' AND started_tick <= $2 AND (ended_tick IS NULL OR ended_tick >= $2) ORDER BY job_id",
+        "SELECT job_id, employer_id, employee_id, wage, pay_every, started_tick FROM run_jobs WHERE run_id=$1 AND status='active' AND started_tick <= $2 AND (ended_tick IS NULL OR ended_tick >= $2) AND NOT EXISTS (SELECT 1 FROM run_agent_status AS s WHERE s.run_id=run_jobs.run_id AND NOT s.active AND s.agent_id IN (employer_id, employee_id)) ORDER BY job_id",
     )
     .bind(run_id)
     .bind(tick)
@@ -4895,6 +4919,9 @@ async fn apply_tick_event(
     tick: i32,
     event: &Value,
 ) -> Result<(), StatusCode> {
+    if subsystem_runtime::handle_event(conn, run_id, scenario, tick, event).await? {
+        return Ok(());
+    }
     let dialogues =
         process_runtime_event(conn, run_id, scenario, all_events, initial_trust, event).await?;
     let seq: i32 =
@@ -5015,6 +5042,7 @@ async fn process_tick(
         .await?;
     }
     world_tick(conn, &run_id, scenario, tick).await?;
+    subsystem_runtime::step_all(conn, run_row, scenario, tick).await?;
     let retired = runtime_maintenance(conn, &run_id, tick, run_row.4).await?;
     append_stream(
         conn,
@@ -5100,6 +5128,8 @@ async fn create_run(
     if data.scenario != scenario.id || !scenario.branches.contains_key(&data.branch) {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
+    let disabled =
+        subsystem_runtime::normalize_disabled(&scenario, data.disabled_subsystems.as_ref())?;
     let mut tx = db.begin().await.map_err(unavailable)?;
     if let Some(existing) = get_run_row(&mut tx, &data.run_id)
         .await
@@ -5112,6 +5142,7 @@ async fn create_run(
             && existing.5 == scenario.last_tick
             && existing.7.is_none()
             && existing.9.is_none()
+            && subsystem_runtime::same_disabled(&existing, disabled.as_ref())
         {
             let agents = get_run_agents(&mut tx, &data.run_id)
                 .await
@@ -5150,6 +5181,7 @@ async fn create_run(
             && existing.5 == scenario.last_tick
             && existing.7.is_none()
             && existing.9.is_none()
+            && subsystem_runtime::same_disabled(&existing, disabled.as_ref())
         {
             let agents = get_run_agents(&mut tx, &data.run_id)
                 .await
@@ -5217,6 +5249,7 @@ async fn create_run(
             .await
             .map_err(unavailable)?;
     }
+    subsystem_runtime::initialize_run(&mut tx, &data.run_id, &scenario, disabled.as_ref()).await?;
     let run_row = get_run_row(&mut tx, &data.run_id)
         .await
         .map_err(unavailable)?
@@ -5281,7 +5314,11 @@ async fn advance_run(
     }
     let mut tx = db.begin().await.map_err(unavailable)?;
     let mut run_row: RunTuple = sqlx::query_as(
-        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event FROM runs WHERE run_id=$1 FOR UPDATE",
+        concat!(
+            "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event",
+            run_extra_columns!(),
+            " FROM runs WHERE run_id=$1 FOR UPDATE"
+        ),
     )
     .bind(&run)
     .fetch_optional(&mut *tx)
@@ -5374,7 +5411,11 @@ async fn create_current_checkpoint(
     }
     let mut tx = db.begin().await.map_err(unavailable)?;
     let run_row: RunTuple = sqlx::query_as(
-        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event FROM runs WHERE run_id=$1 FOR UPDATE",
+        concat!(
+            "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event",
+            run_extra_columns!(),
+            " FROM runs WHERE run_id=$1 FOR UPDATE"
+        ),
     )
     .bind(&run)
     .fetch_optional(&mut *tx)
@@ -5697,7 +5738,11 @@ async fn run_command(
     }
     let mut tx = db.begin().await.map_err(unavailable)?;
     let run_row: RunTuple = sqlx::query_as(
-        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event FROM runs WHERE run_id=$1 FOR UPDATE",
+        concat!(
+            "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event",
+            run_extra_columns!(),
+            " FROM runs WHERE run_id=$1 FOR UPDATE"
+        ),
     )
     .bind(&run)
     .fetch_optional(&mut *tx)
@@ -5737,6 +5782,7 @@ async fn run_command(
     {
         return Err(StatusCode::FORBIDDEN);
     }
+    subsystem_runtime::ensure_active(&mut tx, &run, &[&data.agent_id, &data.to]).await?;
     if run_row.6 == 0 || run_row.6 >= run_row.5 {
         return Err(StatusCode::CONFLICT);
     }
@@ -6035,7 +6081,11 @@ async fn create_fork_run(
     intervention: Option<&InterventionSpec>,
 ) -> Result<Value, StatusCode> {
     let parent: RunTuple = sqlx::query_as(
-        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event FROM runs WHERE run_id=$1 FOR UPDATE",
+        concat!(
+            "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event",
+            run_extra_columns!(),
+            " FROM runs WHERE run_id=$1 FOR UPDATE"
+        ),
     )
     .bind(run)
     .fetch_optional(&mut *conn)
@@ -6206,6 +6256,7 @@ async fn create_fork_run(
             .await
             .map_err(unavailable)?;
     }
+    subsystem_runtime::restore_fork(&mut *conn, run, &data.fork_run_id, &snapshot).await?;
     if let Some(items) = snapshot.get("slots").and_then(Value::as_array) {
         for item in items {
             sqlx::query(
@@ -6535,7 +6586,11 @@ async fn claim_slot(
     }
     let mut tx = db.begin().await.map_err(unavailable)?;
     let run_row: RunTuple = sqlx::query_as(
-        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event FROM runs WHERE run_id=$1 FOR UPDATE",
+        concat!(
+            "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event",
+            run_extra_columns!(),
+            " FROM runs WHERE run_id=$1 FOR UPDATE"
+        ),
     )
     .bind(&run)
     .fetch_optional(&mut *tx)
@@ -6578,6 +6633,7 @@ async fn claim_slot(
     if tick >= run_row.5 {
         return Err(StatusCode::CONFLICT);
     }
+    subsystem_runtime::ensure_active(&mut tx, &run, &[&data.agent_id]).await?;
     let other: Option<String> =
         sqlx::query_scalar("SELECT agent_id FROM run_slots WHERE run_id=$1 AND controller=$2")
             .bind(&run)
@@ -6641,7 +6697,11 @@ async fn release_slot(
     }
     let mut tx = db.begin().await.map_err(unavailable)?;
     let run_row: RunTuple = sqlx::query_as(
-        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event FROM runs WHERE run_id=$1 FOR UPDATE",
+        concat!(
+            "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event",
+            run_extra_columns!(),
+            " FROM runs WHERE run_id=$1 FOR UPDATE"
+        ),
     )
     .bind(&run)
     .fetch_optional(&mut *tx)
@@ -6735,7 +6795,11 @@ async fn create_intervention(
     }
     let mut tx = db.begin().await.map_err(unavailable)?;
     let parent: RunTuple = sqlx::query_as(
-        "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event FROM runs WHERE run_id=$1 FOR UPDATE",
+        concat!(
+            "SELECT run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event",
+            run_extra_columns!(),
+            " FROM runs WHERE run_id=$1 FOR UPDATE"
+        ),
     )
     .bind(&run)
     .fetch_optional(&mut *tx)

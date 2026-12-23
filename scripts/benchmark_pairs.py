@@ -5,6 +5,10 @@ This is the standalone paired benchmark runner. It creates fresh run pairs (or
 uses explicitly supplied existing run IDs), advances them through the scenario,
 compares per-tick checkpoint digests/snapshots and the engine benchmark summary,
 and refuses to include intervention runs in paired results.
+
+A fresh pair is ``SCENARIO:BRANCH`` or ``SCENARIO:BRANCH:NAME[,NAME...]``; the
+optional third field is the subsystem disabled control sent as
+``disabled_subsystems`` when both runs are created.
 """
 
 from __future__ import annotations
@@ -26,6 +30,9 @@ DEFAULT_PAIRS = [
     ("harbor-works", "layoff"),
     ("quay-days", "ordinary"),
     ("quay-days", "festival"),
+    ("evening-school", "weekly"),
+    ("evening-school", "lapsed"),
+    ("evening-school", "weekly", ("education",)),
 ]
 
 
@@ -103,6 +110,12 @@ def compare_pair(
         "python_run_id": python_run,
         "rust_run_id": rust_run,
     }
+    if "disabled_subsystems" in py_state or "disabled_subsystems" in rs_state:
+        base["disabled_subsystems"] = py_state.get("disabled_subsystems")
+        if canonical(py_state.get("disabled_subsystems")) != canonical(
+            rs_state.get("disabled_subsystems")
+        ):
+            base["disabled_mismatch"] = rs_state.get("disabled_subsystems")
     if py_intervention is not None or rs_intervention is not None:
         return {
             **base,
@@ -151,6 +164,8 @@ def compare_pair(
     differences = [
         field for field in fields if canonical(py_bench.get(field)) != canonical(rs_bench.get(field))
     ]
+    if "disabled_mismatch" in base:
+        differences.append("disabled_subsystems")
     if digest_divergences:
         differences.append("tick_snapshots")
     return {
@@ -183,13 +198,21 @@ def compare_pair(
 
 
 def create_and_advance(
-    base_url: str, run_id: str, scenario: str, branch: str
+    base_url: str,
+    run_id: str,
+    scenario: str,
+    branch: str,
+    disabled: tuple[str, ...] = (),
 ) -> int:
-    status, body = post_json(
-        base_url,
-        "runs",
-        {"version": 1, "run_id": run_id, "scenario": scenario, "branch": branch},
-    )
+    payload: dict[str, Any] = {
+        "version": 1,
+        "run_id": run_id,
+        "scenario": scenario,
+        "branch": branch,
+    }
+    if disabled:
+        payload["disabled_subsystems"] = list(disabled)
+    status, body = post_json(base_url, "runs", payload)
     created = require(status, body, f"{base_url} runs")
     last_tick = int(created["last_tick"])
     status, body = post_json(
@@ -209,8 +232,11 @@ def main() -> int:
         "--pair",
         action="append",
         default=[],
-        metavar="SCENARIO:BRANCH",
-        help="fresh pair to run (repeatable; defaults to all shipped scenarios)",
+        metavar="SCENARIO:BRANCH[:DISABLED,...]",
+        help=(
+            "fresh pair to run (repeatable; defaults to all shipped scenarios); "
+            "the optional third field lists disabled subsystems"
+        ),
     )
     parser.add_argument("--python-run")
     parser.add_argument("--rust-run")
@@ -234,21 +260,30 @@ def main() -> int:
             )
         )
     else:
-        pairs = []
+        pairs: list[tuple[str, str, tuple[str, ...]]] = []
         if args.pair:
             for item in args.pair:
-                if ":" not in item:
-                    parser.error(f"invalid --pair {item!r}; expected SCENARIO:BRANCH")
-                scenario, branch = item.split(":", 1)
-                pairs.append((scenario, branch))
+                parts = item.split(":")
+                if len(parts) not in (2, 3) or not all(parts[:2]):
+                    parser.error(
+                        f"invalid --pair {item!r}; expected SCENARIO:BRANCH[:DISABLED,...]"
+                    )
+                disabled = tuple(name for name in (parts[2:] or [""])[0].split(",") if name)
+                pairs.append((parts[0], parts[1], disabled))
         else:
-            pairs = DEFAULT_PAIRS
+            pairs = [
+                (item[0], item[1], tuple(item[2]) if len(item) > 2 else ())
+                for item in DEFAULT_PAIRS
+            ]
         suffix = secrets.token_hex(4)
-        for scenario, branch in pairs:
-            py_run = f"bench-{scenario}-{branch}-py-{suffix}"
-            rs_run = f"bench-{scenario}-{branch}-rs-{suffix}"
-            last_tick = create_and_advance(args.python_url, py_run, scenario, branch)
-            create_and_advance(args.rust_url, rs_run, scenario, branch)
+        for scenario, branch, disabled in pairs:
+            label = f"{scenario}-{branch}" + "".join(f"-off-{name}" for name in disabled)
+            py_run = f"bench-{label}-py-{suffix}"
+            rs_run = f"bench-{label}-rs-{suffix}"
+            last_tick = create_and_advance(
+                args.python_url, py_run, scenario, branch, disabled
+            )
+            create_and_advance(args.rust_url, rs_run, scenario, branch, disabled)
             entries.append(
                 compare_pair(
                     scenario,

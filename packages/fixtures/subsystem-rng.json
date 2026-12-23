@@ -1,0 +1,66 @@
+{
+  "description": "draw(seed,tick,key,bound): SHA-256 of '<seed>:<tick>:<key>' (UTF-8), first 8 bytes big-endian unsigned, modulo bound (1..1000000000). Both engines must return value.",
+  "cases": [
+    {
+      "seed": 0,
+      "tick": 0,
+      "key": "",
+      "bound": 1,
+      "value": 0
+    },
+    {
+      "seed": 16,
+      "tick": 3,
+      "key": "education:lesson_letters_1:rosa",
+      "bound": 1000,
+      "value": 972
+    },
+    {
+      "seed": 16,
+      "tick": 3,
+      "key": "education:lesson_letters_1:davi",
+      "bound": 1000,
+      "value": 422
+    },
+    {
+      "seed": -7,
+      "tick": 12,
+      "key": "health:flu:rosa",
+      "bound": 100,
+      "value": 86
+    },
+    {
+      "seed": 2147483647,
+      "tick": 2147483647,
+      "key": "k",
+      "bound": 1000000000,
+      "value": 899736735
+    },
+    {
+      "seed": 77,
+      "tick": 1,
+      "key": "ação ✓",
+      "bound": 6,
+      "value": 0
+    },
+    {
+      "seed": 1,
+      "tick": 2,
+      "key": "disaster:storm",
+      "bound": 2,
+      "value": 1
+    },
+    {
+      "seed": 42,
+      "tick": 0,
+      "key": "a:b:c",
+      "bound": 997,
+      "value": 339
+    }
+  ],
+  "invalid_bounds": [
+    0,
+    -1,
+    1000000001
+  ]
+}
