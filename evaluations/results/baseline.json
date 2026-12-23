@@ -4,7 +4,7 @@
   "experiment": "baseline",
   "manifest_sha256": "f8f35679d5430e085275c30a4abbe0ef244762596b552baabfd96705ed82df79",
   "commit": {
-    "sha": "3916393fb3c3c932e8e5b84a679b315fdc1b78f9",
+    "sha": "91c369fd224bad0cb8c8ee53522e39c9b1738f10",
     "dirty": false
   },
   "environment": {
@@ -25,7 +25,7 @@
         "postgres": 19
       }
     },
-    "schema_sha256": "1582dfb67a83cbc415092ba63adb1d170cda2da71e85b638f65c6fe0e53e4b89",
+    "schema_sha256": "32462c87a37efcb6627c8afd78ba6d96d175e116b954f000bb8da780a3671be4",
     "rust_binary": "engines/rust/target/debug/anga-rust",
     "locks": {
       "engines/rust/Cargo.lock": "ef4e812bb3fa4dbd3380748fa9ef706ca143ad53ecc16167f4967a19ba49b8c4",
