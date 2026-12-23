@@ -146,9 +146,10 @@ model tests use a local fake OpenAI-compatible server.
 | 10 | Live WebSocket stream |
 | 11–12 | Integer-only world (clock, needs, movement) and the `/world` PixiJS map with original script-generated sprites |
 | 13–14 | Jobs, property, rent and market; participant slots and hand-back; administrator interventions; paired benchmark runner |
+| 15 | Retry-safe advance, human/model/policy ownership per resident, the paired Python × Rust view and per-tick timings ([docs/paired-runs.md](docs/paired-runs.md)) |
 | 17–18 | Reproducible experiments, idempotent schema initialization, portable export/import, Compose distribution with backup/restore, native Rust tarball, desktop feasibility study |
 
-Phases 15–16 are planned ([docs/jandaia.md](docs/jandaia.md)).
+Phase 16 (society subsystems) is in progress ([docs/jandaia.md](docs/jandaia.md)).
 
 ## Documentation
 

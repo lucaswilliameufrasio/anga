@@ -4,6 +4,7 @@ import json
 import math
 import os
 import re
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal, TypeGuard, cast
@@ -20,6 +21,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from . import paired
 from . import world as world_model
 from .embedding import EMBEDDING_MODEL, embed, vector_literal
 
@@ -340,11 +342,18 @@ class AdvanceRequest(Strict):
     version: int = Field(ge=1, le=1)
     run_id: str
     until_tick: int = Field(ge=1, le=MAX_I32)
+    request_id: str | None = None
+    expected_tick: int | None = Field(default=None, ge=0, le=MAX_I32)
 
     @field_validator("run_id")
     @classmethod
     def validate_id(cls, value: str) -> str:
         return check_id(value)
+
+    @field_validator("request_id")
+    @classmethod
+    def validate_request_id(cls, value: str | None) -> str | None:
+        return None if value is None else check_id(value)
 
 
 class CheckpointQueryRequest(Strict):
@@ -3175,6 +3184,14 @@ async def process_runtime_event(
                 for responder in visible:
                     if responder == speaker:
                         continue
+                    if await paired.active_controller(conn, run_id, responder):
+                        # A human controls this resident: never let a model speak.
+                        dialogues.append(
+                            paired.awaiting_event(
+                                event_id, tick, responder, speaker, subject_id
+                            )
+                        )
+                        continue
                     profile = await fetch_one(
                         conn,
                         "SELECT provider, model, mode, cassette_id "
@@ -3719,6 +3736,9 @@ async def apply_tick_event(
     )
     await append_stream(conn, run_id, tick, "event", event)
     for dialogue in dialogues:
+        if dialogue["kind"] != "dialogue":
+            await record_derived_event(conn, run_id, tick, dialogue)
+            continue
         seq_row = await fetch_one(
             conn,
             "SELECT COALESCE(MAX(seq), 0) + 1 FROM run_events WHERE run_id=%s",
@@ -3762,6 +3782,8 @@ async def process_tick(
     await conn.execute(
         "UPDATE runs SET current_tick=%s WHERE run_id=%s", (tick, run_id)
     )
+    for outcome in await paired.reply_outcome_events(conn, run_id, tick):
+        await record_derived_event(conn, run_id, tick, outcome)
     injected = intervention_events or []
     all_events = list(events) + list(injected)
     tick_events = [event for event in events if event["tick"] == tick]
@@ -3941,8 +3963,21 @@ async def advance_run(run_id: str, request: Request):
         )
         if run_row is None:
             raise HTTPException(404)
-        if data.until_tick < run_row[6] or data.until_tick > run_row[5]:
+        stored = None
+        if data.request_id is not None:
+            stored = await paired.load_advance_request(conn, run_id, data.request_id)
+        decision = paired.advance_decision(
+            None if stored is None else stored[0],
+            data.until_tick,
+            data.expected_tick,
+            run_row[6],
+            run_row[5],
+        )
+        if decision == paired.REPLAY and stored is not None:
+            return stored[1]
+        if decision not in (paired.ADVANCE, paired.NOOP):
             raise HTTPException(409)
+        from_tick = int(run_row[6])
         if data.until_tick > run_row[6]:
             scenario = load_scenario(run_row[1])
             events = scenario_events(scenario, run_row[2])
@@ -3952,6 +3987,7 @@ async def advance_run(run_id: str, request: Request):
             }
             while run_row[6] < data.until_tick:
                 tick = run_row[6] + 1
+                started = time.perf_counter_ns()
                 await process_tick(
                     conn,
                     run_row,
@@ -3961,10 +3997,55 @@ async def advance_run(run_id: str, request: Request):
                     tick,
                     intervention_events_from_row(run_row),
                 )
+                await paired.record_tick_timing(
+                    conn, run_id, tick, (time.perf_counter_ns() - started) // 1000
+                )
                 run_row = await get_run_row(conn, run_id)
                 if run_row is None:
                     raise HTTPException(503)
-        return run_view(run_row, await get_run_agents(conn, run_id))
+        view = run_view(run_row, await get_run_agents(conn, run_id))
+        if data.request_id is None and data.expected_tick is None:
+            return view
+        view["advance"] = paired.advance_receipt(
+            data.request_id, data.expected_tick, from_tick, data.until_tick
+        )
+        if data.request_id is not None:
+            await paired.store_advance_request(
+                conn,
+                run_id,
+                data.request_id,
+                data.until_tick,
+                data.expected_tick,
+                from_tick,
+                view,
+                Jsonb,
+            )
+        return view
+
+
+@app.post("/runs/{run_id}/ownership")
+async def query_ownership(run_id: str, request: Request):
+    payload = await read_json(request)
+    data = parse_model(RunStateRequest, payload)
+    if data.run_id != run_id:
+        raise HTTPException(409)
+    async with request.app.state.pool.connection() as conn:
+        run_row = await get_run_row(conn, run_id)
+        if run_row is None:
+            raise HTTPException(404)
+        return await paired.ownership_view(conn, run_id, int(run_row[6]))
+
+
+@app.post("/runs/{run_id}/timings")
+async def query_timings(run_id: str, request: Request):
+    payload = await read_json(request)
+    data = parse_model(RunStateRequest, payload)
+    if data.run_id != run_id:
+        raise HTTPException(409)
+    async with request.app.state.pool.connection() as conn:
+        if await get_run_row(conn, run_id) is None:
+            raise HTTPException(404)
+        return await paired.timings_view(conn, run_id)
 
 
 @app.post("/runs/{run_id}/checkpoints/query")
