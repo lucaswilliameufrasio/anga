@@ -1,0 +1,421 @@
+{
+  "format": "anga-experiment-result",
+  "version": 1,
+  "experiment": "baseline",
+  "manifest_sha256": "f8f35679d5430e085275c30a4abbe0ef244762596b552baabfd96705ed82df79",
+  "commit": {
+    "sha": "3916393fb3c3c932e8e5b84a679b315fdc1b78f9",
+    "dirty": false
+  },
+  "environment": {
+    "platform": "Linux-x86_64",
+    "python": "3.14.10",
+    "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "docker_server": "29.4.1",
+    "database_image": "pgvector/pgvector@sha256:982950097fbc56a7e66f3e2a064d767c7421bd58cf879d9ea1e4be403e2bb837",
+    "ready": {
+      "python": {
+        "postgres": 19,
+        "pgvector": "1.0.0",
+        "nearest": "near"
+      },
+      "rust": {
+        "nearest": "near",
+        "pgvector": "1.0.0",
+        "postgres": 19
+      }
+    },
+    "schema_sha256": "1582dfb67a83cbc415092ba63adb1d170cda2da71e85b638f65c6fe0e53e4b89",
+    "rust_binary": "engines/rust/target/debug/anga-rust",
+    "locks": {
+      "engines/rust/Cargo.lock": "ef4e812bb3fa4dbd3380748fa9ef706ca143ad53ecc16167f4967a19ba49b8c4",
+      "engines/python/uv.lock": "1e49d39725da553785e69484a5067b7c300f5e211372f470903e4a91cfbc83c4"
+    },
+    "scenarios": {
+      "escrow-relay.json": "35a31525f3c88df9280aed338874e6a433028b1b457ae396fe3a6f46c7f32132",
+      "forgotten-debt.json": "c9b6ffaf9709384345a8cf8c1348915024cda2067d2395b979757e879550f497",
+      "harbor-works.json": "70b829ec957ac50564c3704d37b6663da32fa620c6bc3949cd95b043e49f0d19",
+      "quay-days.json": "971722fe19a0920b769557c27c345abe8dfb7d675b95431f03a84e9157540e85"
+    }
+  },
+  "runs": [
+    {
+      "id": "escrow-relay/delayed",
+      "run_id": "exp-escrow-relay-delayed",
+      "scenario": "escrow-relay",
+      "branch": "delayed",
+      "ticks": 8,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "d618f2aa78709581f8b29a60c8a80ac54dbaf1e6e387ba30e436f73122e09f2f",
+          "trajectory_sha256": "3cbb2563efa560c11c850f1a798eb8a796206c3dfb2f4d0643efaae2261f9c85"
+        },
+        "rust": {
+          "final_digest": "d618f2aa78709581f8b29a60c8a80ac54dbaf1e6e387ba30e436f73122e09f2f",
+          "trajectory_sha256": "3cbb2563efa560c11c850f1a798eb8a796206c3dfb2f4d0643efaae2261f9c85"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "escrow-relay/delayed/restart",
+      "run_id": "exp-escrow-relay-delayed-restart",
+      "scenario": "escrow-relay",
+      "branch": "delayed",
+      "ticks": 8,
+      "restart_at": 4,
+      "engines": {
+        "python": {
+          "final_digest": "d618f2aa78709581f8b29a60c8a80ac54dbaf1e6e387ba30e436f73122e09f2f",
+          "trajectory_sha256": "3cbb2563efa560c11c850f1a798eb8a796206c3dfb2f4d0643efaae2261f9c85"
+        },
+        "rust": {
+          "final_digest": "d618f2aa78709581f8b29a60c8a80ac54dbaf1e6e387ba30e436f73122e09f2f",
+          "trajectory_sha256": "3cbb2563efa560c11c850f1a798eb8a796206c3dfb2f4d0643efaae2261f9c85"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "escrow-relay/settled",
+      "run_id": "exp-escrow-relay-settled",
+      "scenario": "escrow-relay",
+      "branch": "settled",
+      "ticks": 8,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "6d2d0dd9c5ffdfaeecc6f863148b6a06589c84b04d878e5d9b67b7c1ff5edfe7",
+          "trajectory_sha256": "763121dff46b2c393a7b0a2652d27952a98a8e66f33a0f9e9aa9094bfb953a7d"
+        },
+        "rust": {
+          "final_digest": "6d2d0dd9c5ffdfaeecc6f863148b6a06589c84b04d878e5d9b67b7c1ff5edfe7",
+          "trajectory_sha256": "763121dff46b2c393a7b0a2652d27952a98a8e66f33a0f9e9aa9094bfb953a7d"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "escrow-relay/settled/restart",
+      "run_id": "exp-escrow-relay-settled-restart",
+      "scenario": "escrow-relay",
+      "branch": "settled",
+      "ticks": 8,
+      "restart_at": 4,
+      "engines": {
+        "python": {
+          "final_digest": "6d2d0dd9c5ffdfaeecc6f863148b6a06589c84b04d878e5d9b67b7c1ff5edfe7",
+          "trajectory_sha256": "763121dff46b2c393a7b0a2652d27952a98a8e66f33a0f9e9aa9094bfb953a7d"
+        },
+        "rust": {
+          "final_digest": "6d2d0dd9c5ffdfaeecc6f863148b6a06589c84b04d878e5d9b67b7c1ff5edfe7",
+          "trajectory_sha256": "763121dff46b2c393a7b0a2652d27952a98a8e66f33a0f9e9aa9094bfb953a7d"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "forgotten-debt/receipt",
+      "run_id": "exp-forgotten-debt-receipt",
+      "scenario": "forgotten-debt",
+      "branch": "receipt",
+      "ticks": 10,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "473791cc900486a6be97988f78a992bed86c32ffcc28c5a1466f5b9e5901525e",
+          "trajectory_sha256": "7ee4ea4c3188643f62f178ae1d938c95533569e9ecf375789aad8e5f5a9c2b8d"
+        },
+        "rust": {
+          "final_digest": "473791cc900486a6be97988f78a992bed86c32ffcc28c5a1466f5b9e5901525e",
+          "trajectory_sha256": "7ee4ea4c3188643f62f178ae1d938c95533569e9ecf375789aad8e5f5a9c2b8d"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "forgotten-debt/receipt/restart",
+      "run_id": "exp-forgotten-debt-receipt-restart",
+      "scenario": "forgotten-debt",
+      "branch": "receipt",
+      "ticks": 10,
+      "restart_at": 5,
+      "engines": {
+        "python": {
+          "final_digest": "473791cc900486a6be97988f78a992bed86c32ffcc28c5a1466f5b9e5901525e",
+          "trajectory_sha256": "7ee4ea4c3188643f62f178ae1d938c95533569e9ecf375789aad8e5f5a9c2b8d"
+        },
+        "rust": {
+          "final_digest": "473791cc900486a6be97988f78a992bed86c32ffcc28c5a1466f5b9e5901525e",
+          "trajectory_sha256": "7ee4ea4c3188643f62f178ae1d938c95533569e9ecf375789aad8e5f5a9c2b8d"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "forgotten-debt/rumor",
+      "run_id": "exp-forgotten-debt-rumor",
+      "scenario": "forgotten-debt",
+      "branch": "rumor",
+      "ticks": 10,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "274d29a17611034b3fce1980d7ab16df452ec3758566237ea813af47dc503152",
+          "trajectory_sha256": "677eaf89015c1c348726441030ec0708b009696d8088ddd91f502620e0e995cd"
+        },
+        "rust": {
+          "final_digest": "274d29a17611034b3fce1980d7ab16df452ec3758566237ea813af47dc503152",
+          "trajectory_sha256": "677eaf89015c1c348726441030ec0708b009696d8088ddd91f502620e0e995cd"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "forgotten-debt/rumor/restart",
+      "run_id": "exp-forgotten-debt-rumor-restart",
+      "scenario": "forgotten-debt",
+      "branch": "rumor",
+      "ticks": 10,
+      "restart_at": 5,
+      "engines": {
+        "python": {
+          "final_digest": "274d29a17611034b3fce1980d7ab16df452ec3758566237ea813af47dc503152",
+          "trajectory_sha256": "677eaf89015c1c348726441030ec0708b009696d8088ddd91f502620e0e995cd"
+        },
+        "rust": {
+          "final_digest": "274d29a17611034b3fce1980d7ab16df452ec3758566237ea813af47dc503152",
+          "trajectory_sha256": "677eaf89015c1c348726441030ec0708b009696d8088ddd91f502620e0e995cd"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "harbor-works/layoff",
+      "run_id": "exp-harbor-works-layoff",
+      "scenario": "harbor-works",
+      "branch": "layoff",
+      "ticks": 8,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "ba959647849dc2f06720da95a40e7029697d0c32ee5271f4337d973fe9b6bd06",
+          "trajectory_sha256": "82dc328e66101a9cc2e865b8af5b448c617b317aab6944f7c64fc80ce49d4c4e"
+        },
+        "rust": {
+          "final_digest": "ba959647849dc2f06720da95a40e7029697d0c32ee5271f4337d973fe9b6bd06",
+          "trajectory_sha256": "82dc328e66101a9cc2e865b8af5b448c617b317aab6944f7c64fc80ce49d4c4e"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "harbor-works/layoff/restart",
+      "run_id": "exp-harbor-works-layoff-restart",
+      "scenario": "harbor-works",
+      "branch": "layoff",
+      "ticks": 8,
+      "restart_at": 4,
+      "engines": {
+        "python": {
+          "final_digest": "ba959647849dc2f06720da95a40e7029697d0c32ee5271f4337d973fe9b6bd06",
+          "trajectory_sha256": "82dc328e66101a9cc2e865b8af5b448c617b317aab6944f7c64fc80ce49d4c4e"
+        },
+        "rust": {
+          "final_digest": "ba959647849dc2f06720da95a40e7029697d0c32ee5271f4337d973fe9b6bd06",
+          "trajectory_sha256": "82dc328e66101a9cc2e865b8af5b448c617b317aab6944f7c64fc80ce49d4c4e"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "harbor-works/steady",
+      "run_id": "exp-harbor-works-steady",
+      "scenario": "harbor-works",
+      "branch": "steady",
+      "ticks": 8,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "c1c16e7c867ce880cf1eeb3281da9fa4d0508f1549a5d6829582d74045a79cae",
+          "trajectory_sha256": "b98caa64e0b49c06bec2b412ea68347dc134358d31a2e3dee798f5c9fa6383a7"
+        },
+        "rust": {
+          "final_digest": "c1c16e7c867ce880cf1eeb3281da9fa4d0508f1549a5d6829582d74045a79cae",
+          "trajectory_sha256": "b98caa64e0b49c06bec2b412ea68347dc134358d31a2e3dee798f5c9fa6383a7"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "harbor-works/steady/restart",
+      "run_id": "exp-harbor-works-steady-restart",
+      "scenario": "harbor-works",
+      "branch": "steady",
+      "ticks": 8,
+      "restart_at": 4,
+      "engines": {
+        "python": {
+          "final_digest": "c1c16e7c867ce880cf1eeb3281da9fa4d0508f1549a5d6829582d74045a79cae",
+          "trajectory_sha256": "b98caa64e0b49c06bec2b412ea68347dc134358d31a2e3dee798f5c9fa6383a7"
+        },
+        "rust": {
+          "final_digest": "c1c16e7c867ce880cf1eeb3281da9fa4d0508f1549a5d6829582d74045a79cae",
+          "trajectory_sha256": "b98caa64e0b49c06bec2b412ea68347dc134358d31a2e3dee798f5c9fa6383a7"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "quay-days/festival",
+      "run_id": "exp-quay-days-festival",
+      "scenario": "quay-days",
+      "branch": "festival",
+      "ticks": 30,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "e9284c67d326707f053747c2aec8ae5664ee3a67eed9ed36c07d806124e8963b",
+          "trajectory_sha256": "af48c55551d21557750e878427b053f6c648776d24d78b89e7bcdbe4ba6c68b0"
+        },
+        "rust": {
+          "final_digest": "e9284c67d326707f053747c2aec8ae5664ee3a67eed9ed36c07d806124e8963b",
+          "trajectory_sha256": "af48c55551d21557750e878427b053f6c648776d24d78b89e7bcdbe4ba6c68b0"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "quay-days/festival/restart",
+      "run_id": "exp-quay-days-festival-restart",
+      "scenario": "quay-days",
+      "branch": "festival",
+      "ticks": 30,
+      "restart_at": 15,
+      "engines": {
+        "python": {
+          "final_digest": "e9284c67d326707f053747c2aec8ae5664ee3a67eed9ed36c07d806124e8963b",
+          "trajectory_sha256": "af48c55551d21557750e878427b053f6c648776d24d78b89e7bcdbe4ba6c68b0"
+        },
+        "rust": {
+          "final_digest": "e9284c67d326707f053747c2aec8ae5664ee3a67eed9ed36c07d806124e8963b",
+          "trajectory_sha256": "af48c55551d21557750e878427b053f6c648776d24d78b89e7bcdbe4ba6c68b0"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "quay-days/ordinary",
+      "run_id": "exp-quay-days-ordinary",
+      "scenario": "quay-days",
+      "branch": "ordinary",
+      "ticks": 30,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "a9eb127e9a3c7cd081d05b5a3bb10f4fd8f51cef7a6af36756afa8c363cac7b3",
+          "trajectory_sha256": "94a885d8dbb24d77096e7aa5389510669f5828396df00dc539597436d7adfcec"
+        },
+        "rust": {
+          "final_digest": "a9eb127e9a3c7cd081d05b5a3bb10f4fd8f51cef7a6af36756afa8c363cac7b3",
+          "trajectory_sha256": "94a885d8dbb24d77096e7aa5389510669f5828396df00dc539597436d7adfcec"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "quay-days/ordinary/restart",
+      "run_id": "exp-quay-days-ordinary-restart",
+      "scenario": "quay-days",
+      "branch": "ordinary",
+      "ticks": 30,
+      "restart_at": 15,
+      "engines": {
+        "python": {
+          "final_digest": "a9eb127e9a3c7cd081d05b5a3bb10f4fd8f51cef7a6af36756afa8c363cac7b3",
+          "trajectory_sha256": "94a885d8dbb24d77096e7aa5389510669f5828396df00dc539597436d7adfcec"
+        },
+        "rust": {
+          "final_digest": "a9eb127e9a3c7cd081d05b5a3bb10f4fd8f51cef7a6af36756afa8c363cac7b3",
+          "trajectory_sha256": "94a885d8dbb24d77096e7aa5389510669f5828396df00dc539597436d7adfcec"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    }
+  ],
+  "restart_equivalence": [
+    {
+      "id": "escrow-relay/delayed/restart",
+      "equal": true
+    },
+    {
+      "id": "escrow-relay/settled/restart",
+      "equal": true
+    },
+    {
+      "id": "forgotten-debt/receipt/restart",
+      "equal": true
+    },
+    {
+      "id": "forgotten-debt/rumor/restart",
+      "equal": true
+    },
+    {
+      "id": "harbor-works/layoff/restart",
+      "equal": true
+    },
+    {
+      "id": "harbor-works/steady/restart",
+      "equal": true
+    },
+    {
+      "id": "quay-days/festival/restart",
+      "equal": true
+    },
+    {
+      "id": "quay-days/ordinary/restart",
+      "equal": true
+    }
+  ],
+  "uncovered": [],
+  "summary": {
+    "runs": 16,
+    "parity": 16,
+    "expected": 16,
+    "restart_equivalent": 8,
+    "passed": true
+  }
+}
