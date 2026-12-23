@@ -23,3 +23,8 @@ CREATE TABLE IF NOT EXISTS run_tick_timings (
     duration_us bigint NOT NULL CHECK (duration_us >= 0),
     PRIMARY KEY (run_id, tick)
 );
+
+-- A resident can be claimed or released before the first tick, which records
+-- a slot event at tick 0. Upgrade databases created with the older check.
+ALTER TABLE run_events DROP CONSTRAINT IF EXISTS run_events_tick_check;
+ALTER TABLE run_events ADD CONSTRAINT run_events_tick_check CHECK (tick >= 0);

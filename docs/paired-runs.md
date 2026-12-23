@@ -106,7 +106,7 @@ The Lab links to `/lab/paired`. The route defaults to the demo pair
 - both engines side by side: tick, digest at the pair tick, parity, and the
   last advance receipt (marked when it was an idempotent replay);
 - ownership per resident on both engines, mismatch flags, Take over / Hand
-  back (paired slot claim/release as `lab-operator`, from tick 1), and the
+  back (paired slot claim/release as `lab-operator`, from tick 0), and the
   awaiting/answered/unanswered reply records;
 - imbalance: median, p95 and max per engine, the median ratio and per-tick
   bars.
@@ -164,9 +164,6 @@ hook now redirects participants away from all of `/lab/*`, not only `/lab`.
   namespace is per run.
 - A human owner answers only through a `say` command in the awaiting tick.
   Questions on a run's last tick stay `awaiting`.
-- Claiming a slot at tick 0 fails in both engines because of the existing
-  `run_events.tick > 0` constraint, so the view enables Take over from tick 1.
-  This predates Phase 15 and is not changed here.
 - The pending step lives in one browser's `localStorage`. Another tab or
   device recovers through the engine's receipts and `409` reconciliation,
   not through the saved plan.

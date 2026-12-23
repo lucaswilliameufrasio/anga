@@ -36,7 +36,7 @@ CREATE TABLE run_agents (
 CREATE TABLE run_events (
     run_id text NOT NULL REFERENCES runs (run_id) ON DELETE CASCADE,
     seq integer NOT NULL CHECK (seq > 0),
-    tick integer NOT NULL CHECK (tick > 0),
+    tick integer NOT NULL CHECK (tick >= 0),
     event_id text NOT NULL,
     kind text NOT NULL,
     payload jsonb NOT NULL,

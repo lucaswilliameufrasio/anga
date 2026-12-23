@@ -214,7 +214,7 @@ in [runtime.md](runtime.md).
   `packages/fixtures/world-validation.json`.
 - `POST /runs/{run_id}/slots/claim` and `POST /runs/{run_id}/slots/release`
   take `{version,run_id,agent_id,controller}`. Claim requires a non-completed
-  run, is idempotent for the same controller, fails `409` for another
+  run (tick 0 included), is idempotent for the same controller, fails `409` for another
   controller or a second slot by the same controller, and `404` for unknown
   run/agent. Release requires the active controller (`409` otherwise) and is
   allowed on completed runs. Both append slot events/stream entries,

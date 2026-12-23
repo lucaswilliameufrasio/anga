@@ -475,6 +475,69 @@ def verify_mixed_ownership(engine, url):
     return results
 
 
+def verify_slot_at_tick_zero(engine, url):
+    """A resident can be claimed before the first tick; forks keep the slot."""
+    run_id = "tz-run"
+    post(
+        url,
+        "/runs",
+        {
+            "version": 1,
+            "run_id": run_id,
+            "scenario": "forgotten-debt",
+            "branch": "receipt",
+        },
+    )
+    initial = checkpoint(url, run_id, 0)["state_digest"]
+    slot = {
+        "version": 1,
+        "run_id": run_id,
+        "agent_id": "carlos",
+        "controller": "human-1",
+    }
+    claimed = post(url, f"/runs/{run_id}/slots/claim", slot)
+    if claimed["tick"] != 0 or claimed["status"] != "claimed":
+        raise AssertionError(f"{engine}: tick 0 claim wrong: {claimed!r}")
+    held = checkpoint(url, run_id, 0)
+    if held["state_digest"] == initial or [
+        item["agent_id"] for item in held["snapshot"]["slots"]
+    ] != ["carlos"]:
+        raise AssertionError(f"{engine}: tick 0 claim not in checkpoint: {held!r}")
+    post(
+        url,
+        f"/runs/{run_id}/fork",
+        {"version": 1, "run_id": run_id, "fork_run_id": "tz-fork", "tick": 0},
+    )
+    for target in (run_id, "tz-fork"):
+        post(url, f"/runs/{target}/advance", advance(target, 10))
+    ends = [checkpoint(url, target, 10) for target in (run_id, "tz-fork")]
+    if ends[0]["state_digest"] != ends[1]["state_digest"]:
+        raise AssertionError(f"{engine}: fork from a tick 0 claim diverged")
+    if len(snapshot_events(ends[0]["snapshot"], {"reply_awaiting"})) != 1:
+        raise AssertionError(f"{engine}: tick 0 human owner was not respected")
+    post(
+        url,
+        "/runs",
+        {
+            "version": 1,
+            "run_id": "tz-release",
+            "scenario": "forgotten-debt",
+            "branch": "receipt",
+        },
+    )
+    other = {**slot, "run_id": "tz-release"}
+    post(url, f"/runs/{other['run_id']}/slots/claim", other)
+    released = post(url, f"/runs/{other['run_id']}/slots/release", other)
+    if released["tick"] != 0 or released["status"] != "released":
+        raise AssertionError(f"{engine}: tick 0 release wrong: {released!r}")
+    return {
+        "claimed": claimed,
+        "held": held,
+        "end": ends[0]["state_digest"],
+        "released": released,
+    }
+
+
 def verify_paired_all(instances):
     verify_paired_validation()
     parities, persisted = {}, {}
@@ -486,6 +549,7 @@ def verify_paired_all(instances):
             "digests": safe["digests"],
             "timing_shape": safe["timing_shape"],
             "mixed": mixed,
+            "tick_zero": verify_slot_at_tick_zero(engine, url),
         }
         persisted[engine] = {
             "first": safe["first"],

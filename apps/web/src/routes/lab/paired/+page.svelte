@@ -587,7 +587,7 @@
 					{replies}
 					{names}
 					busyAgent={ownershipBusy}
-					canClaim={!completed && pairTick > 0}
+					canClaim={!completed}
 					error={ownershipError}
 					onclaim={(agentId: string) => void setSlot(agentId, 'claim')}
 					onrelease={(agentId: string) => void setSlot(agentId, 'release')}
