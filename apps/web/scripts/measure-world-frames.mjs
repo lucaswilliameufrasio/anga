@@ -16,7 +16,12 @@ for (const [name, type] of Object.entries({ chromium, webkit, firefox })) {
 	try {
 		browser = await type.launch();
 	} catch (error) {
-		results[name] = { launch_error: String(error.message ?? error).split('\n').slice(0, 8).join(' ') };
+		results[name] = {
+			launch_error: String(error.message ?? error)
+				.split('\n')
+				.slice(0, 8)
+				.join(' ')
+		};
 		console.log(name, JSON.stringify(results[name]));
 		continue;
 	}
@@ -27,7 +32,10 @@ for (const [name, type] of Object.entries({ chromium, webkit, firefox })) {
 		await page.goto(`${base}/world?branch=festival&tick=0`);
 		await page.locator('.inspector').waitFor({ timeout: 60_000 });
 		await page.waitForTimeout(1500);
-		await page.getByRole('button', { name: /Reproduzir|Play/ }).first().click();
+		await page
+			.getByRole('button', { name: /Reproduzir|Play/ })
+			.first()
+			.click();
 		const sample = await page.evaluate(
 			() =>
 				new Promise((resolve) => {
@@ -41,7 +49,10 @@ for (const [name, type] of Object.entries({ chromium, webkit, firefox })) {
 					requestAnimationFrame(frame);
 				})
 		);
-		const intervals = sample.slice(1).map((t, i) => t - sample[i]).sort((a, b) => a - b);
+		const intervals = sample
+			.slice(1)
+			.map((t, i) => t - sample[i])
+			.sort((a, b) => a - b);
 		const pick = (q) => intervals[Math.min(intervals.length - 1, Math.floor(q * intervals.length))];
 		const canvas = await page.evaluate(() => {
 			const c = document.querySelector('canvas');
