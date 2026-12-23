@@ -115,8 +115,12 @@ export function filterSnapshot(snapshot, agentId) {
 				return [{ ...event, payload }];
 			})
 		: [];
+	// Subsystem states describe every resident (skills, health, votes...), so
+	// participants never receive them.
+	const visible = { ...source };
+	delete visible.subsystems;
 	return {
-		...source,
+		...visible,
 		agents: ownRows(source.agents, agentId),
 		perceptions: ownRows(source.perceptions, agentId),
 		memories: ownRows(source.memories, agentId),

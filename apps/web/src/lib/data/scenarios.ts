@@ -17,6 +17,8 @@ export interface ScenarioSpec {
 	defaultBranch: string;
 	responderAgentId: string;
 	agents: ScenarioAgentSpec[];
+	/** Society subsystems declared by the scenario file (Phase 16). */
+	subsystems?: string[];
 }
 
 export const SCENARIOS: Record<string, ScenarioSpec> = {
@@ -78,6 +80,23 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
 			{ id: 'rosa', name: 'Rosa', roleKey: 'roleRosa', avatar: '/avatars/rosa.svg' },
 			{ id: 'davi', name: 'Davi', roleKey: 'roleDavi', avatar: '/avatars/davi.svg' },
 			{ id: 'noemi', name: 'Noemi', roleKey: 'roleNoemi', avatar: '/avatars/noemi.svg' }
+		]
+	},
+	'evening-school': {
+		id: 'evening-school',
+		nameKey: 'scenarioEveningSchool',
+		spatial: false,
+		seed: 16,
+		lastTick: 24,
+		branches: ['weekly', 'lapsed'],
+		defaultBranch: 'weekly',
+		responderAgentId: 'noemi',
+		subsystems: ['education', 'residency'],
+		agents: [
+			{ id: 'noemi', name: 'Noemi', roleKey: 'roleNoemiTeacher', avatar: '/avatars/noemi.svg' },
+			{ id: 'rosa', name: 'Rosa', roleKey: 'roleRosaLearner', avatar: '/avatars/rosa.svg' },
+			{ id: 'davi', name: 'Davi', roleKey: 'roleDaviLearner', avatar: '/avatars/davi.svg' },
+			{ id: 'lia', name: 'Lia', roleKey: 'roleLiaNewcomer', avatar: '/avatars/lia.svg' }
 		]
 	}
 };

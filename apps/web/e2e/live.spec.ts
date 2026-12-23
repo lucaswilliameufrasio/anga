@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { SCENARIO_IDS } from '../src/lib/data/scenarios';
 
 test('live run autoplay, lagging recovery, reconnect and workspace state', async ({ page }) => {
 	const errors: string[] = [];
@@ -314,7 +315,7 @@ test('non-spatial Escrow Relay scenario and branch-changing fork', async ({ page
 	await page.locator('.topbar .primary-btn').click();
 	const modal = page.locator('.new-run-modal');
 	await expect(modal).toBeVisible();
-	await expect(modal.locator('.scenario-option')).toHaveCount(4);
+	await expect(modal.locator('.scenario-option')).toHaveCount(SCENARIO_IDS.length);
 	await modal.locator('.scenario-option').filter({ hasText: 'Escrow Relay' }).click();
 	await expect(modal.locator('.branch-option')).toHaveText(['settled', 'delayed']);
 	await expect(modal.locator('.branch-option').filter({ hasText: 'settled' })).toHaveAttribute(
@@ -428,7 +429,7 @@ test('Harbor Works economy and administrator intervention fork keep baseline int
 	await page.locator('.topbar .primary-btn').click();
 	const modal = page.locator('.new-run-modal');
 	await expect(modal).toBeVisible();
-	await expect(modal.locator('.scenario-option')).toHaveCount(4);
+	await expect(modal.locator('.scenario-option')).toHaveCount(SCENARIO_IDS.length);
 	await modal.locator('.scenario-option').filter({ hasText: 'Harbor Works' }).click();
 	await expect(modal.locator('.branch-option')).toHaveText(['steady', 'layoff']);
 	await expect(modal.locator('.branch-option').filter({ hasText: 'steady' })).toHaveAttribute(
@@ -650,6 +651,81 @@ test('Quay Days world map: follow a resident, needs, and both endings in PT-BR a
 		'Rust'
 	]);
 	await expect(rows.filter({ hasText: 'Davi' }).locator('.delta')).toHaveText('-35');
+
+	expect(errors).toEqual([]);
+});
+
+test('Evening School subsystem panel and disabled control', async ({ page }) => {
+	const errors: string[] = [];
+	let allowMissingRuns = true;
+	page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
+	page.on('console', (message) => {
+		if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) {
+			errors.push(`console: ${message.text()}`);
+		}
+	});
+	page.on('response', (response) => {
+		if (response.status() < 400) return;
+		const expectedMissing =
+			allowMissingRuns &&
+			response.status() === 404 &&
+			/\/api\/engine\/(python|rust)\/runs\/[^/]+\/state$/.test(response.url());
+		if (!expectedMissing) errors.push(`http ${response.status()} ${response.url()}`);
+	});
+
+	const quote = page.locator('.dialogue-card blockquote');
+	const prepare = page.locator('.state-panel .primary-btn');
+	const digestLabel = page.locator('.digest-box .side-label');
+	const panel = page.locator('.subsystems-card');
+	const education = panel.locator('[data-subsystem="education"]');
+	const residency = panel.locator('[data-subsystem="residency"]');
+
+	await page.goto('/lab');
+	await expect(prepare.or(quote)).toBeVisible();
+	if (await prepare.isVisible()) await prepare.click();
+	await expect(quote).toBeVisible({ timeout: 30_000 });
+	allowMissingRuns = false;
+
+	// Control run: education disabled when the pair is created.
+	await page.locator('.topbar .primary-btn').click();
+	const modal = page.locator('.new-run-modal');
+	await modal.locator('.scenario-option').filter({ hasText: 'Evening School' }).click();
+	await expect(modal.locator('.branch-option:not(.subsystem-toggle)')).toHaveText([
+		'weekly',
+		'lapsed'
+	]);
+	const toggles = modal.locator('.subsystem-toggle');
+	await expect(toggles).toHaveCount(2);
+	await expect(toggles.first()).toHaveAttribute('aria-pressed', 'true');
+	await toggles.filter({ hasText: 'Educação' }).click();
+	await expect(toggles.filter({ hasText: 'Educação' })).toHaveAttribute('aria-pressed', 'false');
+	await modal.locator('.fork-actions .primary-btn').click();
+	await expect(modal).toHaveCount(0);
+	await expect(page.locator('.exp-title')).toHaveText('Evening School');
+	await expect(panel.locator('.inactive-note')).toContainText('Lia');
+	await expect(education.locator('.status-chip')).toHaveText('desativado');
+	await expect(residency.locator('.status-chip')).toHaveText('ativo');
+	await page.locator('.advance-btn').filter({ hasText: 'Até o fim' }).click();
+	await expect(digestLabel).toHaveText(/tick 24$/, { timeout: 45_000 });
+	await expect(page.locator('.head-side .ok-chip')).toContainText('0 divergências');
+	await expect(education).toContainText('Desativado neste run');
+	await expect(residency).toContainText('chegou no tick 9');
+	await expect(panel.locator('.inactive-note')).toHaveCount(0);
+
+	// Enabled run on the weekly branch shows skills, lessons and progress.
+	await page.locator('.topbar .primary-btn').click();
+	await modal.locator('.scenario-option').filter({ hasText: 'Evening School' }).click();
+	await expect(modal.locator('.subsystem-toggle[aria-pressed="true"]')).toHaveCount(2);
+	await modal.locator('.fork-actions .primary-btn').click();
+	await expect(modal).toHaveCount(0);
+	await page.locator('.advance-btn').filter({ hasText: 'Até o fim' }).click();
+	await expect(digestLabel).toHaveText(/tick 24$/, { timeout: 45_000 });
+	await expect(page.locator('.head-side .ok-chip')).toContainText('0 divergências');
+	await expect(education.locator('.status-chip')).toHaveText('ativo');
+	await expect(education).toContainText('Tema · letters');
+	await expect(education).toContainText('Aulas dadas');
+	await expect(education.locator('.subsystem-row').first()).toContainText('6');
+	await expect(education.locator('.subsystem-events')).toContainText('Progresso em letters');
 
 	expect(errors).toEqual([]);
 });

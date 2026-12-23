@@ -415,7 +415,48 @@ export const ptBR = {
 	scenarioQuayDays: 'Quay Days',
 	roleRosa: 'pescadora · doca',
 	roleDavi: 'cozinheiro · mercado',
-	roleNoemi: 'professora · praça'
+	roleNoemi: 'professora · praça',
+	scenarioEveningSchool: 'Evening School',
+	roleNoemiTeacher: 'professora · escola noturna',
+	roleRosaLearner: 'pescadora · aprende a ler',
+	roleDaviLearner: 'cozinheiro · contas da cozinha',
+	roleLiaNewcomer: 'recém-chegada · cozinha',
+	scenarioSubsystemsTag: '{{count}} subsistemas',
+	newRunSubsystemsLabel: 'Subsistemas',
+	newRunSubsystemsHint:
+		'Desative um subsistema para criar um controle comparável: sem estado, sem passo e com os eventos dele ignorados.',
+	subsystemsTitle: 'Subsistemas da sociedade',
+	subsystemEnabled: 'ativo',
+	subsystemDisabled: 'desativado',
+	subsystemDisabledNote:
+		'Desativado neste run (controle): sem estado, sem passo por tick e eventos roteirizados ignorados.',
+	subsystemSummary: 'Resumo',
+	subsystemNone: 'Nenhum registro.',
+	subsystemEventsLabel: 'Eventos recentes',
+	subsystemNoEvents: 'Nenhum evento até este tick.',
+	inactiveResidents: 'Residentes inativos: {{names}}',
+	subsystemEducationTitle: 'Educação',
+	subsystemEducationDescription:
+		'Habilidade por residente e tema (0–1000). A aula aproxima o aluno do nível de quem ensina, a prática acelera e o desuso faz esquecer.',
+	subsystemEducationLessons: 'Aulas dadas',
+	subsystemEducationTopic: 'Tema · {{topic}}',
+	subsystemEducationPractice: '{{count}} práticas · última no tick {{tick}}',
+	subsystemEducationLesson: '{{teacher}} dá aula de {{topic}} para {{learners}}',
+	subsystemEducationPracticeEvent: '{{agent}} pratica {{topic}} sozinho(a)',
+	subsystemEducationProgress: 'Progresso em {{topic}}: {{gains}}',
+	subsystemEducationDistracted: 'distraído(a)',
+	subsystemEducationSkipped: 'ausentes: {{names}}',
+	subsystemEducationForgot: 'Esquecimento: {{losses}}',
+	subsystemResidencyTitle: 'Residência',
+	subsystemResidencyDescription:
+		'Chegadas ativam residentes já declarados no cenário; partidas os desativam e podem deixar o saldo a um herdeiro.',
+	subsystemResidencyArrivals: 'Chegadas',
+	subsystemResidencyDepartures: 'Partidas',
+	subsystemResidencyArrived: 'chegou no tick {{tick}}',
+	subsystemResidencyDeparted: 'partiu no tick {{tick}}',
+	subsystemResidencyHeir: 'herdeiro {{heir}} · {{amount}} unidades',
+	subsystemResidencyArriveEvent: '{{agent}} chega à cidade',
+	subsystemResidencyDepartEvent: '{{agent}} deixa a cidade'
 } as const;
 
 export type MessageKey = keyof typeof ptBR;
@@ -830,7 +871,48 @@ export const en: Record<MessageKey, string> = {
 	scenarioQuayDays: 'Quay Days',
 	roleRosa: 'fisher · dock',
 	roleDavi: 'cook · market',
-	roleNoemi: 'teacher · square'
+	roleNoemi: 'teacher · square',
+	scenarioEveningSchool: 'Evening School',
+	roleNoemiTeacher: 'teacher · evening school',
+	roleRosaLearner: 'fisher · learning to read',
+	roleDaviLearner: 'cook · kitchen accounts',
+	roleLiaNewcomer: 'newcomer · kitchen',
+	scenarioSubsystemsTag: '{{count}} subsystems',
+	newRunSubsystemsLabel: 'Subsystems',
+	newRunSubsystemsHint:
+		'Disable a subsystem to create a comparable control: no state, no step and its events skipped.',
+	subsystemsTitle: 'Society subsystems',
+	subsystemEnabled: 'enabled',
+	subsystemDisabled: 'disabled',
+	subsystemDisabledNote:
+		'Disabled in this run (control): no state, no per-tick step and scripted events skipped.',
+	subsystemSummary: 'Summary',
+	subsystemNone: 'No records.',
+	subsystemEventsLabel: 'Recent events',
+	subsystemNoEvents: 'No events up to this tick.',
+	inactiveResidents: 'Inactive residents: {{names}}',
+	subsystemEducationTitle: 'Education',
+	subsystemEducationDescription:
+		"Skill per resident and topic (0–1000). A lesson moves the learner towards the teacher's level, practice speeds it up and disuse makes people forget.",
+	subsystemEducationLessons: 'Lessons held',
+	subsystemEducationTopic: 'Topic · {{topic}}',
+	subsystemEducationPractice: '{{count}} practice sessions · last at tick {{tick}}',
+	subsystemEducationLesson: '{{teacher}} teaches {{topic}} to {{learners}}',
+	subsystemEducationPracticeEvent: '{{agent}} practises {{topic}} alone',
+	subsystemEducationProgress: 'Progress in {{topic}}: {{gains}}',
+	subsystemEducationDistracted: 'distracted',
+	subsystemEducationSkipped: 'absent: {{names}}',
+	subsystemEducationForgot: 'Forgetting: {{losses}}',
+	subsystemResidencyTitle: 'Residency',
+	subsystemResidencyDescription:
+		'Arrivals activate residents already declared in the scenario; departures deactivate them and may leave their balance to an heir.',
+	subsystemResidencyArrivals: 'Arrivals',
+	subsystemResidencyDepartures: 'Departures',
+	subsystemResidencyArrived: 'arrived at tick {{tick}}',
+	subsystemResidencyDeparted: 'left at tick {{tick}}',
+	subsystemResidencyHeir: 'heir {{heir}} · {{amount}} units',
+	subsystemResidencyArriveEvent: '{{agent}} arrives in town',
+	subsystemResidencyDepartEvent: '{{agent}} leaves town'
 };
 
 const dictionaries: Record<Locale, Record<MessageKey, string>> = {
@@ -851,6 +933,10 @@ export function translate(
 		text = text.replaceAll(`{{${name}}}`, String(value));
 	}
 	return text;
+}
+
+export function isMessageKey(key: string): key is MessageKey {
+	return Object.hasOwn(ptBR, key);
 }
 
 export function localeFromUrl(url: { searchParams: { get(name: string): string | null } }): Locale {

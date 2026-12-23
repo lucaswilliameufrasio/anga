@@ -270,6 +270,14 @@ function sampleSnapshot() {
 	};
 }
 
+test('participant snapshot hides subsystem states', () => {
+	const filtered = filterSnapshot(
+		{ ...sampleSnapshot(), subsystems: { education: { lessons: 1, skills: [] } } },
+		'carlos'
+	);
+	assert.equal('subsystems' in filtered, false);
+});
+
 test('participant snapshot removes foreign resident rows and evaluator data', () => {
 	const filtered = filterSnapshot(sampleSnapshot(), 'carlos');
 	assert.deepEqual(

@@ -33,6 +33,16 @@ export interface RunView {
 	fork_tick: number | null;
 	intervention: RunIntervention | null;
 	agents: RunAgent[];
+	/** Present when the scenario declares subsystems (Phase 16). */
+	disabled_subsystems?: string[];
+	/** Present while at least one resident is inactive. */
+	inactive_agents?: string[];
+}
+
+export interface AgentStatusRow {
+	agent_id: string;
+	active: boolean;
+	since_tick: number;
 }
 
 export interface JobRow {
@@ -138,6 +148,8 @@ export interface Snapshot {
 	market?: MarketRow[];
 	slots?: SlotRow[];
 	world?: WorldSnapshot;
+	subsystems?: Record<string, Record<string, unknown>>;
+	agent_status?: AgentStatusRow[];
 	events: SnapshotEvent[];
 	model_profiles: Array<{
 		agent_id: string;

@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { SvelteMap } from 'svelte/reactivity';
-	import { localeFromUrl, translate, type MessageKey } from '#lib/i18n';
+	import { isMessageKey, localeFromUrl, translate, type MessageKey } from '#lib/i18n';
 	import { beliefKey, kindKey, provenanceKey } from '#lib/data/jandaia';
 	import {
 		DEFAULT_SCENARIO_ID,
@@ -38,6 +38,9 @@
 	import { buildResidentView } from '#lib/engine/view';
 	import AuthChip from '#lib/components/AuthChip.svelte';
 	import BrandMark from '#lib/components/BrandMark.svelte';
+	import SubsystemPanel from '#lib/components/SubsystemPanel.svelte';
+	import { buildSubsystemPanels } from '#lib/subsystems/model';
+	import { PRESENTERS } from '#lib/subsystems/presenters';
 
 	const validIdPattern = /^[A-Za-z0-9._~-]{1,128}$/;
 	const engineIds: EngineId[] = ['python', 'rust'];
@@ -92,6 +95,7 @@
 	let newRunScenario = $state<string>(DEFAULT_SCENARIO_ID);
 	let newRunBranch = $state<Branch>('receipt');
 	let newRunError = $state('');
+	let newRunDisabled = $state<string[]>([]);
 	let actionError = $state('');
 	let forkDialog = $state<HTMLDivElement>();
 	let newRunDialog = $state<HTMLDivElement>();
@@ -187,6 +191,23 @@
 	const effectiveResidentId = $derived(selectedResident.id);
 	const selectedCheckpoint = $derived(selectedLoad?.checkpoints[tickValue] ?? null);
 	const snapshot = $derived(selectedCheckpoint?.snapshot ?? null);
+	const subsystemPanels = $derived(
+		snapshot && (selectedScenario.subsystems || snapshot.subsystems)
+			? buildSubsystemPanels({
+					declared: selectedScenario.subsystems ?? [],
+					disabled: selectedState?.disabled_subsystems ?? [],
+					states: snapshot.subsystems ?? {},
+					events: snapshot.events,
+					presenters: PRESENTERS,
+					ctx: { t, hasKey: isMessageKey, agentName: (id) => agentName(id), tick: tickValue }
+				})
+			: []
+	);
+	const inactiveAtTick = $derived(
+		(snapshot?.agent_status ?? [])
+			.filter((row) => !row.active)
+			.map((row) => agentName(row.agent_id))
+	);
 	const view = $derived(
 		snapshot
 			? buildResidentView(effectiveResidentId, snapshot, {
@@ -639,6 +660,7 @@
 
 	function selectNewRunScenario(scenarioId: string) {
 		newRunScenario = scenarioId;
+		newRunDisabled = [];
 		const spec = scenarioSpec(scenarioId);
 		if (!spec.branches.includes(newRunBranch)) {
 			newRunBranch = spec.defaultBranch;
@@ -653,11 +675,23 @@
 			? selectedBranch
 			: selectedScenario.defaultBranch;
 		newRunError = '';
+		newRunDisabled = [];
 		newRunOpen = true;
 		requestAnimationFrame(() => {
 			const active = newRunDialog?.querySelector<HTMLElement>('.scenario-option.active');
 			(active ?? newRunDialog)?.focus();
 		});
+	}
+
+	function toggleNewRunSubsystem(name: string) {
+		newRunDisabled = newRunDisabled.includes(name)
+			? newRunDisabled.filter((item) => item !== name)
+			: [...newRunDisabled, name].sort();
+	}
+
+	function subsystemTitle(name: string): string {
+		const presenter = PRESENTERS[name];
+		return presenter?.titleKey ? t(presenter.titleKey) : name;
 	}
 
 	function closeNewRun() {
@@ -677,7 +711,7 @@
 		newRunError = '';
 		actionError = '';
 		try {
-			const specs = await createLivePair(scenario.id, newRunBranch);
+			const specs = await createLivePair(scenario.id, newRunBranch, newRunDisabled);
 			const primary = specs.find((spec) => spec.engine === 'python') ?? specs[0];
 			engine = primary.engine;
 			runId = primary.runId;
@@ -2043,6 +2077,14 @@
 							</div>
 						</div>
 					</section>
+					{#if subsystemPanels.length > 0}
+						<SubsystemPanel
+							panels={subsystemPanels}
+							inactive={inactiveAtTick}
+							tick={tickValue}
+							{t}
+						/>
+					{/if}
 				{/if}
 			{/if}
 		</main>
@@ -2642,6 +2684,9 @@
 							<b>{t(scenario.nameKey)}</b>
 							<em>
 								{scenario.spatial ? t('scenarioSpatialTag') : t('scenarioNonSpatialTag')}
+								{#if scenario.subsystems?.length}
+									· {t('scenarioSubsystemsTag', { count: scenario.subsystems.length })}
+								{/if}
 							</em>
 						</button>
 					{/each}
@@ -2660,6 +2705,25 @@
 						</button>
 					{/each}
 				</div>
+				{#if scenarioSpec(newRunScenario).subsystems?.length}
+					<div class="fork-field" id="new-run-subsystems-label">{t('newRunSubsystemsLabel')}</div>
+					<p class="fork-copy subsystem-hint">{t('newRunSubsystemsHint')}</p>
+					<div class="branch-options" role="group" aria-labelledby="new-run-subsystems-label">
+						{#each scenarioSpec(newRunScenario).subsystems ?? [] as name (name)}
+							<button
+								type="button"
+								class={`ghost-btn branch-option subsystem-toggle${newRunDisabled.includes(name) ? '' : ' active'}`}
+								aria-pressed={!newRunDisabled.includes(name)}
+								data-subsystem={name}
+								disabled={creatingLive}
+								onclick={() => toggleNewRunSubsystem(name)}
+							>
+								{subsystemTitle(name)} ·
+								{newRunDisabled.includes(name) ? t('subsystemDisabled') : t('subsystemEnabled')}
+							</button>
+						{/each}
+					</div>
+				{/if}
 				{#if newRunError}
 					<p class="state-error" role="alert">{newRunError}</p>
 				{/if}
@@ -4400,6 +4464,10 @@
 		margin: 2px 0 4px;
 		font: 500 13px/1.45 var(--font-ui);
 		color: var(--muted);
+	}
+
+	.subsystem-hint {
+		font-size: 12px;
 	}
 
 	.fork-field {

@@ -224,17 +224,23 @@ export async function ensureDemoRuns(): Promise<void> {
 	);
 }
 
-export async function createLivePair(scenarioId: string, branch: Branch): Promise<RunSpec[]> {
+export async function createLivePair(
+	scenarioId: string,
+	branch: Branch,
+	disabledSubsystems: string[] = []
+): Promise<RunSpec[]> {
 	const scenario = scenarioSpec(scenarioId);
 	const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 	const specs = pairRunSpecs('live', branch, suffix, scenario.id);
+	const disabled = disabledSubsystems.filter((name) => scenario.subsystems?.includes(name));
 	await Promise.all(
 		specs.map(async (spec) => {
 			await apiPost<RunView>(spec.engine, 'runs', {
 				version: 1,
 				run_id: spec.runId,
 				scenario: scenario.id,
-				branch: spec.branch
+				branch: spec.branch,
+				...(disabled.length > 0 ? { disabled_subsystems: disabled } : {})
 			});
 			await apiPost(
 				spec.engine,
