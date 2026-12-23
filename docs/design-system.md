@@ -690,14 +690,23 @@ state digests on Python and Rust (`9895224d…`).
   parity, EN) and a 44 px target check for `/world` on 390 px; `japu verify`
   PASS for `/`, `/lab` and `/world`.
 
+### Slice 14 — Phase 15 paired view (2026-12-23)
+
+- **Route**: `/lab/paired`, linked from the Lab header and closed to
+  participants. Both engines sit side by side at one tick with sync state,
+  Pair step, Run to end and Resume for the lagging engine only.
+- **Ownership and imbalance**: owner per resident on each engine with Take
+  over / Hand back, awaiting and resolved replies, and median, p95, max and
+  per-tick timing bars. Details in [paired-runs.md](paired-runs.md).
+
 ## Remaining work
 
 No open work from the design-system, hardening, scenario/fork, auth,
 participant-command or Phase 13–14 society/control tracks (including the
 slot-gating, market/rent, multi-event intervention and benchmark-runner
-limits) or Phases 11–12 (world simulation and map). Further roadmap phases
-(world obstacles/pathfinding and needs feeding memory, paired/mixed ownership
-and telemetry, family/education/health/elections/
+limits), Phases 11–12 (world simulation and map) or Phase 15 (paired runs).
+Further roadmap phases (world obstacles/pathfinding and needs feeding memory,
+family/education/health/elections/
 religion/disasters/reputation/culture, semantic embeddings, model budgets/
 policy snapshots, LISTEN/NOTIFY streaming and reproducible distribution) are
 tracked in [jandaia.md](jandaia.md).
