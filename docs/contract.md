@@ -1,4 +1,4 @@
-# Engine boundary v1 · Phases 1–10, 13–14 and 16 (replay, memory, cognition, appraisal, runtime, models, profiles, auto replies, WebSocket, society, subsystems)
+# Engine boundary v1 · Phases 1–10 and 13–16 (replay, memory, cognition, appraisal, runtime, models, profiles, auto replies, WebSocket, society, paired runs, subsystems)
 
 ## Implemented subset
 
@@ -214,7 +214,7 @@ in [runtime.md](runtime.md).
   `packages/fixtures/world-validation.json`.
 - `POST /runs/{run_id}/slots/claim` and `POST /runs/{run_id}/slots/release`
   take `{version,run_id,agent_id,controller}`. Claim requires a non-completed
-  run, is idempotent for the same controller, fails `409` for another
+  run (tick 0 included), is idempotent for the same controller, fails `409` for another
   controller or a second slot by the same controller, and `404` for unknown
   run/agent. Release requires the active controller (`409` otherwise) and is
   allowed on completed runs. Both append slot events/stream entries,
@@ -246,6 +246,30 @@ in [runtime.md](runtime.md).
   `agent_id` with `403`. `POST /api/participant/hand-back`
   `{engine,run_id}` best-effort releases the bound slot and removes the run
   from the participant membership allow-list.
+
+### Phase 15: retry-safe advance, mixed ownership and worker timings
+
+Full rules are in [paired-runs.md](paired-runs.md).
+
+- `POST /runs/{run_id}/advance` also accepts optional `request_id`
+  (1..128 printable ASCII) and `expected_tick` (integer ≥ 0; invalid values
+  `422`). A stored `request_id` replays the original response (also after
+  restart); reuse with another `until_tick`/`expected_tick` is `409`; a
+  stale `expected_tick` is `409`. With either field the response adds
+  `advance: {request_id, expected_tick, from_tick, until_tick}`; without
+  them it is unchanged.
+- `POST /runs/{run_id}/ownership` (`{version,run_id}`) returns
+  `{version,run_id,tick,residents:[{agent_id,owner,controller,claimed_tick,provider,model,mode}],counts}`
+  with `owner` `human` (active slot) > `model` (profile) > `policy`.
+- An `expects_reply` message never invokes a model for a human-owned
+  responder: the tick records `reply_awaiting` and the next tick records
+  `reply_outcome` (`answered` with `answer_id` or `unanswered`), both as
+  stream `event` entries and snapshot events.
+- `POST /runs/{run_id}/timings` (`{version,run_id}`) returns
+  `{version,run_id,engine,unit:"us",ticks:[{tick,duration_us}],summary:{count,total_us,median_us,p95_us,max_us}}`.
+  Wall-clock telemetry, excluded from snapshots, digests, stream and parity.
+- Missing runs `404`, route/body mismatch `409`, unknown fields `422`.
+  The BFF keeps `advance`, `ownership` and `timings` evaluator-only.
 
 ### Phase 16: society subsystems (foundation)
 

@@ -194,6 +194,19 @@ test('OIDC login, logout, roles and participant-restricted views', async ({ page
 	await expect(page).toHaveURL(new RegExp(`^${BASE_URL}/\\?auth_denied=lab$`));
 	await expect(page.locator('.inspector .name')).toHaveText('Carlos');
 
+	// Paired sessions are evaluator tools: the view redirects and the BFF denies
+	// pair steps, ownership and timing reads for participants.
+	await page.goto('/lab/paired');
+	await expect(page).toHaveURL(new RegExp(`^${BASE_URL}/\\?auth_denied=lab$`));
+	for (const path of ['advance', 'ownership', 'timings']) {
+		const denied = await apiPost(page.request, 'python', `runs/fd-receipt-py/${path}`, {
+			version: 1,
+			run_id: 'fd-receipt-py',
+			...(path === 'advance' ? { until_tick: 10, request_id: 'p', expected_tick: 10 } : {})
+		});
+		expect(denied.status).toBe(403);
+	}
+
 	const filteredState = await apiPost<{
 		agents: Array<{ agent_id: string }>;
 	}>(page.request, 'python', 'runs/fd-receipt-py/state', {

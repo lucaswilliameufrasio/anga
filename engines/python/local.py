@@ -23,6 +23,7 @@ import websockets
 from psycopg.types.json import Jsonb
 from websockets.exceptions import ConnectionClosed
 
+import paired_checks
 import subsystem_checks
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -533,6 +534,7 @@ def initialize(db, recordings):
         )
         conn.execute(cast(LiteralString, (ROOT / "database/models.sql").read_text()))
         conn.execute(cast(LiteralString, (ROOT / "database/model_ops.sql").read_text()))
+        conn.execute(cast(LiteralString, (ROOT / "database/paired.sql").read_text()))
         for _, data, reply in recordings:
             conn.execute(
                 "INSERT INTO recordings VALUES (%s,%s,%s,%s,%s)",
@@ -5669,6 +5671,7 @@ def main():
             profile_snapshots = verify_model_profile_all(instances, fake_model)
             auto_snapshots = verify_auto_reply_all(instances, fake_model)
             verify_ws_all(instances)
+            paired_snapshots = paired_checks.verify_paired_all(instances)
             for engine, (command, db, port) in commands.items():
                 stop(processes[engine])
                 process, url = start(engine, command, db, port, stack, model_env)
@@ -5684,6 +5687,7 @@ def main():
             verify_model_after_restart(instances, model_snapshots)
             verify_model_profile_after_restart(instances, profile_snapshots, fake_model)
             verify_auto_reply_after_restart(instances, auto_snapshots, fake_model)
+            paired_checks.verify_paired_after_restart(instances, paired_snapshots)
         else:
             while all(process.poll() is None for process in processes.values()):
                 time.sleep(1)

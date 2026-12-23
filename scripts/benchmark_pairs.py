@@ -9,6 +9,10 @@ and refuses to include intervention runs in paired results.
 A fresh pair is ``SCENARIO:BRANCH`` or ``SCENARIO:BRANCH:NAME[,NAME...]``; the
 optional third field is the subsystem disabled control sent as
 ``disabled_subsystems`` when both runs are created.
+
+Worker imbalance comes from each engine's ``/runs/{id}/timings`` telemetry
+(wall-clock microseconds per committed tick). It is reported next to, never
+inside, the parity comparison: timings cannot make a pair divergent.
 """
 
 from __future__ import annotations
@@ -91,6 +95,52 @@ def checkpoints(base_url: str, run_id: str, last_tick: int) -> list[dict[str, An
     return result
 
 
+def timings(base_url: str, run_id: str) -> dict[str, Any] | None:
+    status, body = post_json(
+        base_url, f"runs/{run_id}/timings", {"version": 1, "run_id": run_id}
+    )
+    # Engines older than phase 15 have no timings endpoint.
+    return body if status == 200 else None
+
+
+def ratio(numerator: int | None, denominator: int | None) -> float | None:
+    if numerator is None or not denominator:
+        return None
+    return round(numerator / denominator, 3)
+
+
+def imbalance(
+    python_url: str, rust_url: str, python_run: str, rust_run: str
+) -> dict[str, Any]:
+    """Median/p95/max per engine and Python÷Rust ratios (wall clock, not parity)."""
+    py_timings = timings(python_url, python_run)
+    rs_timings = timings(rust_url, rust_run)
+    empty = {
+        "count": 0,
+        "total_us": 0,
+        "median_us": None,
+        "p95_us": None,
+        "max_us": None,
+    }
+    py_summary = py_timings["summary"] if py_timings else empty
+    rs_summary = rs_timings["summary"] if rs_timings else empty
+    return {
+        "unit": "us",
+        "python": py_summary,
+        "rust": rs_summary,
+        "median_ratio": ratio(py_summary["median_us"], rs_summary["median_us"]),
+        "p95_ratio": ratio(py_summary["p95_us"], rs_summary["p95_us"]),
+        "max_ratio": ratio(py_summary["max_us"], rs_summary["max_us"]),
+    }
+
+
+def median(values: list[float]) -> float | None:
+    ordered = sorted(values)
+    if not ordered:
+        return None
+    return ordered[(len(ordered) + 1) // 2 - 1]
+
+
 def compare_pair(
     scenario: str,
     branch: str,
@@ -162,7 +212,9 @@ def compare_pair(
         "stream_entries",
     ]
     differences = [
-        field for field in fields if canonical(py_bench.get(field)) != canonical(rs_bench.get(field))
+        field
+        for field in fields
+        if canonical(py_bench.get(field)) != canonical(rs_bench.get(field))
     ]
     if "disabled_mismatch" in base:
         differences.append("disabled_subsystems")
@@ -190,6 +242,7 @@ def compare_pair(
             "event_count": rs_bench["event_count"],
             "stream_entries": rs_bench["stream_entries"],
         },
+        "imbalance": imbalance(python_url, rust_url, python_run, rust_run),
         "ticks_compared": tick_count + 1,
         "digest_divergences": digest_divergences,
         "differences": differences,
@@ -268,7 +321,9 @@ def main() -> int:
                     parser.error(
                         f"invalid --pair {item!r}; expected SCENARIO:BRANCH[:DISABLED,...]"
                     )
-                disabled = tuple(name for name in (parts[2:] or [""])[0].split(",") if name)
+                disabled = tuple(
+                    name for name in (parts[2:] or [""])[0].split(",") if name
+                )
                 pairs.append((parts[0], parts[1], disabled))
         else:
             pairs = [
@@ -277,7 +332,9 @@ def main() -> int:
             ]
         suffix = secrets.token_hex(4)
         for scenario, branch, disabled in pairs:
-            label = f"{scenario}-{branch}" + "".join(f"-off-{name}" for name in disabled)
+            label = f"{scenario}-{branch}" + "".join(
+                f"-off-{name}" for name in disabled
+            )
             py_run = f"bench-{label}-py-{suffix}"
             rs_run = f"bench-{label}-rs-{suffix}"
             last_tick = create_and_advance(
@@ -298,6 +355,11 @@ def main() -> int:
     compared = [entry for entry in entries if entry["status"] == "compared"]
     excluded = [entry for entry in entries if entry["status"] == "excluded"]
     divergent = [entry for entry in compared if not entry["parity"]]
+    ratios = [
+        entry["imbalance"]["median_ratio"]
+        for entry in compared
+        if entry["imbalance"]["median_ratio"] is not None
+    ]
     report = {
         "version": 1,
         "pairs": entries,
@@ -305,9 +367,14 @@ def main() -> int:
             "compared": len(compared),
             "excluded": len(excluded),
             "divergent": len(divergent),
-            "excluded_reasons": [
-                entry.get("excluded_reason") for entry in excluded
-            ],
+            "excluded_reasons": [entry.get("excluded_reason") for entry in excluded],
+        },
+        # Wall-clock telemetry, reported beside (never inside) the parity summary.
+        "imbalance": {
+            "unit": "us",
+            "pairs_with_timings": len(ratios),
+            "median_of_median_ratios": median(ratios),
+            "max_median_ratio": max(ratios) if ratios else None,
         },
     }
     print(json.dumps(report, ensure_ascii=False, indent=2))

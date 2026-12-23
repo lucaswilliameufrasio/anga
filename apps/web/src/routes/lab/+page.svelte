@@ -543,6 +543,9 @@
 
 	const jandaiaHref = $derived(resolve(`/?${stateQuerySuffix}`));
 	const worldHref = $derived(resolve((locale === 'en' ? '/world?lang=en' : '/world') as '/world'));
+	const pairedHref = $derived(
+		resolve((locale === 'en' ? '/lab/paired?lang=en' : '/lab/paired') as '/lab/paired')
+	);
 	const languageHref = $derived(
 		resolve(
 			locale === 'en'
@@ -1472,6 +1475,7 @@
 					{t('langButton')}
 				</a>
 				<AuthChip {locale} />
+				<a class="ghost-btn" href={pairedHref}>{t('pairOpen')}</a>
 				<button class="ghost-btn" type="button" disabled={!selectedCheckpoint} onclick={exportJson}>
 					{t('labExport')}
 				</button>
