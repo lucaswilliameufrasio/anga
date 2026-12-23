@@ -64,7 +64,9 @@ function withCookies(response: Response, cookies: string[]): Response {
 
 function participantRedirect(pathname: string, context: AuthContext): Response | null {
 	if (context.role !== 'participant') return null;
-	if (pathname === '/lab') return redirect(303, '/?auth_denied=lab');
+	if (pathname === '/lab' || pathname.startsWith('/lab/')) {
+		return redirect(303, '/?auth_denied=lab');
+	}
 	if (pathname === '/admin' || pathname.startsWith('/admin/')) {
 		return redirect(303, '/?auth_denied=admin');
 	}
