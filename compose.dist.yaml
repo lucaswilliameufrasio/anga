@@ -1,0 +1,130 @@
+# Angá distribution: two PostgreSQL 19 + pgvector stores with persistent
+# volumes, both engines and the web client. Separate from the development
+# compose.yaml (disposable tmpfs stores used by `make local`/`make test`).
+#
+#   make dist-secrets   # once: random DB password in deploy/compose/secrets/
+#   make dist-up        # build images and start; web on http://127.0.0.1:3000
+#
+# Only the web port is published, on loopback by default. Engines and stores
+# live on an internal network without egress. See docs/distribution.md.
+name: ${ANGA_DIST_PROJECT:-anga}
+
+x-store: &store
+  # pgvector/pgvector:1.0.0-pg19
+  image: pgvector/pgvector@sha256:982950097fbc56a7e66f3e2a064d767c7421bd58cf879d9ea1e4be403e2bb837
+  environment:
+    POSTGRES_USER: anga
+    POSTGRES_DB: anga
+    POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+  secrets:
+    - db_password
+  networks:
+    - backend
+  healthcheck:
+    test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "anga", "-d", "anga"]
+    interval: 2s
+    timeout: 3s
+    retries: 30
+  restart: unless-stopped
+
+x-engine: &engine
+  secrets:
+    - db_password
+  networks:
+    - backend
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+
+services:
+  python-db:
+    <<: *store
+    volumes:
+      - python-db-data:/var/lib/postgresql
+  rust-db:
+    <<: *store
+    volumes:
+      - rust-db-data:/var/lib/postgresql
+
+  python:
+    <<: *engine
+    image: anga-python:${ANGA_VERSION:-local}
+    build:
+      context: .
+      dockerfile: deploy/docker/python.Dockerfile
+    environment:
+      ANGA_DB_HOST: python-db
+    depends_on:
+      python-db:
+        condition: service_healthy
+  rust:
+    <<: *engine
+    image: anga-rust:${ANGA_VERSION:-local}
+    build:
+      context: .
+      dockerfile: deploy/docker/rust.Dockerfile
+    environment:
+      ANGA_DB_HOST: rust-db
+    depends_on:
+      rust-db:
+        condition: service_healthy
+
+  web:
+    image: anga-web:${ANGA_VERSION:-local}
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    environment:
+      AUTH_MODE: local
+      HOST: 0.0.0.0
+      PORT: 3000
+      ANGA_LOCAL_CONTAINER: "1"
+      ORIGIN: http://127.0.0.1:${ANGA_WEB_PORT:-3000}
+      ANGA_PYTHON_URL: http://python:8101
+      ANGA_RUST_URL: http://rust:8102
+    ports:
+      - "${ANGA_WEB_BIND:-127.0.0.1}:${ANGA_WEB_PORT:-3000}:3000"
+    networks:
+      - backend
+      - frontend
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      start_period: 20s
+      retries: 12
+    depends_on:
+      python:
+        condition: service_healthy
+      rust:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  backend:
+    internal: true
+  frontend: {}
+
+volumes:
+  python-db-data: {}
+  rust-db-data: {}
+
+secrets:
+  db_password:
+    file: ${ANGA_DB_PASSWORD_FILE:-./deploy/compose/secrets/db_password}
