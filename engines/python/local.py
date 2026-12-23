@@ -14,7 +14,6 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import LiteralString, cast
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
@@ -22,6 +21,9 @@ import psycopg
 import websockets
 from psycopg.types.json import Jsonb
 from websockets.exceptions import ConnectionClosed
+
+from anga_python.schema import apply_schema
+from dist_checks import verify_init_db, verify_portable
 
 ROOT = Path(__file__).resolve().parents[2]
 ENGINES = {
@@ -518,16 +520,8 @@ def expected_memory(payload):
 
 
 def initialize(db, recordings):
+    apply_schema(db, ROOT)
     with psycopg.connect(db) as conn:
-        # Fixed repository SQL, with no runtime interpolation.
-        conn.execute(cast(LiteralString, (ROOT / "database/replay.sql").read_text()))
-        conn.execute(cast(LiteralString, (ROOT / "database/memory.sql").read_text()))
-        conn.execute(cast(LiteralString, (ROOT / "database/cognition.sql").read_text()))
-        conn.execute(cast(LiteralString, (ROOT / "database/runtime.sql").read_text()))
-        conn.execute(cast(LiteralString, (ROOT / "database/society.sql").read_text()))
-        conn.execute(cast(LiteralString, (ROOT / "database/world.sql").read_text()))
-        conn.execute(cast(LiteralString, (ROOT / "database/models.sql").read_text()))
-        conn.execute(cast(LiteralString, (ROOT / "database/model_ops.sql").read_text()))
         for _, data, reply in recordings:
             conn.execute(
                 "INSERT INTO recordings VALUES (%s,%s,%s,%s,%s)",
@@ -5663,6 +5657,8 @@ def main():
             profile_snapshots = verify_model_profile_all(instances, fake_model)
             auto_snapshots = verify_auto_reply_all(instances, fake_model)
             verify_ws_all(instances)
+            verify_init_db(commands)
+            verify_portable(instances, commands, start, stack, http, free_port)
             for engine, (command, db, port) in commands.items():
                 stop(processes[engine])
                 process, url = start(engine, command, db, port, stack, model_env)

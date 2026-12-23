@@ -1,6 +1,6 @@
 -- Phase 8: persisted per-agent model profiles and model-call usage audit.
 
-CREATE TABLE agent_model_profiles (
+CREATE TABLE IF NOT EXISTS agent_model_profiles (
     run_id text NOT NULL,
     agent_id text NOT NULL,
     provider text NOT NULL CHECK (provider IN (
@@ -19,7 +19,7 @@ CREATE TABLE agent_model_profiles (
     )
 );
 
-CREATE TABLE model_calls (
+CREATE TABLE IF NOT EXISTS model_calls (
     run_id text NOT NULL REFERENCES runs (run_id) ON DELETE CASCADE,
     call_id bigserial PRIMARY KEY,
     agent_id text NOT NULL,
@@ -34,4 +34,4 @@ CREATE TABLE model_calls (
     output_tokens integer NOT NULL CHECK (output_tokens >= 0)
 );
 
-CREATE INDEX model_calls_run ON model_calls (run_id);
+CREATE INDEX IF NOT EXISTS model_calls_run ON model_calls (run_id);

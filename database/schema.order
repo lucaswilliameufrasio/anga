@@ -1,0 +1,11 @@
+# Load order for the idempotent schema files in this directory.
+# Both engines (`anga-python init-db`, `anga-rust init-db`) read this list.
+# Files present here but not listed are applied afterwards in name order.
+replay.sql
+memory.sql
+cognition.sql
+runtime.sql
+society.sql
+world.sql
+models.sql
+model_ops.sql

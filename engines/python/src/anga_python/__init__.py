@@ -5738,4 +5738,20 @@ async def query_model_usage(run_id: str, request: Request):
 
 
 def main() -> None:
-    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("ANGA_PORT", "8101")))
+    import sys
+
+    if sys.argv[1:] == ["init-db"]:
+        from .schema import init_db_main
+
+        init_db_main()
+        return
+    if sys.argv[1:2] in (["export"], ["import"]):
+        from .portable import main as portable_main
+
+        portable_main(sys.argv[1:])
+        return
+    uvicorn.run(
+        app,
+        host=os.environ.get("ANGA_HOST", "127.0.0.1"),
+        port=int(os.environ.get("ANGA_PORT", "8101")),
+    )

@@ -1,4 +1,5 @@
 mod embedding;
+mod schema;
 mod world;
 
 use axum::{
@@ -7699,6 +7700,11 @@ async fn query_model_usage(
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if env::args().skip(1).eq(["init-db"]) {
+        let report = schema::apply_schema(&env::var("ANGA_DB_URL")?, &scenario_root()).await?;
+        println!("{report}");
+        return Ok(());
+    }
     let db = PgPoolOptions::new()
         .max_connections(4)
         .connect(&env::var("ANGA_DB_URL")?)
@@ -7751,7 +7757,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let port: u16 = env::var("ANGA_PORT")
         .unwrap_or_else(|_| "8102".into())
         .parse()?;
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
+    let host = env::var("ANGA_HOST").unwrap_or_else(|_| "127.0.0.1".into());
+    let listener = tokio::net::TcpListener::bind((host.as_str(), port)).await?;
     axum::serve(listener, app).await?;
     Ok(())
 }
