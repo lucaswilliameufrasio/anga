@@ -348,6 +348,17 @@ multiple queued events per fork and displays the intervention provenance plus
 jobs, properties, rent, market prices, slots and balances in the society
 panel.
 
+## Retry-safe advance, ownership and timings (Phase 15)
+
+`/advance` accepts optional `request_id` (receipt replayed on retry, also
+after restart; conflicting reuse `409`) and `expected_tick` (stale `409`).
+`/ownership` derives `human`/`model`/`policy` per resident from slots and
+model profiles; a human-owned responder to an `expects_reply` message gets a
+`reply_awaiting` event instead of a model reply, resolved to `reply_outcome`
+at the next tick. Each tick's wall-clock duration goes to `run_tick_timings`
+(`/timings`), outside snapshots and digests. Details:
+[paired-runs.md](paired-runs.md).
+
 ## Verification and limits
 
 The local suite verifies both engines against real PostgreSQL 19 stores:
