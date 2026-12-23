@@ -348,6 +348,13 @@ multiple queued events per fork and displays the intervention provenance plus
 jobs, properties, rent, market prices, slots and balances in the society
 panel.
 
+## Schema, portability and distribution (Phases 17–18)
+
+Stores are initialized by the engines' idempotent `init-db` (also used by
+`local.py` and the container entrypoint); runs move between stores with
+`anga-python export|import`, which preserves every digest. See
+[distribution.md](distribution.md) and [portable.md](portable.md).
+
 ## Verification and limits
 
 The local suite verifies both engines against real PostgreSQL 19 stores:

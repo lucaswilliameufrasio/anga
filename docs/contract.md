@@ -337,6 +337,21 @@ replies, per-profile budgets/cost, WebSocket authentication/subscription
 filters (handled at the OIDC web proxy boundary) and semantic embedding
 providers remain future work.
 
+### Phases 17–18: operations commands (not HTTP)
+
+- `anga-python init-db` and `anga-rust init-db` read `ANGA_DB_URL` and
+  `ANGA_ROOT`, apply `database/schema.order` then any other `database/*.sql`
+  in name order inside one transaction under advisory lock `0x616E6761`, and
+  print the same canonical JSON: `{"files":[{"name","sha256"}],
+  "schema_sha256","version":1}`, where `schema_sha256` hashes the lines
+  `<name>\0<sha256>\n`. All schema files must stay idempotent.
+- `anga-python export (--run ID…|--all) --output FILE|-` and
+  `anga-python import FILE|-` implement the portable format in
+  [portable.md](portable.md); refusals exit `3` with
+  `{"error": "corrupted"|"unknown_version"|"unknown_format"|"conflict"|"schema_mismatch"|"digest_mismatch"|"unknown_run"|"empty", "message"}`.
+- `ANGA_HOST` sets the engines' bind address (default `127.0.0.1`); the
+  distribution images set `0.0.0.0` on an internal network.
+
 ## Scenario adapter
 
 Load one [scenario](../packages/scenarios/forgotten-debt.json) and merge one

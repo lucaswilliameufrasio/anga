@@ -1,5 +1,13 @@
 # Server deployment runbook (TLS reverse proxy, OIDC)
 
+> For a single-machine, loopback-only installation with persistent stores,
+> both engines and the web in containers, use the Compose distribution
+> (`make dist-secrets dist-up`), its backup/restore runbook and the native
+> engine tarball in [distribution.md](distribution.md). This runbook covers
+> remote exposure. On a host, initialize each store with
+> `ANGA_DB_URL=… ANGA_ROOT=/opt/anga anga-rust init-db` (or `anga-python
+> init-db`); both are idempotent.
+
 This runbook exposes Angá beyond loopback with `AUTH_MODE=oidc` behind a TLS
 terminating reverse proxy. Local mode remains loopback-only and must never be
 proxied. The web process is the only public application port: it serves the
@@ -9,7 +17,10 @@ handles WebSocket upgrades on the same origin.
 - Migration: scenario files, branch-changing forks, non-spatial Escrow Relay and
   participant commands extend the engine contract (see [runtime.md](runtime.md)
   and [contract.md](contract.md)). Membership edits use `/admin/members` or
-  the configured JSON/SQLite store; no schema changes were made to PostgreSQL.
+  the configured JSON/SQLite store. Phases 17–18 made every `database/*.sql`
+  idempotent (`IF NOT EXISTS`) without changing tables; both `init-db`
+  commands were run against a store created from the previous SQL and
+  succeeded.
 
 ## Topology
 
