@@ -305,8 +305,24 @@ logic in new files; shared files get one line each.
 10. **Verify**: `make backend-check` (fixtures, parity, restart), `make
     web-check`, and `flock /tmp/opencode/anga-ports.lock make web-e2e`.
 
-Other subsystems: [`health`](society-health.md) (`harbor-fever`) and
-[`disasters`](society-disasters.md) (`storm-season`).
+Other subsystems: [`family`](society-family.md) (`tide-house`),
+[`health`](society-health.md) (`harbor-fever`),
+[`disasters`](society-disasters.md) (`storm-season`),
+[`civics`](society-civics.md) (`harbor-vote`),
+[`reputation`](society-reputation.md) (`net-rumor`) and
+[`culture`](society-culture.md) (`lantern-tide`).
+
+## All subsystems together: `town-year`
+
+`town-year` (branches `neighbours` and `strangers`, last tick 24) declares all
+eight subsystems with nine residents. Its check
+(`engines/python/subsystem_checks/town_year.py`) runs both branches to the end
+in both engines and asserts that every subsystem produced events, money is
+conserved, no balance is negative, forks from ticks 0, 7, 8, 16 and 23 reach
+the same final digest, and state survives a restart. It also disables each
+subsystem alone and all of them at once, and applies a storm, an infection, an
+offense and a death in the same tick. Add a new subsystem to this scenario so
+the combination stays covered.
 
 ## Reference: `education`
 

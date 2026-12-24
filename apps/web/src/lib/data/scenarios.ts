@@ -220,6 +220,52 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
 			},
 			{ id: 'vito', name: 'Vito', roleKey: 'roleVitoLookout', avatar: '/avatars/vito.svg' }
 		]
+	},
+	'town-year': {
+		id: 'town-year',
+		nameKey: 'scenarioTownYear',
+		spatial: false,
+		seed: 19,
+		lastTick: 24,
+		branches: ['neighbours', 'strangers'],
+		defaultBranch: 'neighbours',
+		responderAgentId: 'noemi',
+		subsystems: [
+			'civics',
+			'culture',
+			'disasters',
+			'education',
+			'family',
+			'health',
+			'reputation',
+			'residency'
+		],
+		agents: [
+			{
+				id: 'benedita',
+				name: 'Benedita',
+				roleKey: 'roleBeneditaElder',
+				avatar: '/avatars/benedita.svg'
+			},
+			{ id: 'rosa', name: 'Rosa', roleKey: 'roleRosaDaughter', avatar: '/avatars/rosa.svg' },
+			{ id: 'davi', name: 'Davi', roleKey: 'roleDaviNetMender', avatar: '/avatars/davi.svg' },
+			{ id: 'iara', name: 'Iara', roleKey: 'roleIaraNewborn', avatar: '/avatars/iara.svg' },
+			{ id: 'noemi', name: 'Noemi', roleKey: 'roleNoemiTownTeacher', avatar: '/avatars/noemi.svg' },
+			{ id: 'ines', name: 'Inês', roleKey: 'roleInesTownClerk', avatar: '/avatars/ines.svg' },
+			{
+				id: 'tomas',
+				name: 'Tomás',
+				roleKey: 'roleTomasTownCandidate',
+				avatar: '/avatars/tomas.svg'
+			},
+			{
+				id: 'joao',
+				name: 'João',
+				roleKey: 'roleJoaoCarpenter',
+				avatar: '/avatars/joao-carpenter.svg'
+			},
+			{ id: 'lia', name: 'Lia', roleKey: 'roleLiaTownNewcomer', avatar: '/avatars/lia.svg' }
+		]
 	}
 };
 

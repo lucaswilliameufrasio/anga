@@ -121,3 +121,34 @@ test('Storm Season disasters panel, warnings and disabled control', async ({ pag
 
 	expect(errors).toEqual([]);
 });
+
+test('Town Year shows every society subsystem at once', async ({ page }) => {
+	const { errors, state } = trackErrors(page);
+	const panel = page.locator('.subsystems-card');
+	const names = [
+		'civics',
+		'culture',
+		'disasters',
+		'education',
+		'family',
+		'health',
+		'reputation',
+		'residency'
+	];
+	await openLab(page);
+	state.allowMissingRuns = false;
+
+	await newRun(page, 'Town Year', 'strangers');
+	await runToEnd(page);
+	for (const name of names) {
+		await expect(panel.locator(`[data-subsystem="${name}"] .status-chip`)).toHaveText('ativo');
+	}
+	for (const width of [1440, 768, 390]) {
+		await page.setViewportSize({ width, height: 900 });
+		const overflow = await page.evaluate(
+			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+		);
+		expect(overflow).toBeLessThanOrEqual(0);
+	}
+	expect(errors).toEqual([]);
+});

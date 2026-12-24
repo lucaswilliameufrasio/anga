@@ -699,14 +699,22 @@ state digests on Python and Rust (`9895224d…`).
   over / Hand back, awaiting and resolved replies, and median, p95, max and
   per-tick timing bars. Details in [paired-runs.md](paired-runs.md).
 
+### Slice 15 — Phase 16 society panels (2026-12-24)
+
+- **Lab**: a panel per declared subsystem with its status, summary, state and
+  recent events, plus a toggle per subsystem in the new-run dialog. Family,
+  health, disasters, civics, reputation and culture have their own presenters
+  in PT-BR and EN.
+- **Town Year**: all eight panels at once, checked for horizontal overflow at
+  1440, 768 and 390 px.
+
 ## Remaining work
 
 No open work from the design-system, hardening, scenario/fork, auth,
 participant-command or Phase 13–14 society/control tracks (including the
 slot-gating, market/rent, multi-event intervention and benchmark-runner
-limits), Phases 11–12 (world simulation and map) or Phase 15 (paired runs).
-Further roadmap phases (world obstacles/pathfinding and needs feeding memory,
-family/education/health/elections/
-religion/disasters/reputation/culture, semantic embeddings, model budgets/
-policy snapshots, LISTEN/NOTIFY streaming and reproducible distribution) are
-tracked in [jandaia.md](jandaia.md).
+limits), Phases 11–12 (world simulation and map), Phase 15 (paired runs) or
+Phase 16 (society subsystems). Follow-up work that is not started: world
+obstacles and pathfinding, needs feeding memory, an enforced population cap,
+semantic embeddings, model budgets and policy snapshots, and LISTEN/NOTIFY
+streaming. The roadmap is in [jandaia.md](jandaia.md).

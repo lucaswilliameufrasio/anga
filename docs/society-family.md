@@ -194,8 +194,13 @@ Readings:
   3.3 s (Python) per tick, growing faster than linearly; snapshot and
   digest work grows with the number of rows. The worst ticks are mass-event
   ticks: 256 births at tick 2, or about 150 deaths with estate settlement at
-  tick 4. Those reached 13 s (Python) and 30 s (Rust); the Rust outlier
-  deserves profiling before any limit is set.
+  tick 4. Those reached 13 s (Python) and 30 s (Rust) on the shared machine.
+- Four later runs with 1025 residents and 5 ticks, without the other agents,
+  did not reproduce the 30 s Rust tick: its worst tick was 8.1–11.6 s, against
+  13.7–16.6 s for Python. Contention is the likely cause of the outlier, not a
+  proven one. Sampling `pg_stat_activity` in one of those runs rarely caught
+  an active statement and never a long one, which points to engine work and
+  many short round trips rather than one slow query. No CPU profile exists.
 - Suggested starting point for a future cap: about 256 residents per run
   for interactive Lab use, and no more than a few dozen births or deaths in
   one tick. This was not enforced here; the config caps above are only
