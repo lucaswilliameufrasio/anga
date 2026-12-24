@@ -395,8 +395,8 @@ def verify_grief(url: str) -> dict[str, Any]:
 
 def verify(url: str) -> dict[str, Any]:
     parity: dict[str, Any] = {}
-    parity.update(verify_grief(url))
     parity.update(verify_compose(url))
+    parity.update(verify_grief(url))
     parity.update(verify_estate(url))
     parity.update(verify_conflicts(url))
     return parity
