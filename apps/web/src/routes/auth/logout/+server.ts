@@ -1,6 +1,7 @@
 import type { RequestHandler } from './$types';
 import { getAuthConfig, revokeRefreshToken } from '#lib/server/oidc';
 import { isAllowedOrigin } from '#lib/server/auth.js';
+import { forgetRefresh } from '#lib/server/refresh.js';
 import {
 	AUTH_TX_COOKIE,
 	REFRESH_COOKIE,
@@ -28,6 +29,7 @@ export const POST: RequestHandler = async ({ request }) => {
 	const cookies = parseCookies(request.headers.get('cookie'));
 	const refresh = decryptRefreshToken(cookies[REFRESH_COOKIE], config.sessionSecret);
 	if (refresh) {
+		forgetRefresh(config, refresh.token);
 		try {
 			await revokeRefreshToken(config, refresh.token);
 		} catch (error) {

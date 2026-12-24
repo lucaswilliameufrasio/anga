@@ -439,6 +439,18 @@ test('OIDC refresh token rotation rejects reuse', async ({ page }) => {
 		(await page.context().cookies()).find((cookie) => cookie.name === 'anga_session')?.value
 	).toBeTruthy();
 
+	// Two requests one after the other with the same expired session, as when a
+	// page poll and a navigation overlap: the late one must not end the session.
+	const current = (await page.context().cookies()).find((c) => c.name === 'anga_refresh');
+	const late = await playwrightRequest.newContext({
+		baseURL: BASE_URL,
+		extraHTTPHeaders: { cookie: `anga_refresh=${encodeURIComponent(current?.value ?? '')}` }
+	});
+	for (let attempt = 0; attempt < 2; attempt += 1) {
+		expect((await late.get('/', { maxRedirects: 0 })).status()).toBe(200);
+	}
+	await late.dispose();
+
 	const raw = await playwrightRequest.newContext({
 		baseURL: BASE_URL,
 		extraHTTPHeaders: {
@@ -446,8 +458,12 @@ test('OIDC refresh token rotation rejects reuse', async ({ page }) => {
 			'content-type': 'application/json'
 		}
 	});
-	const reuse = await raw.post('/auth/refresh', { data: {} });
-	expect(reuse.status()).toBe(401);
+	// The server keeps a finished exchange for 10 s; after that the issuer decides.
+	let reuse = await raw.post('/auth/refresh', { data: {} });
+	await expect(async () => {
+		reuse = await raw.post('/auth/refresh', { data: {} });
+		expect(reuse.status()).toBe(401);
+	}).toPass({ intervals: [1_000], timeout: 20_000 });
 	expect(((await reuse.json()) as { error: string }).error).toBe('refresh_failed');
 	await raw.dispose();
 	expect((await page.request.get('/auth/session')).status()).toBe(200);
