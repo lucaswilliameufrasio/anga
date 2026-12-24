@@ -1,0 +1,165 @@
+{
+  "version": 1,
+  "id": "tide-house",
+  "seed": 13,
+  "ticks_per_day": 4,
+  "last_tick": 24,
+  "description": "Family subsystem: Benedita, an elderly net maker, owns the tide house her daughter Rosa rents. A grandchild is born, Benedita dies of old age and her estate settles a loan, the house and her savings. The wedding branch makes Tomás her partner and co-heir; the single branch leaves everything to Rosa while Tomás struggles alone.",
+  "agents": [
+    {
+      "id": "benedita",
+      "balance": 260,
+      "persona": "Elderly net maker who owns the tide house and employs Davi."
+    },
+    {
+      "id": "tomas",
+      "balance": 14,
+      "persona": "Retired boatman, Benedita's companion, who lives alone in a rented room."
+    },
+    {
+      "id": "rosa",
+      "balance": 160,
+      "persona": "Benedita's daughter, a fisher who rents the tide house."
+    },
+    {
+      "id": "davi",
+      "balance": 140,
+      "persona": "Rosa's partner, who mends nets for Benedita."
+    },
+    {
+      "id": "iara",
+      "balance": 0,
+      "active": false,
+      "persona": "Rosa and Davi's child, expected on day three."
+    },
+    {
+      "id": "noemi",
+      "balance": 400,
+      "persona": "Grocer who supplies the households and lends money."
+    }
+  ],
+  "properties": [
+    {
+      "id": "casa_mare",
+      "title": "Casa da maré",
+      "owner": "benedita",
+      "rent": 10,
+      "rent_every": 4
+    }
+  ],
+  "jobs": [
+    {
+      "id": "net_mending",
+      "employer": "benedita",
+      "employee": "davi",
+      "wage": 12,
+      "pay_every": 4,
+      "start_tick": 1
+    }
+  ],
+  "subsystems": {
+    "family": {
+      "partners": [{ "a": "davi", "b": "rosa" }],
+      "kin": [{ "parent": "benedita", "child": "rosa" }],
+      "ages": [
+        { "agent": "benedita", "age": 76 },
+        { "agent": "davi", "age": 36 },
+        { "agent": "noemi", "age": 50 },
+        { "agent": "rosa", "age": 34 },
+        { "agent": "tomas", "age": 68 }
+      ],
+      "households": [
+        {
+          "id": "casa_benedita",
+          "members": ["benedita"],
+          "payee": "noemi",
+          "expense": 4,
+          "per_member": 2,
+          "every": 4
+        },
+        {
+          "id": "casa_rosa",
+          "members": ["davi", "rosa"],
+          "payee": "noemi",
+          "expense": 6,
+          "per_member": 3,
+          "every": 4
+        },
+        {
+          "id": "quarto_tomas",
+          "members": ["tomas"],
+          "payee": "noemi",
+          "expense": 6,
+          "per_member": 2,
+          "every": 4
+        }
+      ],
+      "year_ticks": 4,
+      "adult_age": 16,
+      "frail_age": 78,
+      "mortality": 150
+    }
+  },
+  "events": [
+    {
+      "tick": 1,
+      "id": "mare_lease",
+      "kind": "lease",
+      "property_id": "casa_mare",
+      "from": "benedita",
+      "to": "rosa",
+      "visible_to": ["benedita", "rosa"]
+    },
+    {
+      "tick": 2,
+      "id": "loan_mare",
+      "kind": "lend",
+      "from": "noemi",
+      "to": "benedita",
+      "amount": 120,
+      "due_tick": 20,
+      "visible_to": ["benedita", "noemi"]
+    },
+    {
+      "tick": 10,
+      "id": "iara_born",
+      "kind": "family.birth",
+      "child": "iara",
+      "parents": ["rosa", "davi"],
+      "text": "Rosa and Davi's daughter Iara is born at the tide house."
+    },
+    {
+      "tick": 20,
+      "id": "loan_mare_repaid",
+      "kind": "repay",
+      "loan_id": "loan_mare",
+      "from": "benedita",
+      "to": "noemi",
+      "amount": 120,
+      "visible_to": ["benedita", "noemi"]
+    }
+  ],
+  "branches": {
+    "wedding": [
+      {
+        "tick": 6,
+        "id": "wedding",
+        "kind": "family.partner",
+        "a": "benedita",
+        "b": "tomas",
+        "household": "casa_benedita",
+        "text": "Benedita and Tomás marry on the quay and he moves into her home."
+      }
+    ],
+    "single": [
+      {
+        "tick": 6,
+        "id": "tomas_room",
+        "kind": "message",
+        "speaker": "tomas",
+        "text": "I will keep my own room by the quay, Benedita.",
+        "visible_to": ["benedita", "tomas"]
+      }
+    ]
+  }
+}
