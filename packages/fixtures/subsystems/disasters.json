@@ -1,0 +1,4172 @@
+{
+  "subsystem": "disasters",
+  "description": "Shared disasters fixture: seeded storms, floods and fires, warnings, shelter, repairs, automatic and scripted aid.",
+  "scenario": {
+    "agents": [
+      "ana",
+      "beto",
+      "caio",
+      "dani",
+      "joao"
+    ],
+    "ticks_per_day": 4,
+    "seed": 41,
+    "last_tick": 200
+  },
+  "config": {
+    "builder": "joao",
+    "hazards": [
+      {
+        "kind": "storm",
+        "chance": 300,
+        "cost": 20,
+        "warning": 1
+      },
+      {
+        "kind": "flood",
+        "chance": 300,
+        "cost": 30,
+        "zones": [
+          "shore"
+        ]
+      },
+      {
+        "kind": "fire",
+        "chance": 300,
+        "cost": 50,
+        "zones": [
+          "village",
+          "shore"
+        ],
+        "from_tick": 2
+      }
+    ],
+    "sites": [
+      {
+        "property_id": "shop",
+        "zone": "shore"
+      },
+      {
+        "property_id": "hut",
+        "zone": "shore"
+      },
+      {
+        "property_id": "room",
+        "zone": "village"
+      },
+      {
+        "property_id": "barn",
+        "zone": "hill"
+      }
+    ],
+    "lookout": "dani",
+    "warn_to": [
+      "beto",
+      "ana"
+    ],
+    "shelter": "chapel",
+    "aid_amount": 15,
+    "aid_min_balance": 100,
+    "repair_per_tick": 50
+  },
+  "normalized": {
+    "builder": "joao",
+    "hazards": [
+      {
+        "kind": "fire",
+        "chance": 300,
+        "cost": 50,
+        "zones": [
+          "shore",
+          "village"
+        ],
+        "warning": 0,
+        "from_tick": 2
+      },
+      {
+        "kind": "flood",
+        "chance": 300,
+        "cost": 30,
+        "zones": [
+          "shore"
+        ],
+        "warning": 0,
+        "from_tick": 1
+      },
+      {
+        "kind": "storm",
+        "chance": 300,
+        "cost": 20,
+        "zones": null,
+        "warning": 1,
+        "from_tick": 1
+      }
+    ],
+    "sites": [
+      {
+        "property_id": "barn",
+        "zone": "hill"
+      },
+      {
+        "property_id": "hut",
+        "zone": "shore"
+      },
+      {
+        "property_id": "room",
+        "zone": "village"
+      },
+      {
+        "property_id": "shop",
+        "zone": "shore"
+      }
+    ],
+    "lookout": "dani",
+    "warn_to": [
+      "ana",
+      "beto"
+    ],
+    "shelter": "chapel",
+    "aid_amount": 15,
+    "aid_min_balance": 100,
+    "repair_per_tick": 50
+  },
+  "config_cases": [
+    {
+      "name": "base",
+      "valid": true
+    },
+    {
+      "name": "not an object",
+      "valid": false,
+      "replace": null
+    },
+    {
+      "name": "unknown key",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "quake"
+          ],
+          "value": 1
+        }
+      ]
+    },
+    {
+      "name": "missing builder",
+      "valid": false,
+      "remove": [
+        [
+          "builder"
+        ]
+      ]
+    },
+    {
+      "name": "unknown builder",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "builder"
+          ],
+          "value": "ghost"
+        }
+      ]
+    },
+    {
+      "name": "no sites",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "sites"
+          ],
+          "value": []
+        }
+      ]
+    },
+    {
+      "name": "duplicate site",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "sites",
+            1,
+            "property_id"
+          ],
+          "value": "shop"
+        }
+      ]
+    },
+    {
+      "name": "site without zone",
+      "valid": false,
+      "remove": [
+        [
+          "sites",
+          0,
+          "zone"
+        ]
+      ]
+    },
+    {
+      "name": "site extra key",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "sites",
+            0,
+            "owner"
+          ],
+          "value": "ana"
+        }
+      ]
+    },
+    {
+      "name": "no hazards",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "hazards"
+          ],
+          "value": []
+        }
+      ]
+    },
+    {
+      "name": "unknown hazard",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "hazards",
+            0,
+            "kind"
+          ],
+          "value": "quake"
+        }
+      ]
+    },
+    {
+      "name": "duplicate hazard",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "hazards",
+            1,
+            "kind"
+          ],
+          "value": "storm"
+        }
+      ]
+    },
+    {
+      "name": "missing chance",
+      "valid": false,
+      "remove": [
+        [
+          "hazards",
+          0,
+          "chance"
+        ]
+      ]
+    },
+    {
+      "name": "chance too high",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "hazards",
+            0,
+            "chance"
+          ],
+          "value": 1001
+        }
+      ]
+    },
+    {
+      "name": "cost zero",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "hazards",
+            0,
+            "cost"
+          ],
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "warning too long",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "hazards",
+            0,
+            "warning"
+          ],
+          "value": 25
+        }
+      ]
+    },
+    {
+      "name": "from tick zero",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "hazards",
+            2,
+            "from_tick"
+          ],
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "empty zones",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "hazards",
+            1,
+            "zones"
+          ],
+          "value": []
+        }
+      ]
+    },
+    {
+      "name": "duplicate zone",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "hazards",
+            1,
+            "zones"
+          ],
+          "value": [
+            "shore",
+            "shore"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "hazard extra key",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "hazards",
+            0,
+            "wind"
+          ],
+          "value": 3
+        }
+      ]
+    },
+    {
+      "name": "unknown lookout",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "lookout"
+          ],
+          "value": "ghost"
+        }
+      ]
+    },
+    {
+      "name": "lookout in warn_to",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "warn_to"
+          ],
+          "value": [
+            "dani"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "warn_to without lookout",
+      "valid": false,
+      "remove": [
+        [
+          "lookout"
+        ]
+      ]
+    },
+    {
+      "name": "no lookout, no warn_to",
+      "valid": true,
+      "remove": [
+        [
+          "lookout"
+        ],
+        [
+          "warn_to"
+        ]
+      ]
+    },
+    {
+      "name": "duplicate warn_to",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "warn_to"
+          ],
+          "value": [
+            "ana",
+            "ana"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "shelter not an id",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "shelter"
+          ],
+          "value": 3
+        }
+      ]
+    },
+    {
+      "name": "no shelter",
+      "valid": true,
+      "set": [
+        {
+          "path": [
+            "shelter"
+          ],
+          "value": null
+        }
+      ]
+    },
+    {
+      "name": "aid negative",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "aid_amount"
+          ],
+          "value": -1
+        }
+      ]
+    },
+    {
+      "name": "minimal",
+      "valid": true,
+      "replace": {
+        "builder": "joao",
+        "hazards": [
+          {
+            "kind": "fire",
+            "chance": 0,
+            "cost": 1
+          }
+        ],
+        "sites": [
+          {
+            "property_id": "hut",
+            "zone": "a"
+          }
+        ]
+      }
+    }
+  ],
+  "event_cases": [
+    {
+      "name": "strike",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "disasters.strike",
+        "hazard": "storm"
+      },
+      "valid": true
+    },
+    {
+      "name": "strike severity",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "disasters.strike",
+        "hazard": "fire",
+        "severity": 3
+      },
+      "valid": true
+    },
+    {
+      "name": "strike severity zero",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "disasters.strike",
+        "hazard": "fire",
+        "severity": 0
+      },
+      "valid": false
+    },
+    {
+      "name": "strike unconfigured",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "disasters.strike",
+        "hazard": "quake"
+      },
+      "valid": false
+    },
+    {
+      "name": "strike missing hazard",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "disasters.strike"
+      },
+      "valid": false
+    },
+    {
+      "name": "aid",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "disasters.aid",
+        "from": "dani",
+        "to": "ana",
+        "amount": 10
+      },
+      "valid": true
+    },
+    {
+      "name": "aid seen",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "disasters.aid",
+        "from": "dani",
+        "to": "ana",
+        "amount": 10,
+        "visible_to": [
+          "ana",
+          "dani"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "aid unseen",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "disasters.aid",
+        "from": "dani",
+        "to": "ana",
+        "amount": 10,
+        "visible_to": [
+          "ana"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "aid self",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "disasters.aid",
+        "from": "ana",
+        "to": "ana",
+        "amount": 10
+      },
+      "valid": false
+    },
+    {
+      "name": "aid unknown",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "disasters.aid",
+        "from": "ghost",
+        "to": "ana",
+        "amount": 10
+      },
+      "valid": false
+    },
+    {
+      "name": "aid zero",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "disasters.aid",
+        "from": "dani",
+        "to": "ana",
+        "amount": 0
+      },
+      "valid": false
+    },
+    {
+      "name": "aid too much",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "disasters.aid",
+        "from": "dani",
+        "to": "ana",
+        "amount": 1000001
+      },
+      "valid": false
+    },
+    {
+      "name": "unknown kind",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "disasters.quake"
+      },
+      "valid": false
+    }
+  ],
+  "traces": [
+    {
+      "name": "calm tick 14 repairs sites",
+      "state": {
+        "aid_given": 0,
+        "sites": [
+          {
+            "property_id": "barn",
+            "zone": "hill",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "hut",
+            "zone": "shore",
+            "condition": 400,
+            "damage_total": 0
+          },
+          {
+            "property_id": "room",
+            "zone": "village",
+            "condition": 980,
+            "damage_total": 0
+          },
+          {
+            "property_id": "shop",
+            "zone": "shore",
+            "condition": 1000,
+            "damage_total": 0
+          }
+        ],
+        "strikes": [],
+        "warnings": []
+      },
+      "ctx": {
+        "tick": 14,
+        "ticks_per_day": 4,
+        "seed": 41,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "joao",
+            "balance": 200,
+            "active": true
+          }
+        ],
+        "properties": [
+          {
+            "property_id": "chapel",
+            "title": "Chapel",
+            "owner_id": "dani",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "hut",
+            "title": "Ana's hut",
+            "owner_id": "ana",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "room",
+            "title": "Beto's room",
+            "owner_id": "beto",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "shop",
+            "title": "Beto's shop",
+            "owner_id": "beto",
+            "tenant_id": "caio",
+            "rent": 5,
+            "rent_every": 2,
+            "rent_started_tick": 1
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "aid_given": 0,
+          "sites": [
+            {
+              "property_id": "barn",
+              "zone": "hill",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "hut",
+              "zone": "shore",
+              "condition": 450,
+              "damage_total": 0
+            },
+            {
+              "property_id": "room",
+              "zone": "village",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "shop",
+              "zone": "shore",
+              "condition": 1000,
+              "damage_total": 0
+            }
+          ],
+          "strikes": [],
+          "warnings": []
+        },
+        "events": [],
+        "effects": []
+      }
+    },
+    {
+      "name": "lookout warns at tick 3",
+      "state": null,
+      "ctx": {
+        "tick": 3,
+        "ticks_per_day": 4,
+        "seed": 41,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "joao",
+            "balance": 200,
+            "active": true
+          }
+        ],
+        "properties": [
+          {
+            "property_id": "chapel",
+            "title": "Chapel",
+            "owner_id": "dani",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "hut",
+            "title": "Ana's hut",
+            "owner_id": "ana",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "room",
+            "title": "Beto's room",
+            "owner_id": "beto",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "shop",
+            "title": "Beto's shop",
+            "owner_id": "beto",
+            "tenant_id": "caio",
+            "rent": 5,
+            "rent_every": 2,
+            "rent_started_tick": 1
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "aid_given": 0,
+          "sites": [
+            {
+              "property_id": "barn",
+              "zone": "hill",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "hut",
+              "zone": "shore",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "room",
+              "zone": "village",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "shop",
+              "zone": "shore",
+              "condition": 1000,
+              "damage_total": 0
+            }
+          ],
+          "strikes": [],
+          "warnings": [
+            {
+              "hazard": "storm",
+              "tick": 4,
+              "issued": 3
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "disasters_warning_storm_4",
+            "kind": "disasters.warning",
+            "tick": 3,
+            "hazard": "storm",
+            "at_tick": 4,
+            "lookout": "dani",
+            "visible_to": [
+              "ana",
+              "beto",
+              "dani"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "perception",
+            "agent": "ana",
+            "event_id": "disasters_warning_storm_4",
+            "source": "reported",
+            "speaker": "dani",
+            "text": "dani warned me that a storm is coming around tick 4."
+          },
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "disasters_warning_storm_4_ana",
+            "kind": "prospective",
+            "text": "dani warned me that a storm is coming around tick 4.",
+            "source": "reported",
+            "evidence": [
+              "disasters_warning_storm_4"
+            ],
+            "importance": 700,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "perception",
+            "agent": "beto",
+            "event_id": "disasters_warning_storm_4",
+            "source": "reported",
+            "speaker": "dani",
+            "text": "dani warned me that a storm is coming around tick 4."
+          },
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "disasters_warning_storm_4_beto",
+            "kind": "prospective",
+            "text": "dani warned me that a storm is coming around tick 4.",
+            "source": "reported",
+            "evidence": [
+              "disasters_warning_storm_4"
+            ],
+            "importance": 700,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "perception",
+            "agent": "dani",
+            "event_id": "disasters_warning_storm_4",
+            "source": "direct",
+            "speaker": null,
+            "text": "I read the signs of a storm coming around tick 4."
+          },
+          {
+            "type": "memory",
+            "agent": "dani",
+            "memory_id": "disasters_warning_storm_4_dani",
+            "kind": "prospective",
+            "text": "I read the signs of a storm coming around tick 4.",
+            "source": "direct",
+            "evidence": [
+              "disasters_warning_storm_4"
+            ],
+            "importance": 700,
+            "affect": 300,
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "an inactive lookout warns nobody",
+      "state": null,
+      "ctx": {
+        "tick": 3,
+        "ticks_per_day": 4,
+        "seed": 41,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 200,
+            "active": false
+          },
+          {
+            "agent_id": "joao",
+            "balance": 200,
+            "active": true
+          }
+        ],
+        "properties": [
+          {
+            "property_id": "chapel",
+            "title": "Chapel",
+            "owner_id": "dani",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "hut",
+            "title": "Ana's hut",
+            "owner_id": "ana",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "room",
+            "title": "Beto's room",
+            "owner_id": "beto",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "shop",
+            "title": "Beto's shop",
+            "owner_id": "beto",
+            "tenant_id": "caio",
+            "rent": 5,
+            "rent_every": 2,
+            "rent_started_tick": 1
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "aid_given": 0,
+          "sites": [
+            {
+              "property_id": "barn",
+              "zone": "hill",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "hut",
+              "zone": "shore",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "room",
+              "zone": "village",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "shop",
+              "zone": "shore",
+              "condition": 1000,
+              "damage_total": 0
+            }
+          ],
+          "strikes": [],
+          "warnings": []
+        },
+        "events": [],
+        "effects": []
+      }
+    },
+    {
+      "name": "foreseen storm at tick 4 with shelter and aid",
+      "state": {
+        "aid_given": 0,
+        "sites": [
+          {
+            "property_id": "barn",
+            "zone": "hill",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "hut",
+            "zone": "shore",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "room",
+            "zone": "village",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "shop",
+            "zone": "shore",
+            "condition": 1000,
+            "damage_total": 0
+          }
+        ],
+        "strikes": [],
+        "warnings": [
+          {
+            "hazard": "storm",
+            "tick": 4,
+            "issued": 3
+          }
+        ]
+      },
+      "ctx": {
+        "tick": 4,
+        "ticks_per_day": 4,
+        "seed": 41,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 90,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 40,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "joao",
+            "balance": 150,
+            "active": true
+          }
+        ],
+        "properties": [
+          {
+            "property_id": "chapel",
+            "title": "Chapel",
+            "owner_id": "dani",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "hut",
+            "title": "Ana's hut",
+            "owner_id": "ana",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "room",
+            "title": "Beto's room",
+            "owner_id": "beto",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "shop",
+            "title": "Beto's shop",
+            "owner_id": "beto",
+            "tenant_id": "caio",
+            "rent": 5,
+            "rent_every": 2,
+            "rent_started_tick": 1
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "aid_given": 30,
+          "sites": [
+            {
+              "property_id": "barn",
+              "zone": "hill",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "hut",
+              "zone": "shore",
+              "condition": 250,
+              "damage_total": 30
+            },
+            {
+              "property_id": "room",
+              "zone": "village",
+              "condition": 250,
+              "damage_total": 30
+            },
+            {
+              "property_id": "shop",
+              "zone": "shore",
+              "condition": 250,
+              "damage_total": 30
+            }
+          ],
+          "strikes": [
+            {
+              "hazard": "storm",
+              "tick": 4,
+              "severity": 3,
+              "warned": true,
+              "sites": [
+                "hut",
+                "room",
+                "shop"
+              ]
+            }
+          ],
+          "warnings": [
+            {
+              "hazard": "storm",
+              "tick": 4,
+              "issued": 3
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "disasters_storm_4",
+            "kind": "disasters.struck",
+            "tick": 4,
+            "hazard": "storm",
+            "severity": 3,
+            "warned": true,
+            "damage": [
+              {
+                "property_id": "hut",
+                "owner": "ana",
+                "tenant": null,
+                "loss": 30,
+                "condition": 250
+              },
+              {
+                "property_id": "room",
+                "owner": "beto",
+                "tenant": null,
+                "loss": 30,
+                "condition": 250
+              },
+              {
+                "property_id": "shop",
+                "owner": "beto",
+                "tenant": "caio",
+                "loss": 30,
+                "condition": 250
+              }
+            ],
+            "visible_to": [
+              "ana",
+              "beto",
+              "caio",
+              "dani",
+              "joao"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "perception",
+            "agent": "ana",
+            "event_id": "disasters_storm_4",
+            "source": "direct",
+            "speaker": null,
+            "text": "A storm struck the town (severity 3/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "beto",
+            "event_id": "disasters_storm_4",
+            "source": "direct",
+            "speaker": null,
+            "text": "A storm struck the town (severity 3/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "caio",
+            "event_id": "disasters_storm_4",
+            "source": "direct",
+            "speaker": null,
+            "text": "A storm struck the town (severity 3/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "dani",
+            "event_id": "disasters_storm_4",
+            "source": "direct",
+            "speaker": null,
+            "text": "A storm struck the town (severity 3/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "joao",
+            "event_id": "disasters_storm_4",
+            "source": "direct",
+            "speaker": null,
+            "text": "A storm struck the town (severity 3/3)."
+          },
+          {
+            "type": "transfer",
+            "from": "ana",
+            "to": "joao",
+            "amount": 30,
+            "up_to": true,
+            "event_id": "disasters_storm_4_repair_hut"
+          },
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "disasters_storm_4_hut_ana",
+            "kind": "episodic",
+            "text": "The storm damaged Ana's hut; repairs cost up to 30 units.",
+            "source": "direct",
+            "evidence": [
+              "disasters_storm_4"
+            ],
+            "importance": 900,
+            "affect": 600,
+            "pinned": false
+          },
+          {
+            "type": "transfer",
+            "from": "beto",
+            "to": "joao",
+            "amount": 30,
+            "up_to": true,
+            "event_id": "disasters_storm_4_repair_room"
+          },
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "disasters_storm_4_room_beto",
+            "kind": "episodic",
+            "text": "The storm damaged Beto's room; repairs cost up to 30 units.",
+            "source": "direct",
+            "evidence": [
+              "disasters_storm_4"
+            ],
+            "importance": 900,
+            "affect": 600,
+            "pinned": false
+          },
+          {
+            "type": "transfer",
+            "from": "beto",
+            "to": "joao",
+            "amount": 30,
+            "up_to": true,
+            "event_id": "disasters_storm_4_repair_shop"
+          },
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "disasters_storm_4_shop_beto",
+            "kind": "episodic",
+            "text": "The storm damaged Beto's shop; repairs cost up to 30 units.",
+            "source": "direct",
+            "evidence": [
+              "disasters_storm_4"
+            ],
+            "importance": 900,
+            "affect": 600,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "caio",
+            "memory_id": "disasters_storm_4_shop_caio",
+            "kind": "episodic",
+            "text": "The storm damaged Beto's shop, where I live.",
+            "source": "direct",
+            "evidence": [
+              "disasters_storm_4"
+            ],
+            "importance": 800,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "joao",
+            "memory_id": "disasters_storm_4_joao",
+            "kind": "episodic",
+            "text": "I was called to repair the damage of the storm.",
+            "source": "direct",
+            "evidence": [
+              "disasters_storm_4"
+            ],
+            "importance": 500,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "disasters_storm_4_ana_shelter",
+            "kind": "episodic",
+            "text": "I took shelter at Chapel during the storm.",
+            "source": "direct",
+            "evidence": [
+              "disasters_storm_4"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "ana",
+            "target": "dani",
+            "trust": 60,
+            "affection": 40,
+            "attraction": 0,
+            "evidence_memory_id": "disasters_storm_4_ana_shelter"
+          },
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "disasters_storm_4_beto_shelter",
+            "kind": "episodic",
+            "text": "I took shelter at Chapel during the storm.",
+            "source": "direct",
+            "evidence": [
+              "disasters_storm_4"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "beto",
+            "target": "dani",
+            "trust": 60,
+            "affection": 40,
+            "attraction": 0,
+            "evidence_memory_id": "disasters_storm_4_beto_shelter"
+          },
+          {
+            "type": "memory",
+            "agent": "dani",
+            "memory_id": "disasters_storm_4_dani_shelter",
+            "kind": "episodic",
+            "text": "I took shelter at Chapel during the storm.",
+            "source": "direct",
+            "evidence": [
+              "disasters_storm_4"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "transfer",
+            "from": "dani",
+            "to": "caio",
+            "amount": 15,
+            "up_to": true,
+            "event_id": "disasters_storm_4_aid_dani"
+          },
+          {
+            "type": "memory",
+            "agent": "dani",
+            "memory_id": "disasters_storm_4_aid_dani_dani",
+            "kind": "episodic",
+            "text": "I sent caio up to 15 units after the storm.",
+            "source": "direct",
+            "evidence": [
+              "disasters_storm_4"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "caio",
+            "memory_id": "disasters_storm_4_aid_dani_caio",
+            "kind": "episodic",
+            "text": "dani sent me up to 15 units after the storm.",
+            "source": "direct",
+            "evidence": [
+              "disasters_storm_4"
+            ],
+            "importance": 700,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "caio",
+            "target": "dani",
+            "trust": 80,
+            "affection": 60,
+            "attraction": 0,
+            "evidence_memory_id": "disasters_storm_4_aid_dani_caio"
+          },
+          {
+            "type": "emotion",
+            "agent": "caio",
+            "appraisal": "gift",
+            "intensity": 300,
+            "source_memory_id": "disasters_storm_4_aid_dani_caio"
+          },
+          {
+            "type": "transfer",
+            "from": "joao",
+            "to": "caio",
+            "amount": 15,
+            "up_to": true,
+            "event_id": "disasters_storm_4_aid_joao"
+          },
+          {
+            "type": "memory",
+            "agent": "joao",
+            "memory_id": "disasters_storm_4_aid_joao_joao",
+            "kind": "episodic",
+            "text": "I sent caio up to 15 units after the storm.",
+            "source": "direct",
+            "evidence": [
+              "disasters_storm_4"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "caio",
+            "memory_id": "disasters_storm_4_aid_joao_caio",
+            "kind": "episodic",
+            "text": "joao sent me up to 15 units after the storm.",
+            "source": "direct",
+            "evidence": [
+              "disasters_storm_4"
+            ],
+            "importance": 700,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "caio",
+            "target": "joao",
+            "trust": 80,
+            "affection": 60,
+            "attraction": 0,
+            "evidence_memory_id": "disasters_storm_4_aid_joao_caio"
+          },
+          {
+            "type": "emotion",
+            "agent": "caio",
+            "appraisal": "gift",
+            "intensity": 300,
+            "source_memory_id": "disasters_storm_4_aid_joao_caio"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unforeseen storm at tick 4",
+      "state": {
+        "aid_given": 0,
+        "sites": [
+          {
+            "property_id": "barn",
+            "zone": "hill",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "hut",
+            "zone": "shore",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "room",
+            "zone": "village",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "shop",
+            "zone": "shore",
+            "condition": 1000,
+            "damage_total": 0
+          }
+        ],
+        "strikes": [],
+        "warnings": []
+      },
+      "ctx": {
+        "tick": 4,
+        "ticks_per_day": 4,
+        "seed": 41,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 10,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "joao",
+            "balance": 200,
+            "active": true
+          }
+        ],
+        "properties": [
+          {
+            "property_id": "chapel",
+            "title": "Chapel",
+            "owner_id": "dani",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "hut",
+            "title": "Ana's hut",
+            "owner_id": "ana",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "room",
+            "title": "Beto's room",
+            "owner_id": "beto",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "shop",
+            "title": "Beto's shop",
+            "owner_id": "beto",
+            "tenant_id": "caio",
+            "rent": 5,
+            "rent_every": 2,
+            "rent_started_tick": 1
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "aid_given": 30,
+          "sites": [
+            {
+              "property_id": "barn",
+              "zone": "hill",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "hut",
+              "zone": "shore",
+              "condition": 250,
+              "damage_total": 60
+            },
+            {
+              "property_id": "room",
+              "zone": "village",
+              "condition": 250,
+              "damage_total": 60
+            },
+            {
+              "property_id": "shop",
+              "zone": "shore",
+              "condition": 250,
+              "damage_total": 60
+            }
+          ],
+          "strikes": [
+            {
+              "hazard": "storm",
+              "tick": 4,
+              "severity": 3,
+              "warned": false,
+              "sites": [
+                "hut",
+                "room",
+                "shop"
+              ]
+            }
+          ],
+          "warnings": []
+        },
+        "events": [
+          {
+            "id": "disasters_storm_4",
+            "kind": "disasters.struck",
+            "tick": 4,
+            "hazard": "storm",
+            "severity": 3,
+            "warned": false,
+            "damage": [
+              {
+                "property_id": "hut",
+                "owner": "ana",
+                "tenant": null,
+                "loss": 60,
+                "condition": 250
+              },
+              {
+                "property_id": "room",
+                "owner": "beto",
+                "tenant": null,
+                "loss": 60,
+                "condition": 250
+              },
+              {
+                "property_id": "shop",
+                "owner": "beto",
+                "tenant": "caio",
+                "loss": 60,
+                "condition": 250
+              }
+            ],
+            "visible_to": [
+              "ana",
+              "beto",
+              "caio",
+              "dani",
+              "joao"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "perception",
+            "agent": "ana",
+            "event_id": "disasters_storm_4",
+            "source": "direct",
+            "speaker": null,
+            "text": "A storm struck the town (severity 3/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "beto",
+            "event_id": "disasters_storm_4",
+            "source": "direct",
+            "speaker": null,
+            "text": "A storm struck the town (severity 3/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "caio",
+            "event_id": "disasters_storm_4",
+            "source": "direct",
+            "speaker": null,
+            "text": "A storm struck the town (severity 3/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "dani",
+            "event_id": "disasters_storm_4",
+            "source": "direct",
+            "speaker": null,
+            "text": "A storm struck the town (severity 3/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "joao",
+            "event_id": "disasters_storm_4",
+            "source": "direct",
+            "speaker": null,
+            "text": "A storm struck the town (severity 3/3)."
+          },
+          {
+            "type": "transfer",
+            "from": "ana",
+            "to": "joao",
+            "amount": 60,
+            "up_to": true,
+            "event_id": "disasters_storm_4_repair_hut"
+          },
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "disasters_storm_4_hut_ana",
+            "kind": "episodic",
+            "text": "The storm damaged Ana's hut; repairs cost up to 60 units.",
+            "source": "direct",
+            "evidence": [
+              "disasters_storm_4"
+            ],
+            "importance": 900,
+            "affect": 600,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "ana",
+            "appraisal": "grief",
+            "intensity": 450,
+            "source_memory_id": "disasters_storm_4_hut_ana"
+          },
+          {
+            "type": "transfer",
+            "from": "beto",
+            "to": "joao",
+            "amount": 60,
+            "up_to": true,
+            "event_id": "disasters_storm_4_repair_room"
+          },
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "disasters_storm_4_room_beto",
+            "kind": "episodic",
+            "text": "The storm damaged Beto's room; repairs cost up to 60 units.",
+            "source": "direct",
+            "evidence": [
+              "disasters_storm_4"
+            ],
+            "importance": 900,
+            "affect": 600,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "beto",
+            "appraisal": "grief",
+            "intensity": 450,
+            "source_memory_id": "disasters_storm_4_room_beto"
+          },
+          {
+            "type": "transfer",
+            "from": "beto",
+            "to": "joao",
+            "amount": 60,
+            "up_to": true,
+            "event_id": "disasters_storm_4_repair_shop"
+          },
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "disasters_storm_4_shop_beto",
+            "kind": "episodic",
+            "text": "The storm damaged Beto's shop; repairs cost up to 60 units.",
+            "source": "direct",
+            "evidence": [
+              "disasters_storm_4"
+            ],
+            "importance": 900,
+            "affect": 600,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "beto",
+            "appraisal": "grief",
+            "intensity": 450,
+            "source_memory_id": "disasters_storm_4_shop_beto"
+          },
+          {
+            "type": "memory",
+            "agent": "caio",
+            "memory_id": "disasters_storm_4_shop_caio",
+            "kind": "episodic",
+            "text": "The storm damaged Beto's shop, where I live.",
+            "source": "direct",
+            "evidence": [
+              "disasters_storm_4"
+            ],
+            "importance": 800,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "caio",
+            "appraisal": "grief",
+            "intensity": 300,
+            "source_memory_id": "disasters_storm_4_shop_caio"
+          },
+          {
+            "type": "memory",
+            "agent": "joao",
+            "memory_id": "disasters_storm_4_joao",
+            "kind": "episodic",
+            "text": "I was called to repair the damage of the storm.",
+            "source": "direct",
+            "evidence": [
+              "disasters_storm_4"
+            ],
+            "importance": 500,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "transfer",
+            "from": "dani",
+            "to": "ana",
+            "amount": 15,
+            "up_to": true,
+            "event_id": "disasters_storm_4_aid_dani"
+          },
+          {
+            "type": "memory",
+            "agent": "dani",
+            "memory_id": "disasters_storm_4_aid_dani_dani",
+            "kind": "episodic",
+            "text": "I sent ana up to 15 units after the storm.",
+            "source": "direct",
+            "evidence": [
+              "disasters_storm_4"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "disasters_storm_4_aid_dani_ana",
+            "kind": "episodic",
+            "text": "dani sent me up to 15 units after the storm.",
+            "source": "direct",
+            "evidence": [
+              "disasters_storm_4"
+            ],
+            "importance": 700,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "ana",
+            "target": "dani",
+            "trust": 80,
+            "affection": 60,
+            "attraction": 0,
+            "evidence_memory_id": "disasters_storm_4_aid_dani_ana"
+          },
+          {
+            "type": "emotion",
+            "agent": "ana",
+            "appraisal": "gift",
+            "intensity": 300,
+            "source_memory_id": "disasters_storm_4_aid_dani_ana"
+          },
+          {
+            "type": "transfer",
+            "from": "joao",
+            "to": "ana",
+            "amount": 15,
+            "up_to": true,
+            "event_id": "disasters_storm_4_aid_joao"
+          },
+          {
+            "type": "memory",
+            "agent": "joao",
+            "memory_id": "disasters_storm_4_aid_joao_joao",
+            "kind": "episodic",
+            "text": "I sent ana up to 15 units after the storm.",
+            "source": "direct",
+            "evidence": [
+              "disasters_storm_4"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "disasters_storm_4_aid_joao_ana",
+            "kind": "episodic",
+            "text": "joao sent me up to 15 units after the storm.",
+            "source": "direct",
+            "evidence": [
+              "disasters_storm_4"
+            ],
+            "importance": 700,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "ana",
+            "target": "joao",
+            "trust": 80,
+            "affection": 60,
+            "attraction": 0,
+            "evidence_memory_id": "disasters_storm_4_aid_joao_ana"
+          },
+          {
+            "type": "emotion",
+            "agent": "ana",
+            "appraisal": "gift",
+            "intensity": 300,
+            "source_memory_id": "disasters_storm_4_aid_joao_ana"
+          }
+        ]
+      }
+    },
+    {
+      "name": "flood at tick 8 hits the shore",
+      "state": {
+        "aid_given": 0,
+        "sites": [
+          {
+            "property_id": "barn",
+            "zone": "hill",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "hut",
+            "zone": "shore",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "room",
+            "zone": "village",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "shop",
+            "zone": "shore",
+            "condition": 1000,
+            "damage_total": 0
+          }
+        ],
+        "strikes": [],
+        "warnings": []
+      },
+      "ctx": {
+        "tick": 8,
+        "ticks_per_day": 4,
+        "seed": 41,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 5,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "joao",
+            "balance": 200,
+            "active": true
+          }
+        ],
+        "properties": [
+          {
+            "property_id": "chapel",
+            "title": "Chapel",
+            "owner_id": "dani",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "hut",
+            "title": "Ana's hut",
+            "owner_id": "ana",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "room",
+            "title": "Beto's room",
+            "owner_id": "beto",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "shop",
+            "title": "Beto's shop",
+            "owner_id": "beto",
+            "tenant_id": "caio",
+            "rent": 5,
+            "rent_every": 2,
+            "rent_started_tick": 1
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "aid_given": 30,
+          "sites": [
+            {
+              "property_id": "barn",
+              "zone": "hill",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "hut",
+              "zone": "shore",
+              "condition": 250,
+              "damage_total": 90
+            },
+            {
+              "property_id": "room",
+              "zone": "village",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "shop",
+              "zone": "shore",
+              "condition": 250,
+              "damage_total": 90
+            }
+          ],
+          "strikes": [
+            {
+              "hazard": "flood",
+              "tick": 8,
+              "severity": 3,
+              "warned": false,
+              "sites": [
+                "hut",
+                "shop"
+              ]
+            }
+          ],
+          "warnings": [
+            {
+              "hazard": "storm",
+              "tick": 9,
+              "issued": 8
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "disasters_warning_storm_9",
+            "kind": "disasters.warning",
+            "tick": 8,
+            "hazard": "storm",
+            "at_tick": 9,
+            "lookout": "dani",
+            "visible_to": [
+              "ana",
+              "beto",
+              "dani"
+            ]
+          },
+          {
+            "id": "disasters_flood_8",
+            "kind": "disasters.struck",
+            "tick": 8,
+            "hazard": "flood",
+            "severity": 3,
+            "warned": false,
+            "damage": [
+              {
+                "property_id": "hut",
+                "owner": "ana",
+                "tenant": null,
+                "loss": 90,
+                "condition": 250
+              },
+              {
+                "property_id": "shop",
+                "owner": "beto",
+                "tenant": "caio",
+                "loss": 90,
+                "condition": 250
+              }
+            ],
+            "visible_to": [
+              "ana",
+              "beto",
+              "caio",
+              "dani",
+              "joao"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "perception",
+            "agent": "ana",
+            "event_id": "disasters_warning_storm_9",
+            "source": "reported",
+            "speaker": "dani",
+            "text": "dani warned me that a storm is coming around tick 9."
+          },
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "disasters_warning_storm_9_ana",
+            "kind": "prospective",
+            "text": "dani warned me that a storm is coming around tick 9.",
+            "source": "reported",
+            "evidence": [
+              "disasters_warning_storm_9"
+            ],
+            "importance": 700,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "perception",
+            "agent": "beto",
+            "event_id": "disasters_warning_storm_9",
+            "source": "reported",
+            "speaker": "dani",
+            "text": "dani warned me that a storm is coming around tick 9."
+          },
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "disasters_warning_storm_9_beto",
+            "kind": "prospective",
+            "text": "dani warned me that a storm is coming around tick 9.",
+            "source": "reported",
+            "evidence": [
+              "disasters_warning_storm_9"
+            ],
+            "importance": 700,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "perception",
+            "agent": "dani",
+            "event_id": "disasters_warning_storm_9",
+            "source": "direct",
+            "speaker": null,
+            "text": "I read the signs of a storm coming around tick 9."
+          },
+          {
+            "type": "memory",
+            "agent": "dani",
+            "memory_id": "disasters_warning_storm_9_dani",
+            "kind": "prospective",
+            "text": "I read the signs of a storm coming around tick 9.",
+            "source": "direct",
+            "evidence": [
+              "disasters_warning_storm_9"
+            ],
+            "importance": 700,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "perception",
+            "agent": "ana",
+            "event_id": "disasters_flood_8",
+            "source": "direct",
+            "speaker": null,
+            "text": "A flood struck the town (severity 3/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "beto",
+            "event_id": "disasters_flood_8",
+            "source": "direct",
+            "speaker": null,
+            "text": "A flood struck the town (severity 3/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "caio",
+            "event_id": "disasters_flood_8",
+            "source": "direct",
+            "speaker": null,
+            "text": "A flood struck the town (severity 3/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "dani",
+            "event_id": "disasters_flood_8",
+            "source": "direct",
+            "speaker": null,
+            "text": "A flood struck the town (severity 3/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "joao",
+            "event_id": "disasters_flood_8",
+            "source": "direct",
+            "speaker": null,
+            "text": "A flood struck the town (severity 3/3)."
+          },
+          {
+            "type": "transfer",
+            "from": "ana",
+            "to": "joao",
+            "amount": 90,
+            "up_to": true,
+            "event_id": "disasters_flood_8_repair_hut"
+          },
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "disasters_flood_8_hut_ana",
+            "kind": "episodic",
+            "text": "The flood damaged Ana's hut; repairs cost up to 90 units.",
+            "source": "direct",
+            "evidence": [
+              "disasters_flood_8"
+            ],
+            "importance": 900,
+            "affect": 600,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "ana",
+            "appraisal": "grief",
+            "intensity": 450,
+            "source_memory_id": "disasters_flood_8_hut_ana"
+          },
+          {
+            "type": "transfer",
+            "from": "beto",
+            "to": "joao",
+            "amount": 90,
+            "up_to": true,
+            "event_id": "disasters_flood_8_repair_shop"
+          },
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "disasters_flood_8_shop_beto",
+            "kind": "episodic",
+            "text": "The flood damaged Beto's shop; repairs cost up to 90 units.",
+            "source": "direct",
+            "evidence": [
+              "disasters_flood_8"
+            ],
+            "importance": 900,
+            "affect": 600,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "beto",
+            "appraisal": "grief",
+            "intensity": 450,
+            "source_memory_id": "disasters_flood_8_shop_beto"
+          },
+          {
+            "type": "memory",
+            "agent": "caio",
+            "memory_id": "disasters_flood_8_shop_caio",
+            "kind": "episodic",
+            "text": "The flood damaged Beto's shop, where I live.",
+            "source": "direct",
+            "evidence": [
+              "disasters_flood_8"
+            ],
+            "importance": 800,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "caio",
+            "appraisal": "grief",
+            "intensity": 300,
+            "source_memory_id": "disasters_flood_8_shop_caio"
+          },
+          {
+            "type": "memory",
+            "agent": "joao",
+            "memory_id": "disasters_flood_8_joao",
+            "kind": "episodic",
+            "text": "I was called to repair the damage of the flood.",
+            "source": "direct",
+            "evidence": [
+              "disasters_flood_8"
+            ],
+            "importance": 500,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "transfer",
+            "from": "dani",
+            "to": "beto",
+            "amount": 15,
+            "up_to": true,
+            "event_id": "disasters_flood_8_aid_dani"
+          },
+          {
+            "type": "memory",
+            "agent": "dani",
+            "memory_id": "disasters_flood_8_aid_dani_dani",
+            "kind": "episodic",
+            "text": "I sent beto up to 15 units after the flood.",
+            "source": "direct",
+            "evidence": [
+              "disasters_flood_8"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "disasters_flood_8_aid_dani_beto",
+            "kind": "episodic",
+            "text": "dani sent me up to 15 units after the flood.",
+            "source": "direct",
+            "evidence": [
+              "disasters_flood_8"
+            ],
+            "importance": 700,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "beto",
+            "target": "dani",
+            "trust": 80,
+            "affection": 60,
+            "attraction": 0,
+            "evidence_memory_id": "disasters_flood_8_aid_dani_beto"
+          },
+          {
+            "type": "emotion",
+            "agent": "beto",
+            "appraisal": "gift",
+            "intensity": 300,
+            "source_memory_id": "disasters_flood_8_aid_dani_beto"
+          },
+          {
+            "type": "transfer",
+            "from": "joao",
+            "to": "beto",
+            "amount": 15,
+            "up_to": true,
+            "event_id": "disasters_flood_8_aid_joao"
+          },
+          {
+            "type": "memory",
+            "agent": "joao",
+            "memory_id": "disasters_flood_8_aid_joao_joao",
+            "kind": "episodic",
+            "text": "I sent beto up to 15 units after the flood.",
+            "source": "direct",
+            "evidence": [
+              "disasters_flood_8"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "disasters_flood_8_aid_joao_beto",
+            "kind": "episodic",
+            "text": "joao sent me up to 15 units after the flood.",
+            "source": "direct",
+            "evidence": [
+              "disasters_flood_8"
+            ],
+            "importance": 700,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "beto",
+            "target": "joao",
+            "trust": 80,
+            "affection": 60,
+            "attraction": 0,
+            "evidence_memory_id": "disasters_flood_8_aid_joao_beto"
+          },
+          {
+            "type": "emotion",
+            "agent": "beto",
+            "appraisal": "gift",
+            "intensity": 300,
+            "source_memory_id": "disasters_flood_8_aid_joao_beto"
+          }
+        ]
+      }
+    },
+    {
+      "name": "fire at tick 10 burns one site",
+      "state": {
+        "aid_given": 0,
+        "sites": [
+          {
+            "property_id": "barn",
+            "zone": "hill",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "hut",
+            "zone": "shore",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "room",
+            "zone": "village",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "shop",
+            "zone": "shore",
+            "condition": 1000,
+            "damage_total": 0
+          }
+        ],
+        "strikes": [],
+        "warnings": []
+      },
+      "ctx": {
+        "tick": 10,
+        "ticks_per_day": 4,
+        "seed": 41,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 200,
+            "active": false
+          },
+          {
+            "agent_id": "dani",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "joao",
+            "balance": 200,
+            "active": true
+          }
+        ],
+        "properties": [
+          {
+            "property_id": "chapel",
+            "title": "Chapel",
+            "owner_id": "dani",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "hut",
+            "title": "Ana's hut",
+            "owner_id": "ana",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "room",
+            "title": "Beto's room",
+            "owner_id": "beto",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "shop",
+            "title": "Beto's shop",
+            "owner_id": "beto",
+            "tenant_id": "caio",
+            "rent": 5,
+            "rent_every": 2,
+            "rent_started_tick": 1
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "aid_given": 45,
+          "sites": [
+            {
+              "property_id": "barn",
+              "zone": "hill",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "hut",
+              "zone": "shore",
+              "condition": 500,
+              "damage_total": 100
+            },
+            {
+              "property_id": "room",
+              "zone": "village",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "shop",
+              "zone": "shore",
+              "condition": 1000,
+              "damage_total": 0
+            }
+          ],
+          "strikes": [
+            {
+              "hazard": "fire",
+              "tick": 10,
+              "severity": 2,
+              "warned": false,
+              "sites": [
+                "hut"
+              ]
+            }
+          ],
+          "warnings": []
+        },
+        "events": [
+          {
+            "id": "disasters_fire_10",
+            "kind": "disasters.struck",
+            "tick": 10,
+            "hazard": "fire",
+            "severity": 2,
+            "warned": false,
+            "damage": [
+              {
+                "property_id": "hut",
+                "owner": "ana",
+                "tenant": null,
+                "loss": 100,
+                "condition": 500
+              }
+            ],
+            "visible_to": [
+              "ana",
+              "beto",
+              "dani",
+              "joao"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "perception",
+            "agent": "ana",
+            "event_id": "disasters_fire_10",
+            "source": "direct",
+            "speaker": null,
+            "text": "A fire struck the town (severity 2/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "beto",
+            "event_id": "disasters_fire_10",
+            "source": "direct",
+            "speaker": null,
+            "text": "A fire struck the town (severity 2/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "dani",
+            "event_id": "disasters_fire_10",
+            "source": "direct",
+            "speaker": null,
+            "text": "A fire struck the town (severity 2/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "joao",
+            "event_id": "disasters_fire_10",
+            "source": "direct",
+            "speaker": null,
+            "text": "A fire struck the town (severity 2/3)."
+          },
+          {
+            "type": "transfer",
+            "from": "ana",
+            "to": "joao",
+            "amount": 100,
+            "up_to": true,
+            "event_id": "disasters_fire_10_repair_hut"
+          },
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "disasters_fire_10_hut_ana",
+            "kind": "episodic",
+            "text": "The fire damaged Ana's hut; repairs cost up to 100 units.",
+            "source": "direct",
+            "evidence": [
+              "disasters_fire_10"
+            ],
+            "importance": 800,
+            "affect": 600,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "ana",
+            "appraisal": "grief",
+            "intensity": 300,
+            "source_memory_id": "disasters_fire_10_hut_ana"
+          },
+          {
+            "type": "memory",
+            "agent": "joao",
+            "memory_id": "disasters_fire_10_joao",
+            "kind": "episodic",
+            "text": "I was called to repair the damage of the fire.",
+            "source": "direct",
+            "evidence": [
+              "disasters_fire_10"
+            ],
+            "importance": 500,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "transfer",
+            "from": "beto",
+            "to": "ana",
+            "amount": 15,
+            "up_to": true,
+            "event_id": "disasters_fire_10_aid_beto"
+          },
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "disasters_fire_10_aid_beto_beto",
+            "kind": "episodic",
+            "text": "I sent ana up to 15 units after the fire.",
+            "source": "direct",
+            "evidence": [
+              "disasters_fire_10"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "disasters_fire_10_aid_beto_ana",
+            "kind": "episodic",
+            "text": "beto sent me up to 15 units after the fire.",
+            "source": "direct",
+            "evidence": [
+              "disasters_fire_10"
+            ],
+            "importance": 700,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "ana",
+            "target": "beto",
+            "trust": 80,
+            "affection": 60,
+            "attraction": 0,
+            "evidence_memory_id": "disasters_fire_10_aid_beto_ana"
+          },
+          {
+            "type": "emotion",
+            "agent": "ana",
+            "appraisal": "gift",
+            "intensity": 300,
+            "source_memory_id": "disasters_fire_10_aid_beto_ana"
+          },
+          {
+            "type": "transfer",
+            "from": "dani",
+            "to": "ana",
+            "amount": 15,
+            "up_to": true,
+            "event_id": "disasters_fire_10_aid_dani"
+          },
+          {
+            "type": "memory",
+            "agent": "dani",
+            "memory_id": "disasters_fire_10_aid_dani_dani",
+            "kind": "episodic",
+            "text": "I sent ana up to 15 units after the fire.",
+            "source": "direct",
+            "evidence": [
+              "disasters_fire_10"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "disasters_fire_10_aid_dani_ana",
+            "kind": "episodic",
+            "text": "dani sent me up to 15 units after the fire.",
+            "source": "direct",
+            "evidence": [
+              "disasters_fire_10"
+            ],
+            "importance": 700,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "ana",
+            "target": "dani",
+            "trust": 80,
+            "affection": 60,
+            "attraction": 0,
+            "evidence_memory_id": "disasters_fire_10_aid_dani_ana"
+          },
+          {
+            "type": "emotion",
+            "agent": "ana",
+            "appraisal": "gift",
+            "intensity": 300,
+            "source_memory_id": "disasters_fire_10_aid_dani_ana"
+          },
+          {
+            "type": "transfer",
+            "from": "joao",
+            "to": "ana",
+            "amount": 15,
+            "up_to": true,
+            "event_id": "disasters_fire_10_aid_joao"
+          },
+          {
+            "type": "memory",
+            "agent": "joao",
+            "memory_id": "disasters_fire_10_aid_joao_joao",
+            "kind": "episodic",
+            "text": "I sent ana up to 15 units after the fire.",
+            "source": "direct",
+            "evidence": [
+              "disasters_fire_10"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "disasters_fire_10_aid_joao_ana",
+            "kind": "episodic",
+            "text": "joao sent me up to 15 units after the fire.",
+            "source": "direct",
+            "evidence": [
+              "disasters_fire_10"
+            ],
+            "importance": 700,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "ana",
+            "target": "joao",
+            "trust": 80,
+            "affection": 60,
+            "attraction": 0,
+            "evidence_memory_id": "disasters_fire_10_aid_joao_ana"
+          },
+          {
+            "type": "emotion",
+            "agent": "ana",
+            "appraisal": "gift",
+            "intensity": 300,
+            "source_memory_id": "disasters_fire_10_aid_joao_ana"
+          }
+        ]
+      }
+    },
+    {
+      "name": "forced strike with severity, builder owns a site",
+      "state": {
+        "aid_given": 0,
+        "sites": [
+          {
+            "property_id": "barn",
+            "zone": "hill",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "hut",
+            "zone": "shore",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "room",
+            "zone": "village",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "shop",
+            "zone": "shore",
+            "condition": 1000,
+            "damage_total": 0
+          }
+        ],
+        "strikes": [],
+        "warnings": []
+      },
+      "ctx": {
+        "tick": 14,
+        "ticks_per_day": 4,
+        "seed": 41,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "joao",
+            "balance": 200,
+            "active": true
+          }
+        ],
+        "properties": [
+          {
+            "property_id": "chapel",
+            "title": "Chapel",
+            "owner_id": "dani",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "hut",
+            "title": "Ana's hut",
+            "owner_id": "joao",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "room",
+            "title": "Beto's room",
+            "owner_id": "beto",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "shop",
+            "title": "Beto's shop",
+            "owner_id": "beto",
+            "tenant_id": "caio",
+            "rent": 5,
+            "rent_every": 2,
+            "rent_started_tick": 1
+          }
+        ]
+      },
+      "event": {
+        "tick": 14,
+        "id": "quake1",
+        "kind": "disasters.strike",
+        "hazard": "flood",
+        "severity": 3
+      },
+      "expect": {
+        "state": {
+          "aid_given": 30,
+          "sites": [
+            {
+              "property_id": "barn",
+              "zone": "hill",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "hut",
+              "zone": "shore",
+              "condition": 250,
+              "damage_total": 90
+            },
+            {
+              "property_id": "room",
+              "zone": "village",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "shop",
+              "zone": "shore",
+              "condition": 250,
+              "damage_total": 90
+            }
+          ],
+          "strikes": [
+            {
+              "hazard": "flood",
+              "tick": 14,
+              "severity": 3,
+              "warned": false,
+              "sites": [
+                "hut",
+                "shop"
+              ]
+            }
+          ],
+          "warnings": []
+        },
+        "events": [
+          {
+            "id": "quake1_damage",
+            "kind": "disasters.struck",
+            "tick": 14,
+            "hazard": "flood",
+            "severity": 3,
+            "warned": false,
+            "damage": [
+              {
+                "property_id": "hut",
+                "owner": "joao",
+                "tenant": null,
+                "loss": 90,
+                "condition": 250
+              },
+              {
+                "property_id": "shop",
+                "owner": "beto",
+                "tenant": "caio",
+                "loss": 90,
+                "condition": 250
+              }
+            ],
+            "visible_to": [
+              "ana",
+              "beto",
+              "caio",
+              "dani",
+              "joao"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "perception",
+            "agent": "ana",
+            "event_id": "quake1_damage",
+            "source": "direct",
+            "speaker": null,
+            "text": "A flood struck the town (severity 3/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "beto",
+            "event_id": "quake1_damage",
+            "source": "direct",
+            "speaker": null,
+            "text": "A flood struck the town (severity 3/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "caio",
+            "event_id": "quake1_damage",
+            "source": "direct",
+            "speaker": null,
+            "text": "A flood struck the town (severity 3/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "dani",
+            "event_id": "quake1_damage",
+            "source": "direct",
+            "speaker": null,
+            "text": "A flood struck the town (severity 3/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "joao",
+            "event_id": "quake1_damage",
+            "source": "direct",
+            "speaker": null,
+            "text": "A flood struck the town (severity 3/3)."
+          },
+          {
+            "type": "memory",
+            "agent": "joao",
+            "memory_id": "quake1_damage_hut_joao",
+            "kind": "episodic",
+            "text": "The flood damaged Ana's hut; repairs cost up to 90 units.",
+            "source": "direct",
+            "evidence": [
+              "quake1_damage"
+            ],
+            "importance": 900,
+            "affect": 600,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "joao",
+            "appraisal": "grief",
+            "intensity": 450,
+            "source_memory_id": "quake1_damage_hut_joao"
+          },
+          {
+            "type": "transfer",
+            "from": "beto",
+            "to": "joao",
+            "amount": 90,
+            "up_to": true,
+            "event_id": "quake1_damage_repair_shop"
+          },
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "quake1_damage_shop_beto",
+            "kind": "episodic",
+            "text": "The flood damaged Beto's shop; repairs cost up to 90 units.",
+            "source": "direct",
+            "evidence": [
+              "quake1_damage"
+            ],
+            "importance": 900,
+            "affect": 600,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "beto",
+            "appraisal": "grief",
+            "intensity": 450,
+            "source_memory_id": "quake1_damage_shop_beto"
+          },
+          {
+            "type": "memory",
+            "agent": "caio",
+            "memory_id": "quake1_damage_shop_caio",
+            "kind": "episodic",
+            "text": "The flood damaged Beto's shop, where I live.",
+            "source": "direct",
+            "evidence": [
+              "quake1_damage"
+            ],
+            "importance": 800,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "caio",
+            "appraisal": "grief",
+            "intensity": 300,
+            "source_memory_id": "quake1_damage_shop_caio"
+          },
+          {
+            "type": "memory",
+            "agent": "joao",
+            "memory_id": "quake1_damage_joao",
+            "kind": "episodic",
+            "text": "I was called to repair the damage of the flood.",
+            "source": "direct",
+            "evidence": [
+              "quake1_damage"
+            ],
+            "importance": 500,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "transfer",
+            "from": "ana",
+            "to": "beto",
+            "amount": 15,
+            "up_to": true,
+            "event_id": "quake1_damage_aid_ana"
+          },
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "quake1_damage_aid_ana_ana",
+            "kind": "episodic",
+            "text": "I sent beto up to 15 units after the flood.",
+            "source": "direct",
+            "evidence": [
+              "quake1_damage"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "quake1_damage_aid_ana_beto",
+            "kind": "episodic",
+            "text": "ana sent me up to 15 units after the flood.",
+            "source": "direct",
+            "evidence": [
+              "quake1_damage"
+            ],
+            "importance": 700,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "beto",
+            "target": "ana",
+            "trust": 80,
+            "affection": 60,
+            "attraction": 0,
+            "evidence_memory_id": "quake1_damage_aid_ana_beto"
+          },
+          {
+            "type": "emotion",
+            "agent": "beto",
+            "appraisal": "gift",
+            "intensity": 300,
+            "source_memory_id": "quake1_damage_aid_ana_beto"
+          },
+          {
+            "type": "transfer",
+            "from": "dani",
+            "to": "beto",
+            "amount": 15,
+            "up_to": true,
+            "event_id": "quake1_damage_aid_dani"
+          },
+          {
+            "type": "memory",
+            "agent": "dani",
+            "memory_id": "quake1_damage_aid_dani_dani",
+            "kind": "episodic",
+            "text": "I sent beto up to 15 units after the flood.",
+            "source": "direct",
+            "evidence": [
+              "quake1_damage"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "quake1_damage_aid_dani_beto",
+            "kind": "episodic",
+            "text": "dani sent me up to 15 units after the flood.",
+            "source": "direct",
+            "evidence": [
+              "quake1_damage"
+            ],
+            "importance": 700,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "beto",
+            "target": "dani",
+            "trust": 80,
+            "affection": 60,
+            "attraction": 0,
+            "evidence_memory_id": "quake1_damage_aid_dani_beto"
+          },
+          {
+            "type": "emotion",
+            "agent": "beto",
+            "appraisal": "gift",
+            "intensity": 300,
+            "source_memory_id": "quake1_damage_aid_dani_beto"
+          }
+        ]
+      }
+    },
+    {
+      "name": "forced fire with a drawn severity",
+      "state": {
+        "aid_given": 0,
+        "sites": [
+          {
+            "property_id": "barn",
+            "zone": "hill",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "hut",
+            "zone": "shore",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "room",
+            "zone": "village",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "shop",
+            "zone": "shore",
+            "condition": 1000,
+            "damage_total": 0
+          }
+        ],
+        "strikes": [],
+        "warnings": []
+      },
+      "ctx": {
+        "tick": 14,
+        "ticks_per_day": 4,
+        "seed": 41,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "joao",
+            "balance": 200,
+            "active": true
+          }
+        ],
+        "properties": [
+          {
+            "property_id": "chapel",
+            "title": "Chapel",
+            "owner_id": "dani",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "hut",
+            "title": "Ana's hut",
+            "owner_id": "ana",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "room",
+            "title": "Beto's room",
+            "owner_id": "beto",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "shop",
+            "title": "Beto's shop",
+            "owner_id": "beto",
+            "tenant_id": "caio",
+            "rent": 5,
+            "rent_every": 2,
+            "rent_started_tick": 1
+          }
+        ]
+      },
+      "event": {
+        "tick": 14,
+        "id": "spark",
+        "kind": "disasters.strike",
+        "hazard": "fire"
+      },
+      "expect": {
+        "state": {
+          "aid_given": 45,
+          "sites": [
+            {
+              "property_id": "barn",
+              "zone": "hill",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "hut",
+              "zone": "shore",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "room",
+              "zone": "village",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "shop",
+              "zone": "shore",
+              "condition": 750,
+              "damage_total": 50
+            }
+          ],
+          "strikes": [
+            {
+              "hazard": "fire",
+              "tick": 14,
+              "severity": 1,
+              "warned": false,
+              "sites": [
+                "shop"
+              ]
+            }
+          ],
+          "warnings": []
+        },
+        "events": [
+          {
+            "id": "spark_damage",
+            "kind": "disasters.struck",
+            "tick": 14,
+            "hazard": "fire",
+            "severity": 1,
+            "warned": false,
+            "damage": [
+              {
+                "property_id": "shop",
+                "owner": "beto",
+                "tenant": "caio",
+                "loss": 50,
+                "condition": 750
+              }
+            ],
+            "visible_to": [
+              "ana",
+              "beto",
+              "caio",
+              "dani",
+              "joao"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "perception",
+            "agent": "ana",
+            "event_id": "spark_damage",
+            "source": "direct",
+            "speaker": null,
+            "text": "A fire struck the town (severity 1/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "beto",
+            "event_id": "spark_damage",
+            "source": "direct",
+            "speaker": null,
+            "text": "A fire struck the town (severity 1/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "caio",
+            "event_id": "spark_damage",
+            "source": "direct",
+            "speaker": null,
+            "text": "A fire struck the town (severity 1/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "dani",
+            "event_id": "spark_damage",
+            "source": "direct",
+            "speaker": null,
+            "text": "A fire struck the town (severity 1/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "joao",
+            "event_id": "spark_damage",
+            "source": "direct",
+            "speaker": null,
+            "text": "A fire struck the town (severity 1/3)."
+          },
+          {
+            "type": "transfer",
+            "from": "beto",
+            "to": "joao",
+            "amount": 50,
+            "up_to": true,
+            "event_id": "spark_damage_repair_shop"
+          },
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "spark_damage_shop_beto",
+            "kind": "episodic",
+            "text": "The fire damaged Beto's shop; repairs cost up to 50 units.",
+            "source": "direct",
+            "evidence": [
+              "spark_damage"
+            ],
+            "importance": 700,
+            "affect": 600,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "beto",
+            "appraisal": "grief",
+            "intensity": 150,
+            "source_memory_id": "spark_damage_shop_beto"
+          },
+          {
+            "type": "memory",
+            "agent": "caio",
+            "memory_id": "spark_damage_shop_caio",
+            "kind": "episodic",
+            "text": "The fire damaged Beto's shop, where I live.",
+            "source": "direct",
+            "evidence": [
+              "spark_damage"
+            ],
+            "importance": 600,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "caio",
+            "appraisal": "grief",
+            "intensity": 100,
+            "source_memory_id": "spark_damage_shop_caio"
+          },
+          {
+            "type": "memory",
+            "agent": "joao",
+            "memory_id": "spark_damage_joao",
+            "kind": "episodic",
+            "text": "I was called to repair the damage of the fire.",
+            "source": "direct",
+            "evidence": [
+              "spark_damage"
+            ],
+            "importance": 500,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "transfer",
+            "from": "ana",
+            "to": "beto",
+            "amount": 15,
+            "up_to": true,
+            "event_id": "spark_damage_aid_ana"
+          },
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "spark_damage_aid_ana_ana",
+            "kind": "episodic",
+            "text": "I sent beto up to 15 units after the fire.",
+            "source": "direct",
+            "evidence": [
+              "spark_damage"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "spark_damage_aid_ana_beto",
+            "kind": "episodic",
+            "text": "ana sent me up to 15 units after the fire.",
+            "source": "direct",
+            "evidence": [
+              "spark_damage"
+            ],
+            "importance": 700,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "beto",
+            "target": "ana",
+            "trust": 80,
+            "affection": 60,
+            "attraction": 0,
+            "evidence_memory_id": "spark_damage_aid_ana_beto"
+          },
+          {
+            "type": "emotion",
+            "agent": "beto",
+            "appraisal": "gift",
+            "intensity": 300,
+            "source_memory_id": "spark_damage_aid_ana_beto"
+          },
+          {
+            "type": "transfer",
+            "from": "dani",
+            "to": "beto",
+            "amount": 15,
+            "up_to": true,
+            "event_id": "spark_damage_aid_dani"
+          },
+          {
+            "type": "memory",
+            "agent": "dani",
+            "memory_id": "spark_damage_aid_dani_dani",
+            "kind": "episodic",
+            "text": "I sent beto up to 15 units after the fire.",
+            "source": "direct",
+            "evidence": [
+              "spark_damage"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "spark_damage_aid_dani_beto",
+            "kind": "episodic",
+            "text": "dani sent me up to 15 units after the fire.",
+            "source": "direct",
+            "evidence": [
+              "spark_damage"
+            ],
+            "importance": 700,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "beto",
+            "target": "dani",
+            "trust": 80,
+            "affection": 60,
+            "attraction": 0,
+            "evidence_memory_id": "spark_damage_aid_dani_beto"
+          },
+          {
+            "type": "emotion",
+            "agent": "beto",
+            "appraisal": "gift",
+            "intensity": 300,
+            "source_memory_id": "spark_damage_aid_dani_beto"
+          },
+          {
+            "type": "transfer",
+            "from": "joao",
+            "to": "beto",
+            "amount": 15,
+            "up_to": true,
+            "event_id": "spark_damage_aid_joao"
+          },
+          {
+            "type": "memory",
+            "agent": "joao",
+            "memory_id": "spark_damage_aid_joao_joao",
+            "kind": "episodic",
+            "text": "I sent beto up to 15 units after the fire.",
+            "source": "direct",
+            "evidence": [
+              "spark_damage"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "spark_damage_aid_joao_beto",
+            "kind": "episodic",
+            "text": "joao sent me up to 15 units after the fire.",
+            "source": "direct",
+            "evidence": [
+              "spark_damage"
+            ],
+            "importance": 700,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "beto",
+            "target": "joao",
+            "trust": 80,
+            "affection": 60,
+            "attraction": 0,
+            "evidence_memory_id": "spark_damage_aid_joao_beto"
+          },
+          {
+            "type": "emotion",
+            "agent": "beto",
+            "appraisal": "gift",
+            "intensity": 300,
+            "source_memory_id": "spark_damage_aid_joao_beto"
+          }
+        ]
+      }
+    },
+    {
+      "name": "aid between neighbours",
+      "state": {
+        "aid_given": 15,
+        "sites": [
+          {
+            "property_id": "barn",
+            "zone": "hill",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "hut",
+            "zone": "shore",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "room",
+            "zone": "village",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "shop",
+            "zone": "shore",
+            "condition": 1000,
+            "damage_total": 0
+          }
+        ],
+        "strikes": [],
+        "warnings": []
+      },
+      "ctx": {
+        "tick": 14,
+        "ticks_per_day": 4,
+        "seed": 41,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "joao",
+            "balance": 200,
+            "active": true
+          }
+        ],
+        "properties": [
+          {
+            "property_id": "chapel",
+            "title": "Chapel",
+            "owner_id": "dani",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "hut",
+            "title": "Ana's hut",
+            "owner_id": "ana",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "room",
+            "title": "Beto's room",
+            "owner_id": "beto",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "shop",
+            "title": "Beto's shop",
+            "owner_id": "beto",
+            "tenant_id": "caio",
+            "rent": 5,
+            "rent_every": 2,
+            "rent_started_tick": 1
+          }
+        ]
+      },
+      "event": {
+        "tick": 14,
+        "id": "help",
+        "kind": "disasters.aid",
+        "from": "dani",
+        "to": "ana",
+        "amount": 25
+      },
+      "expect": {
+        "state": {
+          "aid_given": 40,
+          "sites": [
+            {
+              "property_id": "barn",
+              "zone": "hill",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "hut",
+              "zone": "shore",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "room",
+              "zone": "village",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "shop",
+              "zone": "shore",
+              "condition": 1000,
+              "damage_total": 0
+            }
+          ],
+          "strikes": [],
+          "warnings": []
+        },
+        "events": [],
+        "effects": [
+          {
+            "type": "transfer",
+            "from": "dani",
+            "to": "ana",
+            "amount": 25,
+            "up_to": true,
+            "event_id": "help_transfer"
+          },
+          {
+            "type": "memory",
+            "agent": "dani",
+            "memory_id": "help_dani",
+            "kind": "episodic",
+            "text": "I gave ana up to 25 units to help them recover.",
+            "source": "direct",
+            "evidence": [
+              "help"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "help_ana",
+            "kind": "episodic",
+            "text": "dani gave me up to 25 units to help me recover.",
+            "source": "direct",
+            "evidence": [
+              "help"
+            ],
+            "importance": 700,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "ana",
+            "target": "dani",
+            "trust": 80,
+            "affection": 60,
+            "attraction": 0,
+            "evidence_memory_id": "help_ana"
+          },
+          {
+            "type": "emotion",
+            "agent": "ana",
+            "appraisal": "gift",
+            "intensity": 400,
+            "source_memory_id": "help_ana"
+          }
+        ]
+      }
+    },
+    {
+      "name": "aid from an inactive resident",
+      "state": {
+        "aid_given": 0,
+        "sites": [
+          {
+            "property_id": "barn",
+            "zone": "hill",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "hut",
+            "zone": "shore",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "room",
+            "zone": "village",
+            "condition": 1000,
+            "damage_total": 0
+          },
+          {
+            "property_id": "shop",
+            "zone": "shore",
+            "condition": 1000,
+            "damage_total": 0
+          }
+        ],
+        "strikes": [],
+        "warnings": []
+      },
+      "ctx": {
+        "tick": 14,
+        "ticks_per_day": 4,
+        "seed": 41,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 200,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 200,
+            "active": false
+          },
+          {
+            "agent_id": "joao",
+            "balance": 200,
+            "active": true
+          }
+        ],
+        "properties": [
+          {
+            "property_id": "chapel",
+            "title": "Chapel",
+            "owner_id": "dani",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "hut",
+            "title": "Ana's hut",
+            "owner_id": "ana",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "room",
+            "title": "Beto's room",
+            "owner_id": "beto",
+            "tenant_id": null,
+            "rent": 0,
+            "rent_every": 1,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "shop",
+            "title": "Beto's shop",
+            "owner_id": "beto",
+            "tenant_id": "caio",
+            "rent": 5,
+            "rent_every": 2,
+            "rent_started_tick": 1
+          }
+        ]
+      },
+      "event": {
+        "tick": 14,
+        "id": "help",
+        "kind": "disasters.aid",
+        "from": "dani",
+        "to": "ana",
+        "amount": 25
+      },
+      "expect": {
+        "state": {
+          "aid_given": 0,
+          "sites": [
+            {
+              "property_id": "barn",
+              "zone": "hill",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "hut",
+              "zone": "shore",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "room",
+              "zone": "village",
+              "condition": 1000,
+              "damage_total": 0
+            },
+            {
+              "property_id": "shop",
+              "zone": "shore",
+              "condition": 1000,
+              "damage_total": 0
+            }
+          ],
+          "strikes": [],
+          "warnings": []
+        },
+        "events": [],
+        "effects": []
+      }
+    }
+  ]
+}

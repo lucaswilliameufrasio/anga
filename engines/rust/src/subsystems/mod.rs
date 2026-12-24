@@ -23,6 +23,7 @@ macro_rules! register {
 }
 
 register! {
+    disasters => disasters::Disasters,
     education => education::Education,
     health => health::Health,
     residency => residency::Residency,
