@@ -306,6 +306,12 @@ Full contract in [subsystems.md](subsystems.md).
   subsystem closed a loan; a scripted `repay`/`overdue` of a closed loan is
   recorded and perceived with no other effect. Existing scenarios keep their
   digests. `database/subsystems.sql` widens the appraisal check for `grief`.
+- `family` ([society-family.md](society-family.md)): scripted kinds
+  `family.partner {a, b, household?}`, `family.separate {a, b}`,
+  `family.birth {child, parents, household?}` (activates a pre-declared
+  inactive resident) and `family.death {agent}`; derived `family.death`,
+  `family.estate`, `family.shortfall` and `family.transfer`. Event IDs are
+  at most 96 characters (`422`); a second birth or death is a `409`.
 
 ### Phase 7: model providers, structured responses and cassettes
 

@@ -24,6 +24,7 @@ macro_rules! register {
 
 register! {
     education => education::Education,
+    family => family::Family,
     residency => residency::Residency,
 }
 
