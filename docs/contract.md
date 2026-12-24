@@ -122,8 +122,8 @@ are in [cognition.md](cognition.md).
   null.
 - `POST /runs/{run_id}/emotions/appraise` takes
   `{version,run_id,agent_id,tick,appraisal,intensity,source_memory_id,ticks_per_day}`
-  where `appraisal` is `repayment`, `default`, `betrayal`, `gift`, `insult` or
-  `apology`, `intensity` is finite in `[0,1]`, `source_memory_id` must belong to
+  where `appraisal` is `repayment`, `default`, `betrayal`, `gift`, `insult`,
+  `apology` or `grief` (Phase 16), `intensity` is finite in `[0,1]`, `source_memory_id` must belong to
   the agent (`409`), and `ticks_per_day` defaults to 1. The response contains
   the appraisal event and resulting `valence`, `arousal`, `label` and
   `source_memory_id`; identical retries are idempotent and conflicts/out-of-order
@@ -295,6 +295,17 @@ Full contract in [subsystems.md](subsystems.md).
 - Pure behaviour is pinned by `packages/fixtures/subsystems/<name>.json` and
   `packages/fixtures/subsystem-rng.json`, checked by both engines.
 - BFF: participant snapshots omit `subsystems`.
+- Same-tick composition ([composition.md](composition.md)): a second belief
+  (agent, subject, predicate), relationship (agent, target) or emotion
+  (agent) write in the same tick — from subsystem effects or core events, in
+  any order — composes instead of failing; superseded contributions appear in
+  snapshots as `cognition_merges` (only when present). Subsystem contexts
+  add `jobs`, `properties` and open `loans`; effects add
+  `property_owner`, `property_tenant`, `loan_close` and `transfer` with
+  optional `up_to`/`event_id`. Snapshots add `loan_closures` only when a
+  subsystem closed a loan; a scripted `repay`/`overdue` of a closed loan is
+  recorded and perceived with no other effect. Existing scenarios keep their
+  digests. `database/subsystems.sql` widens the appraisal check for `grief`.
 
 ### Phase 7: model providers, structured responses and cassettes
 

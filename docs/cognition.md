@@ -26,7 +26,7 @@ is defined, appraisal uses neutral traits `0.5` for all five.
 `POST /runs/{run_id}/emotions/appraise` takes
 `{version,run_id,agent_id,tick,appraisal,intensity,source_memory_id,ticks_per_day}`
 with `appraisal` one of `repayment`, `default`, `betrayal`, `gift`, `insult`,
-`apology`; `intensity` in `[0,1]`; `source_memory_id` owned by the same agent
+`apology`, `grief`; `intensity` in `[0,1]`; `source_memory_id` owned by the same agent
 (`409` otherwise); and `ticks_per_day` defaulting to 1 (`1..1000000`). Base
 appraisal deltas `(valence, arousal)` are:
 
@@ -38,6 +38,7 @@ appraisal deltas `(valence, arousal)` are:
 | gift | +0.40 | +0.15 |
 | insult | -0.45 | +0.30 |
 | apology | +0.20 | -0.10 |
+| grief | -0.70 | +0.10 |
 
 At `tick`, the previous state is decayed by `2^(-elapsed_days/3)` where
 `elapsed_days = (tick - previous_tick) / ticks_per_day` (zero state when no

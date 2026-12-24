@@ -19,6 +19,9 @@ activity status). Reference scenario:
 | Pseudo-random helper | `subsystems/rng.py` | `subsystems/rng.rs` |
 | Subsystem modules | `subsystems/<name>.py` (`SUBSYSTEM = …`) | `subsystems/<name>.rs` (`impl Subsystem`) |
 | Core glue (DB, effects) | `anga_python/subsystem_runtime.py` | `src/subsystem_runtime.rs` |
+| Society view, economic effects | `anga_python/society_effects.py` | `src/society_effects.rs` |
+| Same-tick composition | `anga_python/cognition_merge.py` | `src/cognition_merge.rs` |
+| Test-only `probe` (env-gated) | `subsystems/probe.py` | `subsystems/probe.rs` |
 | Schema | `database/subsystems.sql` (idempotent, loaded by `local.py`) | same |
 
 ## Scenario declaration
@@ -70,6 +73,12 @@ clock or global state, never use floats and never mutate their inputs.
   rent, wage, world and earlier derived events);
 - `others`: states of the *other enabled* subsystems (by name);
 - `world`: the world state without clock, or `null`;
+- `jobs`, `properties`, `loans` (open loans only), sorted by ID — shapes in
+  [composition.md](composition.md#society-view-in-the-context):
+  `{job_id, employer_id, employee_id, wage, pay_every, started_tick,
+  ended_tick, status}`, `{property_id, title, owner_id, tenant_id, rent,
+  rent_every, rent_started_tick}`, `{loan_id, lender_id, borrower_id, amount,
+  due_tick, lent_tick, overdue}`;
 - `draw(key, bound)` / `chance(key, permille)`: the shared pseudo-random
   helper bound to the run seed and tick.
 
@@ -84,11 +93,14 @@ clock or global state, never use floats and never mutate their inputs.
   `perception` effects for that.
 - `effects`: applied in order, see below.
 
-Malformed outcomes (bad schema, unknown effect type, bad event shape) are a
-subsystem bug: `503`. Conflicts with run state (unknown agent, duplicate ID,
-missing evidence, insufficient funds, same-tick row, activity already in that
-status) are `409`. Either way the whole tick rolls back: nothing is written,
-the run stays at the previous tick and no checkpoint is created.
+Malformed outcomes (bad schema, unknown effect type, bad event shape, a
+non-object state) are a subsystem bug: `503`. Conflicts with run state
+(unknown agent or property, duplicate ID, missing evidence, insufficient funds
+without `up_to`, unknown loan, tenant = owner, activity already in that status)
+are `409`. Either way the whole tick rolls back: nothing is written, the run
+stays at the previous tick and no checkpoint is created; advancing again
+repeats the same answer. A second belief/relationship/emotion for the same key
+in the same tick is **not** a conflict: it composes (below).
 
 ### Generic effects
 
@@ -96,25 +108,48 @@ the run stays at the previous tick and no checkpoint is created.
 | --- | --- | --- |
 | `perception` | `agent`, `event_id`, `source` (`direct`/`reported`/`inferred`), `speaker?` (ID or null), `text?` | `perceptions` insert (duplicate agent+event `409`) |
 | `memory` | `agent`, `memory_id`, `kind` (`episodic`, `semantic`, `social`, `procedural`, `emotional`, `reflective`, `prospective`, `working`), `text`, `source`, `evidence` (1..100 unique event IDs the agent perceived, else `409`), `importance` and `affect` (`0..1000`), `pinned` (bool) | runtime memory creation (embedding included); duplicate `memory_id` `409` |
-| `transfer` | `from`, `to` (different), `amount` (`1..1e9`) | balance transfer (`409` if insufficient) |
-| `belief` | `agent`, `subject`, `predicate`, `value` (IDs), `confidence` (`0..1000`), `evidence_memory_id`, `settles_memory_id?` (memories the agent owns) | belief revision; same subject+predicate at this tick `409` |
-| `relationship` | `agent`, `target` (different), `trust`, `affection`, `attraction` (deltas `-1000..1000`), `evidence_memory_id` | relationship update; same pair at this tick `409` |
-| `emotion` | `agent`, `appraisal` (`repayment`, `default`, `betrayal`, `gift`, `insult`, `apology`), `intensity` (`0..1000`), `source_memory_id` | emotion appraisal; second emotion for the agent at this tick `409` |
+| `transfer` | `from`, `to` (different), `amount` (`1..1e9`), `up_to?` (bool, default false), `event_id?` (ID) | balance transfer (`409` if insufficient); with `up_to` moves `min(amount, balance)`, possibly 0; with `event_id` records `<name>.transfer {from, to, requested, amount}` |
+| `belief` | `agent`, `subject`, `predicate`, `value` (IDs), `confidence` (`0..1000`), `evidence_memory_id`, `settles_memory_id?` (memories the agent owns) | belief revision; a same-tick belief for subject+predicate is replaced (later wins) |
+| `relationship` | `agent`, `target` (different), `trust`, `affection`, `attraction` (deltas `-1000..1000`), `evidence_memory_id` | relationship update; deltas accumulate on a same-tick row |
+| `emotion` | `agent`, `appraisal` (`repayment`, `default`, `betrayal`, `gift`, `insult`, `apology`, `grief`), `intensity` (`0..1000`), `source_memory_id` | emotion appraisal; accumulates from a same-tick emotion |
 | `activity` | `agent`, `active` (bool) | central activity status (same status `409`) |
+| `property_owner` | `property_id`, `owner` | new owner; same owner no-op; a tenant who becomes owner is cleared; unknown property `409` |
+| `property_tenant` | `property_id`, `tenant` (ID or `null`) | sets the tenant (`rent_started_tick = tick`) or clears it; same tenant no-op; tenant = owner `409` |
+| `loan_close` | `loan_id`, `status` (`settled`/`cancelled`) | closes an open loan (no money moves); never lent `409`; already repaid/closed no-op |
+
+Same-tick composition (details and provenance in
+[composition.md](composition.md)): writes compose in application order —
+emotions accumulate from the same-tick valence/arousal with the usual
+clamping, relationship deltas accumulate on the same-tick row, a later belief
+replaces the same-tick belief. This holds between effects of one outcome,
+between subsystems, between event and step phases, and with core events
+(`lend`, `overdue`, `repay`) in either order. The row keeps the latest
+contribution; superseded ones go to `cognition_merges`.
+
+Stale balances: `ctx.agents` is captured when the hook is called (step: at the
+start of the phase), so use `up_to: true` for "pay what you can" transfers or
+whenever another effect or subsystem may already have moved the payer's money
+in this tick; a plain transfer the payer cannot afford fails the tick (`409`).
 
 Permille values are divided by 1000 for the existing float columns, exactly
 as the core does. Every agent in an effect must be a scenario resident.
 
 Is this enough for the planned subsystems? Yes, with these mappings:
 
-- **Death / departure**: `activity false` (plus `transfer` of the estate to
-  heirs, memories and an `emotion` such as `default`/`betrayal` for grief —
-  only the six appraisals above exist; add a new appraisal in both engines
-  first if grief needs its own decay).
+- **Death / departure**: `activity false`, `transfer` with `up_to` of the
+  estate (first to creditors in `ctx.loans` where the deceased is the
+  borrower, then `loan_close settled`, or `cancelled` for what cannot be
+  paid; then the rest to heirs), `property_owner` for each property in
+  `ctx.properties` they own, `property_tenant null` where they rented,
+  memories and a `grief` emotion for the bereaved (several bereavements in
+  one tick compose). Jobs end automatically on deactivation.
 - **Birth / arrival**: `activity true` on a resident pre-declared with
   `"active": false`. There is no way to create residents at runtime.
 - **Health, disasters**: subsystem state (health points per resident),
-  `transfer` for costs, `activity false` for death, memories/emotions.
+  `transfer` with `up_to` for costs, `activity false` for death,
+  memories/emotions (`grief`, `default`, `insult`…).
+- **Family, housing**: `property_tenant` to move a household in or out,
+  `property_owner` for inheritance or dowry, `relationship` deltas.
 - **Elections, reputation, religion, culture**: state for votes/scores,
   `belief` for opinions, `relationship` deltas, memories and perceptions.
 
@@ -151,7 +186,8 @@ one status row exists.
 2. Automatic rents, then wages.
 3. World step (world scenarios).
 4. `step` of every enabled subsystem in name order. All of them see the
-   subsystem states and event list captured at the start of this phase.
+   subsystem states, event list, balances, jobs, properties and loans
+   captured at the start of this phase (use `up_to` transfers).
 5. Memory maintenance, stream entry, checkpoint and digest.
 
 ### Deterministic pseudo-random helper
@@ -171,8 +207,9 @@ is checked by both engines.
   subsystem; `run_subsystem_settings(run_id, disabled jsonb)` exists iff the
   scenario declares subsystems.
 - Snapshots add `subsystems: {<name>: state}` only when the run has subsystem
-  states (and `agent_status`, see above). Digests of other scenarios are
-  unchanged.
+  states (and `agent_status`, see above), `cognition_merges` only when a
+  same-tick composition happened and `loan_closures` only when a loan was
+  closed. Digests of other scenarios are unchanged.
 - Forks and interventions inherit the disabled set from the parent and
   restore states and activity from the checkpoint. Everything survives an
   engine restart.
@@ -214,7 +251,11 @@ logic in new files; shared files get one line each.
    (sorted lists, integers only), scripted kinds and their fields, derived
    kinds, and which generic effects each hook returns. Pick effect IDs that
    cannot collide: `<event_id>_<agent>` for memories, `<name>_<what>_<tick>`
-   for step events.
+   for step events (and for `transfer` report `event_id`s). Use `up_to` for
+   any transfer that may exceed what the payer has when the effect is
+   applied, read `ctx.jobs`/`ctx.properties`/`ctx.loans` instead of
+   duplicating economic state, and rely on same-tick composition instead of
+   avoiding residents other subsystems touch.
 2. **Python module** `engines/python/src/anga_python/subsystems/<name>.py`:
    subclass `Subsystem`, set `name` and `event_kinds`, implement the hooks
    (raise `SubsystemError` for invalid input), end with
@@ -244,6 +285,11 @@ logic in new files; shared files get one line each.
    `verify_pairs(python_url, rust_url)`. It is discovered automatically; do
    not edit `local.py`. Cover enabled vs disabled, a fork digest, an
    intervention with a namespaced event and one conflict that rolls back.
+   To exercise generic effects without your subsystem, a check can use the
+   test-only `probe` subsystem (`probe.apply` returns its `effects`
+   verbatim; see [composition.md](composition.md)) on a scenario that
+   declares it, like `subsystem-probe`; it only resolves under
+   `local.py --test` (`ANGA_TEST_SUBSYSTEMS=1`).
 7. **Web**: add the scenario to `apps/web/src/lib/data/scenarios.ts`
    (`subsystems: ['<name>', …]`), optional presenter
    `apps/web/src/lib/subsystems/presenters/<name>.ts`, and PT-BR + EN keys in

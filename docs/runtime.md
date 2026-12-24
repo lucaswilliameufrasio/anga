@@ -187,7 +187,10 @@ when they leave. `POST /runs` accepts `disabled_subsystems` for a comparable
 control run. Snapshots add `subsystems` and `agent_status` only when
 present. The full contract, the `education`/`residency` reference
 subsystems and the add-a-subsystem checklist are in
-[subsystems.md](subsystems.md).
+[subsystems.md](subsystems.md). Two writes of the same belief, relationship
+or emotion in one tick compose (see [composition.md](composition.md)), so two
+subsystems or a subsystem and a core event touching the same resident never
+leave a run stuck; `up_to` transfers move only what the payer has.
 
 ## Checkpoints and state digest
 
