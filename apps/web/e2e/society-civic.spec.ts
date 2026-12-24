@@ -70,12 +70,12 @@ test('Harbor Vote: the market talk elects Lia and her fine becomes law', async (
 	await openLab(page, state);
 
 	// Disabled control: no election, the panel says why.
-	await newRun(page, 'Harbor Vote', 'pier_rally', ['Cívico']);
+	await newRun(page, 'Harbor Vote', 'pier-rally', ['Cívico']);
 	await expect(civics.locator('.status-chip')).toHaveText('desativado');
 	await runToEnd(page, 20);
 	await expect(civics).toContainText('Desativado neste run');
 
-	await newRun(page, 'Harbor Vote', 'market_talk');
+	await newRun(page, 'Harbor Vote', 'market-talk');
 	await expect(civics.locator('.status-chip')).toHaveText('ativo');
 	await runToEnd(page, 20);
 	await expect(civics).toContainText('No cargo');
@@ -114,7 +114,7 @@ test('Lantern Tide: open walks bring Noemi to the Lantern Path', async ({ page }
 	const { errors, state } = trackErrors(page);
 	const culture = page.locator('.subsystems-card [data-subsystem="culture"]');
 	await openLab(page, state);
-	await newRun(page, 'Lantern Tide', 'open_walks');
+	await newRun(page, 'Lantern Tide', 'open-walks');
 	await runToEnd(page, 20);
 	await expect(culture.locator('.status-chip')).toHaveText('ativo');
 	await expect(culture).toContainText('Fé · Caminho das Lanternas');

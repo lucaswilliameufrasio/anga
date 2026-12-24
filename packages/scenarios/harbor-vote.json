@@ -129,7 +129,7 @@
     }
   ],
   "branches": {
-    "pier_rally": [
+    "pier-rally": [
       {
         "tick": 7,
         "id": "tomas_rally",
@@ -140,7 +140,7 @@
         "visible_to": ["bruno", "cora", "ines", "tomas"]
       }
     ],
-    "market_talk": [
+    "market-talk": [
       {
         "tick": 7,
         "id": "lia_market",

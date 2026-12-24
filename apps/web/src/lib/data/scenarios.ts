@@ -105,8 +105,8 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
 		spatial: false,
 		seed: 21,
 		lastTick: 20,
-		branches: ['pier_rally', 'market_talk'],
-		defaultBranch: 'pier_rally',
+		branches: ['pier-rally', 'market-talk'],
+		defaultBranch: 'pier-rally',
 		responderAgentId: 'ines',
 		subsystems: ['civics'],
 		agents: [
@@ -143,8 +143,8 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
 		spatial: false,
 		seed: 44,
 		lastTick: 20,
-		branches: ['open_walks', 'kept_apart'],
-		defaultBranch: 'open_walks',
+		branches: ['open-walks', 'kept-apart'],
+		defaultBranch: 'open-walks',
 		responderAgentId: 'davi',
 		subsystems: ['culture'],
 		agents: [

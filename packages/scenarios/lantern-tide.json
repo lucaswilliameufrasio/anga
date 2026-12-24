@@ -91,7 +91,7 @@
     }
   ],
   "branches": {
-    "open_walks": [
+    "open-walks": [
       {
         "tick": 6,
         "id": "walk_open_1",
@@ -129,7 +129,7 @@
         "text": "Even Rosa joins the last open lantern walk."
       }
     ],
-    "kept_apart": [
+    "kept-apart": [
       {
         "tick": 6,
         "id": "walk_closed_1",

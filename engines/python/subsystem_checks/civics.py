@@ -47,7 +47,7 @@ def law(event_id: str, tick: int, proposer: str, rule: str, value: int, **extra)
 
 def verify(url: str) -> dict[str, Any]:
     parity: dict[str, Any] = {}
-    pier = create(url, "hv-pier", SCENARIO, "pier_rally")
+    pier = create(url, "hv-pier", SCENARIO, "pier-rally")
     check(pier["disabled_subsystems"] == [], f"pier view: {pier}")
     start = checkpoint(url, "hv-pier", 0)["snapshot"]
     check(
@@ -56,7 +56,7 @@ def verify(url: str) -> dict[str, Any]:
         f"initial civics state: {civics(start)}",
     )
     advance(url, "hv-pier", LAST)
-    create(url, "hv-market", SCENARIO, "market_talk")
+    create(url, "hv-market", SCENARIO, "market-talk")
     advance(url, "hv-market", LAST)
 
     tick3 = checkpoint(url, "hv-pier", 3)["snapshot"]
@@ -144,7 +144,7 @@ def verify(url: str) -> dict[str, Any]:
     parity["market20"] = m24
 
     # Disabled control: no elections, taxes or fines.
-    off = create(url, "hv-off", SCENARIO, "pier_rally", ["civics"])
+    off = create(url, "hv-off", SCENARIO, "pier-rally", ["civics"])
     check(off["disabled_subsystems"] == ["civics"], "disabled view")
     advance(url, "hv-off", LAST)
     o24 = checkpoint(url, "hv-off", LAST)
@@ -173,11 +173,11 @@ def verify(url: str) -> dict[str, Any]:
         checkpoint(url, "hv-pier-fork", LAST)["state_digest"] == p24["state_digest"],
         "fork replays to the same digest",
     )
-    fork(url, "hv-pier", "hv-switch", 6, "market_talk")
+    fork(url, "hv-pier", "hv-switch", 6, "market-talk")
     advance(url, "hv-switch", LAST)
     check(
         checkpoint(url, "hv-switch", LAST)["state_digest"] == m24["state_digest"],
-        "branch-changing fork converges on market_talk",
+        "branch-changing fork converges on market-talk",
     )
 
     # Interventions: the holder repeals the levy, a non-holder law fails.

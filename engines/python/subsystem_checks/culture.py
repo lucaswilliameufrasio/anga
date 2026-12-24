@@ -40,9 +40,9 @@ def gathering(event_id: str, tick: int, attendees: list[str], **extra):
 
 def verify(url: str) -> dict[str, Any]:
     parity: dict[str, Any] = {}
-    create(url, "lt-open", SCENARIO, "open_walks")
+    create(url, "lt-open", SCENARIO, "open-walks")
     advance(url, "lt-open", LAST)
-    create(url, "lt-apart", SCENARIO, "kept_apart")
+    create(url, "lt-apart", SCENARIO, "kept-apart")
     advance(url, "lt-apart", LAST)
     o20 = checkpoint(url, "lt-open", LAST)
     a20 = checkpoint(url, "lt-apart", LAST)
@@ -111,7 +111,7 @@ def verify(url: str) -> dict[str, Any]:
     parity["open20"] = o20
     parity["apart20"] = a20
 
-    off = create(url, "lt-off", SCENARIO, "open_walks", ["culture"])
+    off = create(url, "lt-off", SCENARIO, "open-walks", ["culture"])
     check(off["disabled_subsystems"] == ["culture"], "disabled view")
     advance(url, "lt-off", LAST)
     f20 = checkpoint(url, "lt-off", LAST)
@@ -130,11 +130,11 @@ def verify(url: str) -> dict[str, Any]:
         checkpoint(url, "lt-open-fork", LAST)["state_digest"] == o20["state_digest"],
         "fork replays to the same digest",
     )
-    fork(url, "lt-open", "lt-switch", 5, "kept_apart")
+    fork(url, "lt-open", "lt-switch", 5, "kept-apart")
     advance(url, "lt-switch", LAST)
     check(
         checkpoint(url, "lt-switch", LAST)["state_digest"] == a20["state_digest"],
-        "branch-changing fork converges on kept_apart",
+        "branch-changing fork converges on kept-apart",
     )
 
     # Intervention: Davi invites Noemi and Lia while the faiths keep apart.
