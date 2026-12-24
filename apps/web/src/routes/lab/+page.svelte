@@ -2960,6 +2960,8 @@
 		color: var(--muted);
 		margin-top: 2px;
 		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.run-tag {
