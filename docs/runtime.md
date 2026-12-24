@@ -192,6 +192,11 @@ or emotion in one tick compose (see [composition.md](composition.md)), so two
 subsystems or a subsystem and a core event touching the same resident never
 leave a run stuck; `up_to` transfers move only what the payer has.
 
+`tide-house` (branches `wedding` and `single`, last tick `24`) exercises the
+`family` subsystem: partnership, a birth, a natural death whose estate pays
+a loan and passes the house and savings to heirs, and shared household
+expenses. See [society-family.md](society-family.md).
+
 ## Checkpoints and state digest
 
 A checkpoint is written at creation (tick `0`) and after every processed tick

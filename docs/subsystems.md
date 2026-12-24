@@ -335,3 +335,8 @@ at tick 9), the `weekly` branch keeps lessons going (6 lessons) while
 `lapsed` closes the school at tick 15 (3 lessons) and lets skills fade; with
 `education` disabled both branches run the same economy and arrivals with no
 skill state.
+
+## Other subsystems
+
+- `family`: partnership, kinship, households, births, aging, death and
+  estates. See [society-family.md](society-family.md).
