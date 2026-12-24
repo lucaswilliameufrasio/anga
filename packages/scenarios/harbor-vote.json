@@ -1,0 +1,155 @@
+{
+  "version": 1,
+  "id": "harbor-vote",
+  "seed": 21,
+  "ticks_per_day": 4,
+  "last_tick": 20,
+  "agents": [
+    {
+      "id": "ines",
+      "balance": 400,
+      "persona": "Harbor clerk who keeps the public chest and counts the ballots."
+    },
+    {
+      "id": "tomas",
+      "balance": 500,
+      "persona": "Boatwright running for harbor warden on a tax to rebuild the pier."
+    },
+    {
+      "id": "lia",
+      "balance": 450,
+      "persona": "Net weaver running for harbor warden on a fine for dumping on the quay."
+    },
+    {
+      "id": "ada",
+      "balance": 600,
+      "persona": "Fish trader who likes a sturdy pier for her stall."
+    },
+    {
+      "id": "bruno",
+      "balance": 350,
+      "persona": "Young deckhand who leaves old nets on the quay."
+    },
+    {
+      "id": "cora",
+      "balance": 500,
+      "persona": "Ferry pilot, an old friend of Lia, undecided about the vote."
+    }
+  ],
+  "subsystems": {
+    "civics": {
+      "office": "warden",
+      "treasury": "ines",
+      "tax_rate": 50,
+      "tax_every": 4,
+      "fine": 15,
+      "campaign_gain": 120,
+      "trust_weight": 500,
+      "turnout_min": 300,
+      "leanings": [
+        { "voter": "ada", "candidate": "tomas", "support": 420 },
+        { "voter": "ada", "candidate": "lia", "support": 380 },
+        { "voter": "bruno", "candidate": "lia", "support": 450 },
+        { "voter": "bruno", "candidate": "tomas", "support": 250 },
+        { "voter": "cora", "candidate": "tomas", "support": 380 },
+        { "voter": "cora", "candidate": "lia", "support": 380 },
+        { "voter": "ines", "candidate": "tomas", "support": 400 },
+        { "voter": "ines", "candidate": "lia", "support": 400 }
+      ],
+      "ties": [
+        { "agent": "cora", "target": "lia", "trust": 100 },
+        { "agent": "ines", "target": "tomas", "trust": 100 },
+        { "agent": "ada", "target": "lia", "trust": 50 }
+      ]
+    }
+  },
+  "events": [
+    {
+      "tick": 1,
+      "id": "tomas_runs",
+      "kind": "civics.candidacy",
+      "agent": "tomas",
+      "rule": "tax_rate",
+      "value": 120,
+      "text": "Tomás runs for warden: a 12% levy to rebuild the pier."
+    },
+    {
+      "tick": 1,
+      "id": "lia_runs",
+      "kind": "civics.candidacy",
+      "agent": "lia",
+      "rule": "fine",
+      "value": 60,
+      "text": "Lia runs for warden: a fine of 60 for dumping on the quay."
+    },
+    {
+      "tick": 3,
+      "id": "tomas_dock_talk",
+      "kind": "civics.campaign",
+      "candidate": "tomas",
+      "audience": ["ada", "cora"],
+      "text": "Tomás shows Ada and Cora the rotten pier planks.",
+      "visible_to": ["ada", "cora", "tomas"]
+    },
+    {
+      "tick": 4,
+      "id": "lia_net_talk",
+      "kind": "civics.campaign",
+      "candidate": "lia",
+      "audience": ["bruno", "cora"],
+      "text": "Lia talks with Bruno and Cora about a clean quay.",
+      "visible_to": ["bruno", "cora", "lia"]
+    },
+    {
+      "tick": 6,
+      "id": "bruno_dumps_1",
+      "kind": "civics.offense",
+      "agent": "bruno",
+      "text": "Bruno leaves a pile of torn nets on the quay."
+    },
+    {
+      "tick": 10,
+      "id": "warden_vote",
+      "kind": "civics.election",
+      "text": "The quay votes for a harbor warden."
+    },
+    {
+      "tick": 13,
+      "id": "bruno_dumps_2",
+      "kind": "civics.offense",
+      "agent": "bruno",
+      "text": "Bruno leaves torn nets on the quay again."
+    },
+    {
+      "tick": 17,
+      "id": "bruno_dumps_3",
+      "kind": "civics.offense",
+      "agent": "bruno",
+      "text": "Bruno dumps an old crab pot by the ferry steps."
+    }
+  ],
+  "branches": {
+    "pier-rally": [
+      {
+        "tick": 7,
+        "id": "tomas_rally",
+        "kind": "civics.campaign",
+        "candidate": "tomas",
+        "audience": ["ines", "bruno", "cora"],
+        "text": "Tomás holds a rally on the broken pier.",
+        "visible_to": ["bruno", "cora", "ines", "tomas"]
+      }
+    ],
+    "market-talk": [
+      {
+        "tick": 7,
+        "id": "lia_market",
+        "kind": "civics.campaign",
+        "candidate": "lia",
+        "audience": ["ines", "ada"],
+        "text": "Lia walks the fish market talking about the dumped nets.",
+        "visible_to": ["ada", "ines", "lia"]
+      }
+    ]
+  }
+}

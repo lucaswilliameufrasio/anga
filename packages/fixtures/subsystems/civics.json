@@ -1,0 +1,4300 @@
+{
+  "subsystem": "civics",
+  "description": "Shared civics fixture: candidacies, campaigns weighted by trust, elections derived from support and trust with seeded tie-breaking, laws by the holder, fines and levies with up_to transfers.",
+  "scenario": {
+    "agents": [
+      "ada",
+      "bruno",
+      "cora",
+      "ines",
+      "lia",
+      "tomas"
+    ],
+    "ticks_per_day": 4,
+    "seed": 21,
+    "last_tick": 20
+  },
+  "config": {
+    "office": "warden",
+    "treasury": "ines",
+    "tax_rate": 50,
+    "tax_every": 4,
+    "fine": 15,
+    "campaign_gain": 120,
+    "trust_weight": 500,
+    "turnout_min": 300,
+    "leanings": [
+      {
+        "voter": "ada",
+        "candidate": "tomas",
+        "support": 420
+      },
+      {
+        "voter": "ada",
+        "candidate": "lia",
+        "support": 380
+      },
+      {
+        "voter": "bruno",
+        "candidate": "lia",
+        "support": 450
+      },
+      {
+        "voter": "bruno",
+        "candidate": "tomas",
+        "support": 250
+      },
+      {
+        "voter": "cora",
+        "candidate": "tomas",
+        "support": 380
+      },
+      {
+        "voter": "cora",
+        "candidate": "lia",
+        "support": 380
+      },
+      {
+        "voter": "ines",
+        "candidate": "tomas",
+        "support": 400
+      },
+      {
+        "voter": "ines",
+        "candidate": "lia",
+        "support": 400
+      }
+    ],
+    "ties": [
+      {
+        "agent": "cora",
+        "target": "lia",
+        "trust": 100
+      },
+      {
+        "agent": "ines",
+        "target": "tomas",
+        "trust": 100
+      },
+      {
+        "agent": "ada",
+        "target": "lia",
+        "trust": 50
+      }
+    ]
+  },
+  "config_cases": [
+    {
+      "name": "scenario config",
+      "valid": true
+    },
+    {
+      "name": "defaults only",
+      "replace": {
+        "treasury": "ines"
+      },
+      "valid": true
+    },
+    {
+      "name": "missing treasury",
+      "remove": [
+        [
+          "treasury"
+        ]
+      ],
+      "valid": false
+    },
+    {
+      "name": "unknown treasury",
+      "set": [
+        {
+          "path": [
+            "treasury"
+          ],
+          "value": "ghost"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "unknown holder",
+      "set": [
+        {
+          "path": [
+            "holder"
+          ],
+          "value": "ghost"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "null holder",
+      "set": [
+        {
+          "path": [
+            "holder"
+          ],
+          "value": null
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "long office",
+      "set": [
+        {
+          "path": [
+            "office"
+          ],
+          "value": "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "office with space",
+      "set": [
+        {
+          "path": [
+            "office"
+          ],
+          "value": "harbor warden"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "tax too high",
+      "set": [
+        {
+          "path": [
+            "tax_rate"
+          ],
+          "value": 501
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "tax every zero",
+      "set": [
+        {
+          "path": [
+            "tax_every"
+          ],
+          "value": 0
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "float fine",
+      "set": [
+        {
+          "path": [
+            "fine"
+          ],
+          "value": 1.5
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "self leaning",
+      "set": [
+        {
+          "path": [
+            "leanings",
+            0,
+            "candidate"
+          ],
+          "value": "ada"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "duplicate leaning",
+      "set": [
+        {
+          "path": [
+            "leanings",
+            1
+          ],
+          "value": {
+            "voter": "ada",
+            "candidate": "tomas",
+            "support": 1
+          }
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "leaning above range",
+      "set": [
+        {
+          "path": [
+            "leanings",
+            0,
+            "support"
+          ],
+          "value": 1001
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "negative trust",
+      "set": [
+        {
+          "path": [
+            "ties",
+            0,
+            "trust"
+          ],
+          "value": -1000
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "trust below range",
+      "set": [
+        {
+          "path": [
+            "ties",
+            0,
+            "trust"
+          ],
+          "value": -1001
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "tie extra key",
+      "set": [
+        {
+          "path": [
+            "ties",
+            0,
+            "note"
+          ],
+          "value": 1
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "unknown key",
+      "set": [
+        {
+          "path": [
+            "mayor"
+          ],
+          "value": "lia"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "not an object",
+      "replace": [],
+      "valid": false
+    }
+  ],
+  "event_cases": [
+    {
+      "name": "candidacy with platform",
+      "event": {
+        "tick": 1,
+        "id": "c",
+        "kind": "civics.candidacy",
+        "agent": "lia",
+        "rule": "fine",
+        "value": 60
+      },
+      "valid": true
+    },
+    {
+      "name": "candidacy without platform",
+      "event": {
+        "tick": 1,
+        "id": "c",
+        "kind": "civics.candidacy",
+        "agent": "ada"
+      },
+      "valid": true
+    },
+    {
+      "name": "candidacy value without rule",
+      "event": {
+        "tick": 1,
+        "id": "c",
+        "kind": "civics.candidacy",
+        "agent": "ada",
+        "value": 3
+      },
+      "valid": false
+    },
+    {
+      "name": "candidacy unknown rule",
+      "event": {
+        "tick": 1,
+        "id": "c",
+        "kind": "civics.candidacy",
+        "agent": "ada",
+        "rule": "curfew",
+        "value": 3
+      },
+      "valid": false
+    },
+    {
+      "name": "candidacy rule out of range",
+      "event": {
+        "tick": 1,
+        "id": "c",
+        "kind": "civics.candidacy",
+        "agent": "ada",
+        "rule": "tax_rate",
+        "value": 900
+      },
+      "valid": false
+    },
+    {
+      "name": "candidacy hidden from candidate",
+      "event": {
+        "tick": 1,
+        "id": "c",
+        "kind": "civics.candidacy",
+        "agent": "ada",
+        "visible_to": [
+          "lia"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "campaign",
+      "event": {
+        "tick": 3,
+        "id": "k",
+        "kind": "civics.campaign",
+        "candidate": "tomas",
+        "audience": [
+          "ada",
+          "cora"
+        ],
+        "visible_to": [
+          "ada",
+          "cora",
+          "tomas"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "campaign to self",
+      "event": {
+        "tick": 3,
+        "id": "k",
+        "kind": "civics.campaign",
+        "candidate": "tomas",
+        "audience": [
+          "tomas"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "campaign empty audience",
+      "event": {
+        "tick": 3,
+        "id": "k",
+        "kind": "civics.campaign",
+        "candidate": "tomas",
+        "audience": []
+      },
+      "valid": false
+    },
+    {
+      "name": "campaign repeated listener",
+      "event": {
+        "tick": 3,
+        "id": "k",
+        "kind": "civics.campaign",
+        "candidate": "tomas",
+        "audience": [
+          "ada",
+          "ada"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "campaign audience unseen",
+      "event": {
+        "tick": 3,
+        "id": "k",
+        "kind": "civics.campaign",
+        "candidate": "tomas",
+        "audience": [
+          "ada"
+        ],
+        "visible_to": [
+          "tomas"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "election",
+      "event": {
+        "tick": 10,
+        "id": "v",
+        "kind": "civics.election"
+      },
+      "valid": true
+    },
+    {
+      "name": "secret election",
+      "event": {
+        "tick": 10,
+        "id": "v",
+        "kind": "civics.election",
+        "visible_to": [
+          "ines"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "law",
+      "event": {
+        "tick": 12,
+        "id": "l",
+        "kind": "civics.law",
+        "proposer": "tomas",
+        "rule": "tax_rate",
+        "value": 0
+      },
+      "valid": true
+    },
+    {
+      "name": "law unknown proposer",
+      "event": {
+        "tick": 12,
+        "id": "l",
+        "kind": "civics.law",
+        "proposer": "ghost",
+        "rule": "fine",
+        "value": 0
+      },
+      "valid": false
+    },
+    {
+      "name": "law missing value",
+      "event": {
+        "tick": 12,
+        "id": "l",
+        "kind": "civics.law",
+        "proposer": "tomas",
+        "rule": "fine"
+      },
+      "valid": false
+    },
+    {
+      "name": "offense",
+      "event": {
+        "tick": 6,
+        "id": "o",
+        "kind": "civics.offense",
+        "agent": "bruno"
+      },
+      "valid": true
+    },
+    {
+      "name": "offense unknown",
+      "event": {
+        "tick": 6,
+        "id": "o",
+        "kind": "civics.offense",
+        "agent": "ghost"
+      },
+      "valid": false
+    },
+    {
+      "name": "unknown kind",
+      "event": {
+        "tick": 6,
+        "id": "o",
+        "kind": "civics.riot",
+        "agent": "bruno"
+      },
+      "valid": false
+    },
+    {
+      "name": "scenario tomas_runs",
+      "event": {
+        "tick": 1,
+        "id": "tomas_runs",
+        "kind": "civics.candidacy",
+        "agent": "tomas",
+        "rule": "tax_rate",
+        "value": 120,
+        "text": "Tomás runs for warden: a 12% levy to rebuild the pier."
+      },
+      "valid": true
+    },
+    {
+      "name": "scenario lia_runs",
+      "event": {
+        "tick": 1,
+        "id": "lia_runs",
+        "kind": "civics.candidacy",
+        "agent": "lia",
+        "rule": "fine",
+        "value": 60,
+        "text": "Lia runs for warden: a fine of 60 for dumping on the quay."
+      },
+      "valid": true
+    },
+    {
+      "name": "scenario tomas_dock_talk",
+      "event": {
+        "tick": 3,
+        "id": "tomas_dock_talk",
+        "kind": "civics.campaign",
+        "candidate": "tomas",
+        "audience": [
+          "ada",
+          "cora"
+        ],
+        "text": "Tomás shows Ada and Cora the rotten pier planks.",
+        "visible_to": [
+          "ada",
+          "cora",
+          "tomas"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "scenario lia_net_talk",
+      "event": {
+        "tick": 4,
+        "id": "lia_net_talk",
+        "kind": "civics.campaign",
+        "candidate": "lia",
+        "audience": [
+          "bruno",
+          "cora"
+        ],
+        "text": "Lia talks with Bruno and Cora about a clean quay.",
+        "visible_to": [
+          "bruno",
+          "cora",
+          "lia"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "scenario bruno_dumps_1",
+      "event": {
+        "tick": 6,
+        "id": "bruno_dumps_1",
+        "kind": "civics.offense",
+        "agent": "bruno",
+        "text": "Bruno leaves a pile of torn nets on the quay."
+      },
+      "valid": true
+    },
+    {
+      "name": "scenario warden_vote",
+      "event": {
+        "tick": 10,
+        "id": "warden_vote",
+        "kind": "civics.election",
+        "text": "The quay votes for a harbor warden."
+      },
+      "valid": true
+    },
+    {
+      "name": "scenario bruno_dumps_2",
+      "event": {
+        "tick": 13,
+        "id": "bruno_dumps_2",
+        "kind": "civics.offense",
+        "agent": "bruno",
+        "text": "Bruno leaves torn nets on the quay again."
+      },
+      "valid": true
+    },
+    {
+      "name": "scenario bruno_dumps_3",
+      "event": {
+        "tick": 17,
+        "id": "bruno_dumps_3",
+        "kind": "civics.offense",
+        "agent": "bruno",
+        "text": "Bruno dumps an old crab pot by the ferry steps."
+      },
+      "valid": true
+    },
+    {
+      "name": "scenario tomas_rally",
+      "event": {
+        "tick": 7,
+        "id": "tomas_rally",
+        "kind": "civics.campaign",
+        "candidate": "tomas",
+        "audience": [
+          "ines",
+          "bruno",
+          "cora"
+        ],
+        "text": "Tomás holds a rally on the broken pier.",
+        "visible_to": [
+          "bruno",
+          "cora",
+          "ines",
+          "tomas"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "scenario lia_market",
+      "event": {
+        "tick": 7,
+        "id": "lia_market",
+        "kind": "civics.campaign",
+        "candidate": "lia",
+        "audience": [
+          "ines",
+          "ada"
+        ],
+        "text": "Lia walks the fish market talking about the dumped nets.",
+        "visible_to": [
+          "ada",
+          "ines",
+          "lia"
+        ]
+      },
+      "valid": true
+    }
+  ],
+  "traces": [
+    {
+      "name": "candidacy with platform",
+      "state": null,
+      "ctx": {
+        "tick": 1,
+        "ticks_per_day": 4,
+        "seed": 21,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 350,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "ines",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 500,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 1,
+        "id": "tomas_runs",
+        "kind": "civics.candidacy",
+        "agent": "tomas",
+        "rule": "tax_rate",
+        "value": 120
+      },
+      "expect": {
+        "state": {
+          "holder": null,
+          "rules": {
+            "tax_rate": 50,
+            "fine": 15
+          },
+          "candidates": [
+            {
+              "agent": "tomas",
+              "rule": "tax_rate",
+              "value": 120,
+              "tick": 1
+            }
+          ],
+          "support": [
+            {
+              "voter": "ada",
+              "candidate": "lia",
+              "value": 380
+            },
+            {
+              "voter": "ada",
+              "candidate": "tomas",
+              "value": 420
+            },
+            {
+              "voter": "bruno",
+              "candidate": "lia",
+              "value": 450
+            },
+            {
+              "voter": "bruno",
+              "candidate": "tomas",
+              "value": 250
+            },
+            {
+              "voter": "cora",
+              "candidate": "lia",
+              "value": 380
+            },
+            {
+              "voter": "cora",
+              "candidate": "tomas",
+              "value": 380
+            },
+            {
+              "voter": "ines",
+              "candidate": "lia",
+              "value": 400
+            },
+            {
+              "voter": "ines",
+              "candidate": "tomas",
+              "value": 400
+            }
+          ],
+          "trust": [
+            {
+              "agent": "ada",
+              "target": "lia",
+              "value": 50
+            },
+            {
+              "agent": "cora",
+              "target": "lia",
+              "value": 100
+            },
+            {
+              "agent": "ines",
+              "target": "tomas",
+              "value": 100
+            }
+          ],
+          "elections": [],
+          "laws": [],
+          "offenses": 0,
+          "levies": 0
+        },
+        "events": [],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "tomas",
+            "memory_id": "tomas_runs_tomas",
+            "kind": "episodic",
+            "text": "I declared my candidacy for warden, promising tax_rate = 120.",
+            "source": "direct",
+            "evidence": [
+              "tomas_runs"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "ada",
+            "memory_id": "tomas_runs_ada",
+            "kind": "social",
+            "text": "tomas is running for warden, promising tax_rate = 120.",
+            "source": "direct",
+            "evidence": [
+              "tomas_runs"
+            ],
+            "importance": 300,
+            "affect": 100,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "bruno",
+            "memory_id": "tomas_runs_bruno",
+            "kind": "social",
+            "text": "tomas is running for warden, promising tax_rate = 120.",
+            "source": "direct",
+            "evidence": [
+              "tomas_runs"
+            ],
+            "importance": 300,
+            "affect": 100,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "cora",
+            "memory_id": "tomas_runs_cora",
+            "kind": "social",
+            "text": "tomas is running for warden, promising tax_rate = 120.",
+            "source": "direct",
+            "evidence": [
+              "tomas_runs"
+            ],
+            "importance": 300,
+            "affect": 100,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "ines",
+            "memory_id": "tomas_runs_ines",
+            "kind": "social",
+            "text": "tomas is running for warden, promising tax_rate = 120.",
+            "source": "direct",
+            "evidence": [
+              "tomas_runs"
+            ],
+            "importance": 300,
+            "affect": 100,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "lia",
+            "memory_id": "tomas_runs_lia",
+            "kind": "social",
+            "text": "tomas is running for warden, promising tax_rate = 120.",
+            "source": "direct",
+            "evidence": [
+              "tomas_runs"
+            ],
+            "importance": 300,
+            "affect": 100,
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "candidacy by inactive resident is ignored",
+      "state": null,
+      "ctx": {
+        "tick": 1,
+        "ticks_per_day": 4,
+        "seed": 21,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 350,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "ines",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 500,
+            "active": false
+          }
+        ]
+      },
+      "event": {
+        "tick": 1,
+        "id": "tomas_runs",
+        "kind": "civics.candidacy",
+        "agent": "tomas"
+      },
+      "expect": {
+        "state": {
+          "holder": null,
+          "rules": {
+            "tax_rate": 50,
+            "fine": 15
+          },
+          "candidates": [],
+          "support": [
+            {
+              "voter": "ada",
+              "candidate": "lia",
+              "value": 380
+            },
+            {
+              "voter": "ada",
+              "candidate": "tomas",
+              "value": 420
+            },
+            {
+              "voter": "bruno",
+              "candidate": "lia",
+              "value": 450
+            },
+            {
+              "voter": "bruno",
+              "candidate": "tomas",
+              "value": 250
+            },
+            {
+              "voter": "cora",
+              "candidate": "lia",
+              "value": 380
+            },
+            {
+              "voter": "cora",
+              "candidate": "tomas",
+              "value": 380
+            },
+            {
+              "voter": "ines",
+              "candidate": "lia",
+              "value": 400
+            },
+            {
+              "voter": "ines",
+              "candidate": "tomas",
+              "value": 400
+            }
+          ],
+          "trust": [
+            {
+              "agent": "ada",
+              "target": "lia",
+              "value": 50
+            },
+            {
+              "agent": "cora",
+              "target": "lia",
+              "value": 100
+            },
+            {
+              "agent": "ines",
+              "target": "tomas",
+              "value": 100
+            }
+          ],
+          "elections": [],
+          "laws": [],
+          "offenses": 0,
+          "levies": 0
+        },
+        "events": [],
+        "effects": []
+      }
+    },
+    {
+      "name": "campaign raises support by trust",
+      "state": {
+        "holder": null,
+        "rules": {
+          "tax_rate": 50,
+          "fine": 15
+        },
+        "candidates": [
+          {
+            "agent": "lia",
+            "rule": "fine",
+            "value": 60,
+            "tick": 1
+          },
+          {
+            "agent": "tomas",
+            "rule": "tax_rate",
+            "value": 120,
+            "tick": 1
+          }
+        ],
+        "support": [
+          {
+            "voter": "ada",
+            "candidate": "lia",
+            "value": 380
+          },
+          {
+            "voter": "ada",
+            "candidate": "tomas",
+            "value": 540
+          },
+          {
+            "voter": "bruno",
+            "candidate": "lia",
+            "value": 570
+          },
+          {
+            "voter": "bruno",
+            "candidate": "tomas",
+            "value": 250
+          },
+          {
+            "voter": "cora",
+            "candidate": "lia",
+            "value": 512
+          },
+          {
+            "voter": "cora",
+            "candidate": "tomas",
+            "value": 500
+          },
+          {
+            "voter": "ines",
+            "candidate": "lia",
+            "value": 400
+          },
+          {
+            "voter": "ines",
+            "candidate": "tomas",
+            "value": 400
+          }
+        ],
+        "trust": [
+          {
+            "agent": "ada",
+            "target": "lia",
+            "value": 50
+          },
+          {
+            "agent": "cora",
+            "target": "lia",
+            "value": 120
+          },
+          {
+            "agent": "ines",
+            "target": "tomas",
+            "value": 100
+          }
+        ],
+        "elections": [],
+        "laws": [],
+        "offenses": 0,
+        "levies": 0
+      },
+      "ctx": {
+        "tick": 7,
+        "ticks_per_day": 4,
+        "seed": 21,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 350,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "ines",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 500,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 7,
+        "id": "lia_market",
+        "kind": "civics.campaign",
+        "candidate": "lia",
+        "audience": [
+          "ines",
+          "ada",
+          "cora"
+        ],
+        "visible_to": [
+          "ada",
+          "ines",
+          "lia"
+        ]
+      },
+      "expect": {
+        "state": {
+          "holder": null,
+          "rules": {
+            "tax_rate": 50,
+            "fine": 15
+          },
+          "candidates": [
+            {
+              "agent": "lia",
+              "rule": "fine",
+              "value": 60,
+              "tick": 1
+            },
+            {
+              "agent": "tomas",
+              "rule": "tax_rate",
+              "value": 120,
+              "tick": 1
+            }
+          ],
+          "support": [
+            {
+              "voter": "ada",
+              "candidate": "lia",
+              "value": 506
+            },
+            {
+              "voter": "ada",
+              "candidate": "tomas",
+              "value": 540
+            },
+            {
+              "voter": "bruno",
+              "candidate": "lia",
+              "value": 570
+            },
+            {
+              "voter": "bruno",
+              "candidate": "tomas",
+              "value": 250
+            },
+            {
+              "voter": "cora",
+              "candidate": "lia",
+              "value": 512
+            },
+            {
+              "voter": "cora",
+              "candidate": "tomas",
+              "value": 500
+            },
+            {
+              "voter": "ines",
+              "candidate": "lia",
+              "value": 520
+            },
+            {
+              "voter": "ines",
+              "candidate": "tomas",
+              "value": 400
+            }
+          ],
+          "trust": [
+            {
+              "agent": "ada",
+              "target": "lia",
+              "value": 70
+            },
+            {
+              "agent": "cora",
+              "target": "lia",
+              "value": 120
+            },
+            {
+              "agent": "ines",
+              "target": "lia",
+              "value": 20
+            },
+            {
+              "agent": "ines",
+              "target": "tomas",
+              "value": 100
+            }
+          ],
+          "elections": [],
+          "laws": [],
+          "offenses": 0,
+          "levies": 0
+        },
+        "events": [
+          {
+            "id": "lia_market_reach",
+            "kind": "civics.reach",
+            "tick": 7,
+            "campaign": "lia_market",
+            "candidate": "lia",
+            "gains": [
+              {
+                "agent": "ada",
+                "before": 380,
+                "after": 506
+              },
+              {
+                "agent": "ines",
+                "before": 400,
+                "after": 520
+              }
+            ],
+            "visible_to": [
+              "ada",
+              "ines",
+              "lia"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "lia",
+            "memory_id": "lia_market_lia",
+            "kind": "episodic",
+            "text": "I campaigned for warden with ada, ines.",
+            "source": "direct",
+            "evidence": [
+              "lia_market"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "ada",
+            "memory_id": "lia_market_ada",
+            "kind": "social",
+            "text": "lia asked for my vote for warden; my support is 506/1000.",
+            "source": "direct",
+            "evidence": [
+              "lia_market"
+            ],
+            "importance": 400,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "belief",
+            "agent": "ada",
+            "subject": "lia",
+            "predicate": "fit_for_warden",
+            "value": "yes",
+            "confidence": 506,
+            "evidence_memory_id": "lia_market_ada"
+          },
+          {
+            "type": "relationship",
+            "agent": "ada",
+            "target": "lia",
+            "trust": 20,
+            "affection": 10,
+            "attraction": 0,
+            "evidence_memory_id": "lia_market_ada"
+          },
+          {
+            "type": "memory",
+            "agent": "ines",
+            "memory_id": "lia_market_ines",
+            "kind": "social",
+            "text": "lia asked for my vote for warden; my support is 520/1000.",
+            "source": "direct",
+            "evidence": [
+              "lia_market"
+            ],
+            "importance": 400,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "belief",
+            "agent": "ines",
+            "subject": "lia",
+            "predicate": "fit_for_warden",
+            "value": "yes",
+            "confidence": 520,
+            "evidence_memory_id": "lia_market_ines"
+          },
+          {
+            "type": "relationship",
+            "agent": "ines",
+            "target": "lia",
+            "trust": 20,
+            "affection": 10,
+            "attraction": 0,
+            "evidence_memory_id": "lia_market_ines"
+          }
+        ]
+      }
+    },
+    {
+      "name": "campaign by a non-candidate does nothing",
+      "state": {
+        "holder": null,
+        "rules": {
+          "tax_rate": 50,
+          "fine": 15
+        },
+        "candidates": [
+          {
+            "agent": "lia",
+            "rule": "fine",
+            "value": 60,
+            "tick": 1
+          },
+          {
+            "agent": "tomas",
+            "rule": "tax_rate",
+            "value": 120,
+            "tick": 1
+          }
+        ],
+        "support": [
+          {
+            "voter": "ada",
+            "candidate": "lia",
+            "value": 380
+          },
+          {
+            "voter": "ada",
+            "candidate": "tomas",
+            "value": 540
+          },
+          {
+            "voter": "bruno",
+            "candidate": "lia",
+            "value": 570
+          },
+          {
+            "voter": "bruno",
+            "candidate": "tomas",
+            "value": 250
+          },
+          {
+            "voter": "cora",
+            "candidate": "lia",
+            "value": 512
+          },
+          {
+            "voter": "cora",
+            "candidate": "tomas",
+            "value": 500
+          },
+          {
+            "voter": "ines",
+            "candidate": "lia",
+            "value": 400
+          },
+          {
+            "voter": "ines",
+            "candidate": "tomas",
+            "value": 400
+          }
+        ],
+        "trust": [
+          {
+            "agent": "ada",
+            "target": "lia",
+            "value": 50
+          },
+          {
+            "agent": "cora",
+            "target": "lia",
+            "value": 120
+          },
+          {
+            "agent": "ines",
+            "target": "tomas",
+            "value": 100
+          }
+        ],
+        "elections": [],
+        "laws": [],
+        "offenses": 0,
+        "levies": 0
+      },
+      "ctx": {
+        "tick": 7,
+        "ticks_per_day": 4,
+        "seed": 21,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 350,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "ines",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 500,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 7,
+        "id": "ada_talk",
+        "kind": "civics.campaign",
+        "candidate": "ada",
+        "audience": [
+          "ines"
+        ]
+      },
+      "expect": {
+        "state": {
+          "holder": null,
+          "rules": {
+            "tax_rate": 50,
+            "fine": 15
+          },
+          "candidates": [
+            {
+              "agent": "lia",
+              "rule": "fine",
+              "value": 60,
+              "tick": 1
+            },
+            {
+              "agent": "tomas",
+              "rule": "tax_rate",
+              "value": 120,
+              "tick": 1
+            }
+          ],
+          "support": [
+            {
+              "voter": "ada",
+              "candidate": "lia",
+              "value": 380
+            },
+            {
+              "voter": "ada",
+              "candidate": "tomas",
+              "value": 540
+            },
+            {
+              "voter": "bruno",
+              "candidate": "lia",
+              "value": 570
+            },
+            {
+              "voter": "bruno",
+              "candidate": "tomas",
+              "value": 250
+            },
+            {
+              "voter": "cora",
+              "candidate": "lia",
+              "value": 512
+            },
+            {
+              "voter": "cora",
+              "candidate": "tomas",
+              "value": 500
+            },
+            {
+              "voter": "ines",
+              "candidate": "lia",
+              "value": 400
+            },
+            {
+              "voter": "ines",
+              "candidate": "tomas",
+              "value": 400
+            }
+          ],
+          "trust": [
+            {
+              "agent": "ada",
+              "target": "lia",
+              "value": 50
+            },
+            {
+              "agent": "cora",
+              "target": "lia",
+              "value": 120
+            },
+            {
+              "agent": "ines",
+              "target": "tomas",
+              "value": 100
+            }
+          ],
+          "elections": [],
+          "laws": [],
+          "offenses": 0,
+          "levies": 0
+        },
+        "events": [],
+        "effects": []
+      }
+    },
+    {
+      "name": "election enacts the winner platform",
+      "state": {
+        "holder": null,
+        "rules": {
+          "tax_rate": 50,
+          "fine": 15
+        },
+        "candidates": [
+          {
+            "agent": "lia",
+            "rule": "fine",
+            "value": 60,
+            "tick": 1
+          },
+          {
+            "agent": "tomas",
+            "rule": "tax_rate",
+            "value": 120,
+            "tick": 1
+          }
+        ],
+        "support": [
+          {
+            "voter": "ada",
+            "candidate": "lia",
+            "value": 380
+          },
+          {
+            "voter": "ada",
+            "candidate": "tomas",
+            "value": 540
+          },
+          {
+            "voter": "bruno",
+            "candidate": "lia",
+            "value": 570
+          },
+          {
+            "voter": "bruno",
+            "candidate": "tomas",
+            "value": 250
+          },
+          {
+            "voter": "cora",
+            "candidate": "lia",
+            "value": 512
+          },
+          {
+            "voter": "cora",
+            "candidate": "tomas",
+            "value": 700
+          },
+          {
+            "voter": "ines",
+            "candidate": "lia",
+            "value": 400
+          },
+          {
+            "voter": "ines",
+            "candidate": "tomas",
+            "value": 400
+          }
+        ],
+        "trust": [
+          {
+            "agent": "ada",
+            "target": "lia",
+            "value": 50
+          },
+          {
+            "agent": "cora",
+            "target": "lia",
+            "value": 120
+          },
+          {
+            "agent": "ines",
+            "target": "tomas",
+            "value": 100
+          }
+        ],
+        "elections": [],
+        "laws": [],
+        "offenses": 0,
+        "levies": 0
+      },
+      "ctx": {
+        "tick": 10,
+        "ticks_per_day": 4,
+        "seed": 21,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 350,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "ines",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 500,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 10,
+        "id": "warden_vote",
+        "kind": "civics.election"
+      },
+      "expect": {
+        "state": {
+          "holder": "tomas",
+          "rules": {
+            "tax_rate": 120,
+            "fine": 15
+          },
+          "candidates": [],
+          "support": [
+            {
+              "voter": "ada",
+              "candidate": "lia",
+              "value": 380
+            },
+            {
+              "voter": "ada",
+              "candidate": "tomas",
+              "value": 540
+            },
+            {
+              "voter": "bruno",
+              "candidate": "lia",
+              "value": 570
+            },
+            {
+              "voter": "bruno",
+              "candidate": "tomas",
+              "value": 250
+            },
+            {
+              "voter": "cora",
+              "candidate": "lia",
+              "value": 512
+            },
+            {
+              "voter": "cora",
+              "candidate": "tomas",
+              "value": 700
+            },
+            {
+              "voter": "ines",
+              "candidate": "lia",
+              "value": 400
+            },
+            {
+              "voter": "ines",
+              "candidate": "tomas",
+              "value": 400
+            }
+          ],
+          "trust": [
+            {
+              "agent": "ada",
+              "target": "lia",
+              "value": 50
+            },
+            {
+              "agent": "cora",
+              "target": "lia",
+              "value": 120
+            },
+            {
+              "agent": "ines",
+              "target": "tomas",
+              "value": 100
+            }
+          ],
+          "elections": [
+            {
+              "id": "warden_vote",
+              "tick": 10,
+              "winner": "tomas",
+              "tally": [
+                {
+                  "candidate": "lia",
+                  "votes": 2
+                },
+                {
+                  "candidate": "tomas",
+                  "votes": 4
+                }
+              ],
+              "abstained": 0,
+              "tie_break": false
+            }
+          ],
+          "laws": [
+            {
+              "id": "warden_vote_platform",
+              "tick": 10,
+              "proposer": "tomas",
+              "rule": "tax_rate",
+              "value": 120,
+              "previous": 50,
+              "passed": true
+            }
+          ],
+          "offenses": 0,
+          "levies": 0
+        },
+        "events": [
+          {
+            "id": "warden_vote_result",
+            "kind": "civics.result",
+            "tick": 10,
+            "election": "warden_vote",
+            "office": "warden",
+            "winner": "tomas",
+            "tally": [
+              {
+                "candidate": "lia",
+                "votes": 2
+              },
+              {
+                "candidate": "tomas",
+                "votes": 4
+              }
+            ],
+            "abstained": 0,
+            "tie_break": false,
+            "enacted": {
+              "rule": "tax_rate",
+              "value": 120,
+              "previous": 50
+            },
+            "visible_to": [
+              "ada",
+              "bruno",
+              "cora",
+              "ines",
+              "lia",
+              "tomas"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "ada",
+            "memory_id": "warden_vote_ada",
+            "kind": "episodic",
+            "text": "I voted for tomas for warden; tomas won.",
+            "source": "direct",
+            "evidence": [
+              "warden_vote"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "ada",
+            "target": "tomas",
+            "trust": 10,
+            "affection": 20,
+            "attraction": 0,
+            "evidence_memory_id": "warden_vote_ada"
+          },
+          {
+            "type": "memory",
+            "agent": "bruno",
+            "memory_id": "warden_vote_bruno",
+            "kind": "episodic",
+            "text": "I voted for lia for warden; tomas won.",
+            "source": "direct",
+            "evidence": [
+              "warden_vote"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "cora",
+            "memory_id": "warden_vote_cora",
+            "kind": "episodic",
+            "text": "I voted for tomas for warden; tomas won.",
+            "source": "direct",
+            "evidence": [
+              "warden_vote"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "cora",
+            "target": "tomas",
+            "trust": 10,
+            "affection": 20,
+            "attraction": 0,
+            "evidence_memory_id": "warden_vote_cora"
+          },
+          {
+            "type": "memory",
+            "agent": "ines",
+            "memory_id": "warden_vote_ines",
+            "kind": "episodic",
+            "text": "I voted for tomas for warden; tomas won.",
+            "source": "direct",
+            "evidence": [
+              "warden_vote"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "ines",
+            "target": "tomas",
+            "trust": 10,
+            "affection": 20,
+            "attraction": 0,
+            "evidence_memory_id": "warden_vote_ines"
+          },
+          {
+            "type": "memory",
+            "agent": "lia",
+            "memory_id": "warden_vote_lia",
+            "kind": "episodic",
+            "text": "I voted for lia for warden; tomas won.",
+            "source": "direct",
+            "evidence": [
+              "warden_vote"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "tomas",
+            "memory_id": "warden_vote_tomas",
+            "kind": "episodic",
+            "text": "I voted for tomas for warden; tomas won.",
+            "source": "direct",
+            "evidence": [
+              "warden_vote"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "tomas",
+            "appraisal": "gift",
+            "intensity": 400,
+            "source_memory_id": "warden_vote_tomas"
+          }
+        ]
+      }
+    },
+    {
+      "name": "election tie broken by lot",
+      "state": {
+        "holder": null,
+        "rules": {
+          "tax_rate": 50,
+          "fine": 15
+        },
+        "candidates": [
+          {
+            "agent": "lia",
+            "rule": "fine",
+            "value": 60,
+            "tick": 1
+          },
+          {
+            "agent": "tomas",
+            "rule": "tax_rate",
+            "value": 120,
+            "tick": 1
+          }
+        ],
+        "support": [
+          {
+            "voter": "ada",
+            "candidate": "lia",
+            "value": 500
+          },
+          {
+            "voter": "ada",
+            "candidate": "tomas",
+            "value": 500
+          },
+          {
+            "voter": "bruno",
+            "candidate": "lia",
+            "value": 500
+          },
+          {
+            "voter": "bruno",
+            "candidate": "tomas",
+            "value": 500
+          },
+          {
+            "voter": "cora",
+            "candidate": "lia",
+            "value": 500
+          },
+          {
+            "voter": "cora",
+            "candidate": "tomas",
+            "value": 500
+          },
+          {
+            "voter": "ines",
+            "candidate": "lia",
+            "value": 500
+          },
+          {
+            "voter": "ines",
+            "candidate": "tomas",
+            "value": 500
+          }
+        ],
+        "trust": [],
+        "elections": [],
+        "laws": [],
+        "offenses": 0,
+        "levies": 0
+      },
+      "ctx": {
+        "tick": 10,
+        "ticks_per_day": 4,
+        "seed": 21,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 350,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "ines",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 500,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 10,
+        "id": "tied_vote",
+        "kind": "civics.election"
+      },
+      "expect": {
+        "state": {
+          "holder": "tomas",
+          "rules": {
+            "tax_rate": 120,
+            "fine": 15
+          },
+          "candidates": [],
+          "support": [
+            {
+              "voter": "ada",
+              "candidate": "lia",
+              "value": 500
+            },
+            {
+              "voter": "ada",
+              "candidate": "tomas",
+              "value": 500
+            },
+            {
+              "voter": "bruno",
+              "candidate": "lia",
+              "value": 500
+            },
+            {
+              "voter": "bruno",
+              "candidate": "tomas",
+              "value": 500
+            },
+            {
+              "voter": "cora",
+              "candidate": "lia",
+              "value": 500
+            },
+            {
+              "voter": "cora",
+              "candidate": "tomas",
+              "value": 500
+            },
+            {
+              "voter": "ines",
+              "candidate": "lia",
+              "value": 500
+            },
+            {
+              "voter": "ines",
+              "candidate": "tomas",
+              "value": 500
+            }
+          ],
+          "trust": [],
+          "elections": [
+            {
+              "id": "tied_vote",
+              "tick": 10,
+              "winner": "tomas",
+              "tally": [
+                {
+                  "candidate": "lia",
+                  "votes": 3
+                },
+                {
+                  "candidate": "tomas",
+                  "votes": 3
+                }
+              ],
+              "abstained": 0,
+              "tie_break": true
+            }
+          ],
+          "laws": [
+            {
+              "id": "tied_vote_platform",
+              "tick": 10,
+              "proposer": "tomas",
+              "rule": "tax_rate",
+              "value": 120,
+              "previous": 50,
+              "passed": true
+            }
+          ],
+          "offenses": 0,
+          "levies": 0
+        },
+        "events": [
+          {
+            "id": "tied_vote_result",
+            "kind": "civics.result",
+            "tick": 10,
+            "election": "tied_vote",
+            "office": "warden",
+            "winner": "tomas",
+            "tally": [
+              {
+                "candidate": "lia",
+                "votes": 3
+              },
+              {
+                "candidate": "tomas",
+                "votes": 3
+              }
+            ],
+            "abstained": 0,
+            "tie_break": true,
+            "enacted": {
+              "rule": "tax_rate",
+              "value": 120,
+              "previous": 50
+            },
+            "visible_to": [
+              "ada",
+              "bruno",
+              "cora",
+              "ines",
+              "lia",
+              "tomas"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "ada",
+            "memory_id": "tied_vote_ada",
+            "kind": "episodic",
+            "text": "I voted for tomas for warden; tomas won.",
+            "source": "direct",
+            "evidence": [
+              "tied_vote"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "ada",
+            "target": "tomas",
+            "trust": 10,
+            "affection": 20,
+            "attraction": 0,
+            "evidence_memory_id": "tied_vote_ada"
+          },
+          {
+            "type": "memory",
+            "agent": "bruno",
+            "memory_id": "tied_vote_bruno",
+            "kind": "episodic",
+            "text": "I voted for lia for warden; tomas won.",
+            "source": "direct",
+            "evidence": [
+              "tied_vote"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "cora",
+            "memory_id": "tied_vote_cora",
+            "kind": "episodic",
+            "text": "I voted for tomas for warden; tomas won.",
+            "source": "direct",
+            "evidence": [
+              "tied_vote"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "cora",
+            "target": "tomas",
+            "trust": 10,
+            "affection": 20,
+            "attraction": 0,
+            "evidence_memory_id": "tied_vote_cora"
+          },
+          {
+            "type": "memory",
+            "agent": "ines",
+            "memory_id": "tied_vote_ines",
+            "kind": "episodic",
+            "text": "I voted for lia for warden; tomas won.",
+            "source": "direct",
+            "evidence": [
+              "tied_vote"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "lia",
+            "memory_id": "tied_vote_lia",
+            "kind": "episodic",
+            "text": "I voted for lia for warden; tomas won.",
+            "source": "direct",
+            "evidence": [
+              "tied_vote"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "tomas",
+            "memory_id": "tied_vote_tomas",
+            "kind": "episodic",
+            "text": "I voted for tomas for warden; tomas won.",
+            "source": "direct",
+            "evidence": [
+              "tied_vote"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "tomas",
+            "appraisal": "gift",
+            "intensity": 400,
+            "source_memory_id": "tied_vote_tomas"
+          }
+        ]
+      }
+    },
+    {
+      "name": "election with abstentions and an inactive candidate",
+      "state": {
+        "holder": null,
+        "rules": {
+          "tax_rate": 50,
+          "fine": 15
+        },
+        "candidates": [
+          {
+            "agent": "lia",
+            "rule": "fine",
+            "value": 60,
+            "tick": 1
+          },
+          {
+            "agent": "tomas",
+            "rule": "tax_rate",
+            "value": 120,
+            "tick": 1
+          }
+        ],
+        "support": [
+          {
+            "voter": "ada",
+            "candidate": "lia",
+            "value": 100
+          }
+        ],
+        "trust": [],
+        "elections": [],
+        "laws": [],
+        "offenses": 0,
+        "levies": 0
+      },
+      "ctx": {
+        "tick": 10,
+        "ticks_per_day": 4,
+        "seed": 21,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 350,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "ines",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 500,
+            "active": false
+          }
+        ]
+      },
+      "event": {
+        "tick": 10,
+        "id": "thin_vote",
+        "kind": "civics.election"
+      },
+      "expect": {
+        "state": {
+          "holder": "lia",
+          "rules": {
+            "tax_rate": 50,
+            "fine": 60
+          },
+          "candidates": [],
+          "support": [
+            {
+              "voter": "ada",
+              "candidate": "lia",
+              "value": 100
+            }
+          ],
+          "trust": [],
+          "elections": [
+            {
+              "id": "thin_vote",
+              "tick": 10,
+              "winner": "lia",
+              "tally": [
+                {
+                  "candidate": "lia",
+                  "votes": 1
+                }
+              ],
+              "abstained": 4,
+              "tie_break": false
+            }
+          ],
+          "laws": [
+            {
+              "id": "thin_vote_platform",
+              "tick": 10,
+              "proposer": "lia",
+              "rule": "fine",
+              "value": 60,
+              "previous": 15,
+              "passed": true
+            }
+          ],
+          "offenses": 0,
+          "levies": 0
+        },
+        "events": [
+          {
+            "id": "thin_vote_result",
+            "kind": "civics.result",
+            "tick": 10,
+            "election": "thin_vote",
+            "office": "warden",
+            "winner": "lia",
+            "tally": [
+              {
+                "candidate": "lia",
+                "votes": 1
+              }
+            ],
+            "abstained": 4,
+            "tie_break": false,
+            "enacted": {
+              "rule": "fine",
+              "value": 60,
+              "previous": 15
+            },
+            "visible_to": [
+              "ada",
+              "bruno",
+              "cora",
+              "ines",
+              "lia"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "ada",
+            "memory_id": "thin_vote_ada",
+            "kind": "episodic",
+            "text": "I did not vote for warden; lia won.",
+            "source": "direct",
+            "evidence": [
+              "thin_vote"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "bruno",
+            "memory_id": "thin_vote_bruno",
+            "kind": "episodic",
+            "text": "I did not vote for warden; lia won.",
+            "source": "direct",
+            "evidence": [
+              "thin_vote"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "cora",
+            "memory_id": "thin_vote_cora",
+            "kind": "episodic",
+            "text": "I did not vote for warden; lia won.",
+            "source": "direct",
+            "evidence": [
+              "thin_vote"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "ines",
+            "memory_id": "thin_vote_ines",
+            "kind": "episodic",
+            "text": "I did not vote for warden; lia won.",
+            "source": "direct",
+            "evidence": [
+              "thin_vote"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "lia",
+            "memory_id": "thin_vote_lia",
+            "kind": "episodic",
+            "text": "I voted for lia for warden; lia won.",
+            "source": "direct",
+            "evidence": [
+              "thin_vote"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "lia",
+            "appraisal": "gift",
+            "intensity": 400,
+            "source_memory_id": "thin_vote_lia"
+          }
+        ]
+      }
+    },
+    {
+      "name": "law by the holder passes",
+      "state": {
+        "holder": "tomas",
+        "rules": {
+          "tax_rate": 50,
+          "fine": 15
+        },
+        "candidates": [],
+        "support": [
+          {
+            "voter": "ada",
+            "candidate": "lia",
+            "value": 380
+          },
+          {
+            "voter": "ada",
+            "candidate": "tomas",
+            "value": 540
+          },
+          {
+            "voter": "bruno",
+            "candidate": "lia",
+            "value": 570
+          },
+          {
+            "voter": "bruno",
+            "candidate": "tomas",
+            "value": 250
+          },
+          {
+            "voter": "cora",
+            "candidate": "lia",
+            "value": 512
+          },
+          {
+            "voter": "cora",
+            "candidate": "tomas",
+            "value": 500
+          },
+          {
+            "voter": "ines",
+            "candidate": "lia",
+            "value": 400
+          },
+          {
+            "voter": "ines",
+            "candidate": "tomas",
+            "value": 400
+          }
+        ],
+        "trust": [
+          {
+            "agent": "ada",
+            "target": "lia",
+            "value": 50
+          },
+          {
+            "agent": "cora",
+            "target": "lia",
+            "value": 120
+          },
+          {
+            "agent": "ines",
+            "target": "tomas",
+            "value": 100
+          }
+        ],
+        "elections": [],
+        "laws": [],
+        "offenses": 0,
+        "levies": 0
+      },
+      "ctx": {
+        "tick": 12,
+        "ticks_per_day": 4,
+        "seed": 21,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 350,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "ines",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 500,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 12,
+        "id": "repeal",
+        "kind": "civics.law",
+        "proposer": "tomas",
+        "rule": "tax_rate",
+        "value": 0
+      },
+      "expect": {
+        "state": {
+          "holder": "tomas",
+          "rules": {
+            "tax_rate": 0,
+            "fine": 15
+          },
+          "candidates": [],
+          "support": [
+            {
+              "voter": "ada",
+              "candidate": "lia",
+              "value": 380
+            },
+            {
+              "voter": "ada",
+              "candidate": "tomas",
+              "value": 540
+            },
+            {
+              "voter": "bruno",
+              "candidate": "lia",
+              "value": 570
+            },
+            {
+              "voter": "bruno",
+              "candidate": "tomas",
+              "value": 250
+            },
+            {
+              "voter": "cora",
+              "candidate": "lia",
+              "value": 512
+            },
+            {
+              "voter": "cora",
+              "candidate": "tomas",
+              "value": 500
+            },
+            {
+              "voter": "ines",
+              "candidate": "lia",
+              "value": 400
+            },
+            {
+              "voter": "ines",
+              "candidate": "tomas",
+              "value": 400
+            }
+          ],
+          "trust": [
+            {
+              "agent": "ada",
+              "target": "lia",
+              "value": 50
+            },
+            {
+              "agent": "cora",
+              "target": "lia",
+              "value": 120
+            },
+            {
+              "agent": "ines",
+              "target": "tomas",
+              "value": 100
+            }
+          ],
+          "elections": [],
+          "laws": [
+            {
+              "id": "repeal",
+              "tick": 12,
+              "proposer": "tomas",
+              "rule": "tax_rate",
+              "value": 0,
+              "previous": 50,
+              "passed": true
+            }
+          ],
+          "offenses": 0,
+          "levies": 0
+        },
+        "events": [
+          {
+            "id": "repeal_result",
+            "kind": "civics.law_result",
+            "tick": 12,
+            "law": "repeal",
+            "proposer": "tomas",
+            "rule": "tax_rate",
+            "value": 0,
+            "previous": 50,
+            "passed": true
+          }
+        ],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "ada",
+            "memory_id": "repeal_ada",
+            "kind": "social",
+            "text": "tomas proposed tax_rate = 0 (was 50); it passed.",
+            "source": "direct",
+            "evidence": [
+              "repeal"
+            ],
+            "importance": 400,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "bruno",
+            "memory_id": "repeal_bruno",
+            "kind": "social",
+            "text": "tomas proposed tax_rate = 0 (was 50); it passed.",
+            "source": "direct",
+            "evidence": [
+              "repeal"
+            ],
+            "importance": 400,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "cora",
+            "memory_id": "repeal_cora",
+            "kind": "social",
+            "text": "tomas proposed tax_rate = 0 (was 50); it passed.",
+            "source": "direct",
+            "evidence": [
+              "repeal"
+            ],
+            "importance": 400,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "ines",
+            "memory_id": "repeal_ines",
+            "kind": "social",
+            "text": "tomas proposed tax_rate = 0 (was 50); it passed.",
+            "source": "direct",
+            "evidence": [
+              "repeal"
+            ],
+            "importance": 400,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "lia",
+            "memory_id": "repeal_lia",
+            "kind": "social",
+            "text": "tomas proposed tax_rate = 0 (was 50); it passed.",
+            "source": "direct",
+            "evidence": [
+              "repeal"
+            ],
+            "importance": 400,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "tomas",
+            "memory_id": "repeal_tomas",
+            "kind": "social",
+            "text": "tomas proposed tax_rate = 0 (was 50); it passed.",
+            "source": "direct",
+            "evidence": [
+              "repeal"
+            ],
+            "importance": 400,
+            "affect": 200,
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "law by a non-holder fails",
+      "state": {
+        "holder": "tomas",
+        "rules": {
+          "tax_rate": 50,
+          "fine": 15
+        },
+        "candidates": [],
+        "support": [
+          {
+            "voter": "ada",
+            "candidate": "lia",
+            "value": 380
+          },
+          {
+            "voter": "ada",
+            "candidate": "tomas",
+            "value": 540
+          },
+          {
+            "voter": "bruno",
+            "candidate": "lia",
+            "value": 570
+          },
+          {
+            "voter": "bruno",
+            "candidate": "tomas",
+            "value": 250
+          },
+          {
+            "voter": "cora",
+            "candidate": "lia",
+            "value": 512
+          },
+          {
+            "voter": "cora",
+            "candidate": "tomas",
+            "value": 500
+          },
+          {
+            "voter": "ines",
+            "candidate": "lia",
+            "value": 400
+          },
+          {
+            "voter": "ines",
+            "candidate": "tomas",
+            "value": 400
+          }
+        ],
+        "trust": [
+          {
+            "agent": "ada",
+            "target": "lia",
+            "value": 50
+          },
+          {
+            "agent": "cora",
+            "target": "lia",
+            "value": 120
+          },
+          {
+            "agent": "ines",
+            "target": "tomas",
+            "value": 100
+          }
+        ],
+        "elections": [],
+        "laws": [],
+        "offenses": 0,
+        "levies": 0
+      },
+      "ctx": {
+        "tick": 12,
+        "ticks_per_day": 4,
+        "seed": 21,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 350,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "ines",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 500,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 12,
+        "id": "lia_law",
+        "kind": "civics.law",
+        "proposer": "lia",
+        "rule": "fine",
+        "value": 0,
+        "visible_to": [
+          "lia",
+          "ines"
+        ]
+      },
+      "expect": {
+        "state": {
+          "holder": "tomas",
+          "rules": {
+            "tax_rate": 50,
+            "fine": 15
+          },
+          "candidates": [],
+          "support": [
+            {
+              "voter": "ada",
+              "candidate": "lia",
+              "value": 380
+            },
+            {
+              "voter": "ada",
+              "candidate": "tomas",
+              "value": 540
+            },
+            {
+              "voter": "bruno",
+              "candidate": "lia",
+              "value": 570
+            },
+            {
+              "voter": "bruno",
+              "candidate": "tomas",
+              "value": 250
+            },
+            {
+              "voter": "cora",
+              "candidate": "lia",
+              "value": 512
+            },
+            {
+              "voter": "cora",
+              "candidate": "tomas",
+              "value": 500
+            },
+            {
+              "voter": "ines",
+              "candidate": "lia",
+              "value": 400
+            },
+            {
+              "voter": "ines",
+              "candidate": "tomas",
+              "value": 400
+            }
+          ],
+          "trust": [
+            {
+              "agent": "ada",
+              "target": "lia",
+              "value": 50
+            },
+            {
+              "agent": "cora",
+              "target": "lia",
+              "value": 120
+            },
+            {
+              "agent": "ines",
+              "target": "tomas",
+              "value": 100
+            }
+          ],
+          "elections": [],
+          "laws": [
+            {
+              "id": "lia_law",
+              "tick": 12,
+              "proposer": "lia",
+              "rule": "fine",
+              "value": 0,
+              "previous": 15,
+              "passed": false
+            }
+          ],
+          "offenses": 0,
+          "levies": 0
+        },
+        "events": [
+          {
+            "id": "lia_law_result",
+            "kind": "civics.law_result",
+            "tick": 12,
+            "law": "lia_law",
+            "proposer": "lia",
+            "rule": "fine",
+            "value": 0,
+            "previous": 15,
+            "passed": false
+          }
+        ],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "ines",
+            "memory_id": "lia_law_ines",
+            "kind": "social",
+            "text": "lia proposed fine = 0 (was 15); it failed.",
+            "source": "direct",
+            "evidence": [
+              "lia_law"
+            ],
+            "importance": 400,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "lia",
+            "memory_id": "lia_law_lia",
+            "kind": "social",
+            "text": "lia proposed fine = 0 (was 15); it failed.",
+            "source": "direct",
+            "evidence": [
+              "lia_law"
+            ],
+            "importance": 400,
+            "affect": 200,
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "offense pays the fine up_to",
+      "state": {
+        "holder": "tomas",
+        "rules": {
+          "tax_rate": 50,
+          "fine": 15
+        },
+        "candidates": [],
+        "support": [
+          {
+            "voter": "ada",
+            "candidate": "lia",
+            "value": 380
+          },
+          {
+            "voter": "ada",
+            "candidate": "tomas",
+            "value": 540
+          },
+          {
+            "voter": "bruno",
+            "candidate": "lia",
+            "value": 570
+          },
+          {
+            "voter": "bruno",
+            "candidate": "tomas",
+            "value": 250
+          },
+          {
+            "voter": "cora",
+            "candidate": "lia",
+            "value": 512
+          },
+          {
+            "voter": "cora",
+            "candidate": "tomas",
+            "value": 500
+          },
+          {
+            "voter": "ines",
+            "candidate": "lia",
+            "value": 400
+          },
+          {
+            "voter": "ines",
+            "candidate": "tomas",
+            "value": 400
+          }
+        ],
+        "trust": [
+          {
+            "agent": "ada",
+            "target": "lia",
+            "value": 50
+          },
+          {
+            "agent": "cora",
+            "target": "lia",
+            "value": 120
+          },
+          {
+            "agent": "ines",
+            "target": "tomas",
+            "value": 100
+          }
+        ],
+        "elections": [],
+        "laws": [],
+        "offenses": 0,
+        "levies": 0
+      },
+      "ctx": {
+        "tick": 13,
+        "ticks_per_day": 4,
+        "seed": 21,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 350,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "ines",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 500,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 13,
+        "id": "dump",
+        "kind": "civics.offense",
+        "agent": "bruno",
+        "visible_to": [
+          "bruno",
+          "ines"
+        ]
+      },
+      "expect": {
+        "state": {
+          "holder": "tomas",
+          "rules": {
+            "tax_rate": 50,
+            "fine": 15
+          },
+          "candidates": [],
+          "support": [
+            {
+              "voter": "ada",
+              "candidate": "lia",
+              "value": 380
+            },
+            {
+              "voter": "ada",
+              "candidate": "tomas",
+              "value": 540
+            },
+            {
+              "voter": "bruno",
+              "candidate": "lia",
+              "value": 570
+            },
+            {
+              "voter": "bruno",
+              "candidate": "tomas",
+              "value": 250
+            },
+            {
+              "voter": "cora",
+              "candidate": "lia",
+              "value": 512
+            },
+            {
+              "voter": "cora",
+              "candidate": "tomas",
+              "value": 500
+            },
+            {
+              "voter": "ines",
+              "candidate": "lia",
+              "value": 400
+            },
+            {
+              "voter": "ines",
+              "candidate": "tomas",
+              "value": 400
+            }
+          ],
+          "trust": [
+            {
+              "agent": "ada",
+              "target": "lia",
+              "value": 50
+            },
+            {
+              "agent": "cora",
+              "target": "lia",
+              "value": 120
+            },
+            {
+              "agent": "ines",
+              "target": "tomas",
+              "value": 100
+            }
+          ],
+          "elections": [],
+          "laws": [],
+          "offenses": 1,
+          "levies": 0
+        },
+        "events": [],
+        "effects": [
+          {
+            "type": "transfer",
+            "from": "bruno",
+            "to": "ines",
+            "amount": 15,
+            "up_to": true,
+            "event_id": "dump_fine"
+          },
+          {
+            "type": "memory",
+            "agent": "bruno",
+            "memory_id": "dump_bruno",
+            "kind": "episodic",
+            "text": "I broke a rule and was fined 15.",
+            "source": "direct",
+            "evidence": [
+              "dump"
+            ],
+            "importance": 500,
+            "affect": 400,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "bruno",
+            "target": "tomas",
+            "trust": -40,
+            "affection": -20,
+            "attraction": 0,
+            "evidence_memory_id": "dump_bruno"
+          },
+          {
+            "type": "memory",
+            "agent": "ines",
+            "memory_id": "dump_ines",
+            "kind": "social",
+            "text": "bruno broke a rule (fine 15).",
+            "source": "direct",
+            "evidence": [
+              "dump"
+            ],
+            "importance": 300,
+            "affect": 100,
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "offense by the treasury pays nothing",
+      "state": {
+        "holder": "tomas",
+        "rules": {
+          "tax_rate": 50,
+          "fine": 15
+        },
+        "candidates": [],
+        "support": [
+          {
+            "voter": "ada",
+            "candidate": "lia",
+            "value": 380
+          },
+          {
+            "voter": "ada",
+            "candidate": "tomas",
+            "value": 540
+          },
+          {
+            "voter": "bruno",
+            "candidate": "lia",
+            "value": 570
+          },
+          {
+            "voter": "bruno",
+            "candidate": "tomas",
+            "value": 250
+          },
+          {
+            "voter": "cora",
+            "candidate": "lia",
+            "value": 512
+          },
+          {
+            "voter": "cora",
+            "candidate": "tomas",
+            "value": 500
+          },
+          {
+            "voter": "ines",
+            "candidate": "lia",
+            "value": 400
+          },
+          {
+            "voter": "ines",
+            "candidate": "tomas",
+            "value": 400
+          }
+        ],
+        "trust": [
+          {
+            "agent": "ada",
+            "target": "lia",
+            "value": 50
+          },
+          {
+            "agent": "cora",
+            "target": "lia",
+            "value": 120
+          },
+          {
+            "agent": "ines",
+            "target": "tomas",
+            "value": 100
+          }
+        ],
+        "elections": [],
+        "laws": [],
+        "offenses": 0,
+        "levies": 0
+      },
+      "ctx": {
+        "tick": 13,
+        "ticks_per_day": 4,
+        "seed": 21,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 350,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "ines",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 500,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 13,
+        "id": "ines_dump",
+        "kind": "civics.offense",
+        "agent": "ines"
+      },
+      "expect": {
+        "state": {
+          "holder": "tomas",
+          "rules": {
+            "tax_rate": 50,
+            "fine": 15
+          },
+          "candidates": [],
+          "support": [
+            {
+              "voter": "ada",
+              "candidate": "lia",
+              "value": 380
+            },
+            {
+              "voter": "ada",
+              "candidate": "tomas",
+              "value": 540
+            },
+            {
+              "voter": "bruno",
+              "candidate": "lia",
+              "value": 570
+            },
+            {
+              "voter": "bruno",
+              "candidate": "tomas",
+              "value": 250
+            },
+            {
+              "voter": "cora",
+              "candidate": "lia",
+              "value": 512
+            },
+            {
+              "voter": "cora",
+              "candidate": "tomas",
+              "value": 500
+            },
+            {
+              "voter": "ines",
+              "candidate": "lia",
+              "value": 400
+            },
+            {
+              "voter": "ines",
+              "candidate": "tomas",
+              "value": 400
+            }
+          ],
+          "trust": [
+            {
+              "agent": "ada",
+              "target": "lia",
+              "value": 50
+            },
+            {
+              "agent": "cora",
+              "target": "lia",
+              "value": 120
+            },
+            {
+              "agent": "ines",
+              "target": "tomas",
+              "value": 100
+            }
+          ],
+          "elections": [],
+          "laws": [],
+          "offenses": 1,
+          "levies": 0
+        },
+        "events": [],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "ines",
+            "memory_id": "ines_dump_ines",
+            "kind": "episodic",
+            "text": "I broke a rule; no fine applies.",
+            "source": "direct",
+            "evidence": [
+              "ines_dump"
+            ],
+            "importance": 500,
+            "affect": 400,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "ada",
+            "memory_id": "ines_dump_ada",
+            "kind": "social",
+            "text": "ines broke a rule (fine 0).",
+            "source": "direct",
+            "evidence": [
+              "ines_dump"
+            ],
+            "importance": 300,
+            "affect": 100,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "bruno",
+            "memory_id": "ines_dump_bruno",
+            "kind": "social",
+            "text": "ines broke a rule (fine 0).",
+            "source": "direct",
+            "evidence": [
+              "ines_dump"
+            ],
+            "importance": 300,
+            "affect": 100,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "cora",
+            "memory_id": "ines_dump_cora",
+            "kind": "social",
+            "text": "ines broke a rule (fine 0).",
+            "source": "direct",
+            "evidence": [
+              "ines_dump"
+            ],
+            "importance": 300,
+            "affect": 100,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "lia",
+            "memory_id": "ines_dump_lia",
+            "kind": "social",
+            "text": "ines broke a rule (fine 0).",
+            "source": "direct",
+            "evidence": [
+              "ines_dump"
+            ],
+            "importance": 300,
+            "affect": 100,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "tomas",
+            "memory_id": "ines_dump_tomas",
+            "kind": "social",
+            "text": "ines broke a rule (fine 0).",
+            "source": "direct",
+            "evidence": [
+              "ines_dump"
+            ],
+            "importance": 300,
+            "affect": 100,
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "levy on the tax tick",
+      "state": {
+        "holder": "tomas",
+        "rules": {
+          "tax_rate": 50,
+          "fine": 15
+        },
+        "candidates": [],
+        "support": [
+          {
+            "voter": "ada",
+            "candidate": "lia",
+            "value": 380
+          },
+          {
+            "voter": "ada",
+            "candidate": "tomas",
+            "value": 540
+          },
+          {
+            "voter": "bruno",
+            "candidate": "lia",
+            "value": 570
+          },
+          {
+            "voter": "bruno",
+            "candidate": "tomas",
+            "value": 250
+          },
+          {
+            "voter": "cora",
+            "candidate": "lia",
+            "value": 512
+          },
+          {
+            "voter": "cora",
+            "candidate": "tomas",
+            "value": 500
+          },
+          {
+            "voter": "ines",
+            "candidate": "lia",
+            "value": 400
+          },
+          {
+            "voter": "ines",
+            "candidate": "tomas",
+            "value": 400
+          }
+        ],
+        "trust": [
+          {
+            "agent": "ada",
+            "target": "lia",
+            "value": 50
+          },
+          {
+            "agent": "cora",
+            "target": "lia",
+            "value": 120
+          },
+          {
+            "agent": "ines",
+            "target": "tomas",
+            "value": 100
+          }
+        ],
+        "elections": [],
+        "laws": [],
+        "offenses": 0,
+        "levies": 0
+      },
+      "ctx": {
+        "tick": 12,
+        "ticks_per_day": 4,
+        "seed": 21,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 5,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 500,
+            "active": false
+          },
+          {
+            "agent_id": "ines",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 500,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "holder": "tomas",
+          "rules": {
+            "tax_rate": 50,
+            "fine": 15
+          },
+          "candidates": [],
+          "support": [
+            {
+              "voter": "ada",
+              "candidate": "lia",
+              "value": 380
+            },
+            {
+              "voter": "ada",
+              "candidate": "tomas",
+              "value": 540
+            },
+            {
+              "voter": "bruno",
+              "candidate": "lia",
+              "value": 570
+            },
+            {
+              "voter": "bruno",
+              "candidate": "tomas",
+              "value": 250
+            },
+            {
+              "voter": "cora",
+              "candidate": "lia",
+              "value": 512
+            },
+            {
+              "voter": "cora",
+              "candidate": "tomas",
+              "value": 500
+            },
+            {
+              "voter": "ines",
+              "candidate": "lia",
+              "value": 400
+            },
+            {
+              "voter": "ines",
+              "candidate": "tomas",
+              "value": 400
+            }
+          ],
+          "trust": [
+            {
+              "agent": "ada",
+              "target": "lia",
+              "value": 50
+            },
+            {
+              "agent": "cora",
+              "target": "lia",
+              "value": 120
+            },
+            {
+              "agent": "ines",
+              "target": "tomas",
+              "value": 100
+            }
+          ],
+          "elections": [],
+          "laws": [],
+          "offenses": 0,
+          "levies": 1
+        },
+        "events": [
+          {
+            "id": "civics_tax_12",
+            "kind": "civics.tax",
+            "tick": 12,
+            "rate": 50,
+            "treasury": "ines",
+            "levied": [
+              {
+                "agent": "ada",
+                "amount": 30
+              },
+              {
+                "agent": "lia",
+                "amount": 22
+              },
+              {
+                "agent": "tomas",
+                "amount": 25
+              }
+            ],
+            "visible_to": [
+              "ada",
+              "ines",
+              "lia",
+              "tomas"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "transfer",
+            "from": "ada",
+            "to": "ines",
+            "amount": 30,
+            "up_to": true,
+            "event_id": "civics_tax_12_0"
+          },
+          {
+            "type": "transfer",
+            "from": "lia",
+            "to": "ines",
+            "amount": 22,
+            "up_to": true,
+            "event_id": "civics_tax_12_1"
+          },
+          {
+            "type": "transfer",
+            "from": "tomas",
+            "to": "ines",
+            "amount": 25,
+            "up_to": true,
+            "event_id": "civics_tax_12_2"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no levy off-cycle",
+      "state": {
+        "holder": "tomas",
+        "rules": {
+          "tax_rate": 50,
+          "fine": 15
+        },
+        "candidates": [],
+        "support": [
+          {
+            "voter": "ada",
+            "candidate": "lia",
+            "value": 380
+          },
+          {
+            "voter": "ada",
+            "candidate": "tomas",
+            "value": 540
+          },
+          {
+            "voter": "bruno",
+            "candidate": "lia",
+            "value": 570
+          },
+          {
+            "voter": "bruno",
+            "candidate": "tomas",
+            "value": 250
+          },
+          {
+            "voter": "cora",
+            "candidate": "lia",
+            "value": 512
+          },
+          {
+            "voter": "cora",
+            "candidate": "tomas",
+            "value": 500
+          },
+          {
+            "voter": "ines",
+            "candidate": "lia",
+            "value": 400
+          },
+          {
+            "voter": "ines",
+            "candidate": "tomas",
+            "value": 400
+          }
+        ],
+        "trust": [
+          {
+            "agent": "ada",
+            "target": "lia",
+            "value": 50
+          },
+          {
+            "agent": "cora",
+            "target": "lia",
+            "value": 120
+          },
+          {
+            "agent": "ines",
+            "target": "tomas",
+            "value": 100
+          }
+        ],
+        "elections": [],
+        "laws": [],
+        "offenses": 0,
+        "levies": 0
+      },
+      "ctx": {
+        "tick": 13,
+        "ticks_per_day": 4,
+        "seed": 21,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 350,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "ines",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 500,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "holder": "tomas",
+          "rules": {
+            "tax_rate": 50,
+            "fine": 15
+          },
+          "candidates": [],
+          "support": [
+            {
+              "voter": "ada",
+              "candidate": "lia",
+              "value": 380
+            },
+            {
+              "voter": "ada",
+              "candidate": "tomas",
+              "value": 540
+            },
+            {
+              "voter": "bruno",
+              "candidate": "lia",
+              "value": 570
+            },
+            {
+              "voter": "bruno",
+              "candidate": "tomas",
+              "value": 250
+            },
+            {
+              "voter": "cora",
+              "candidate": "lia",
+              "value": 512
+            },
+            {
+              "voter": "cora",
+              "candidate": "tomas",
+              "value": 500
+            },
+            {
+              "voter": "ines",
+              "candidate": "lia",
+              "value": 400
+            },
+            {
+              "voter": "ines",
+              "candidate": "tomas",
+              "value": 400
+            }
+          ],
+          "trust": [
+            {
+              "agent": "ada",
+              "target": "lia",
+              "value": 50
+            },
+            {
+              "agent": "cora",
+              "target": "lia",
+              "value": 120
+            },
+            {
+              "agent": "ines",
+              "target": "tomas",
+              "value": 100
+            }
+          ],
+          "elections": [],
+          "laws": [],
+          "offenses": 0,
+          "levies": 0
+        },
+        "events": [],
+        "effects": []
+      }
+    },
+    {
+      "name": "no levy with an inactive treasury",
+      "state": {
+        "holder": "tomas",
+        "rules": {
+          "tax_rate": 50,
+          "fine": 15
+        },
+        "candidates": [],
+        "support": [
+          {
+            "voter": "ada",
+            "candidate": "lia",
+            "value": 380
+          },
+          {
+            "voter": "ada",
+            "candidate": "tomas",
+            "value": 540
+          },
+          {
+            "voter": "bruno",
+            "candidate": "lia",
+            "value": 570
+          },
+          {
+            "voter": "bruno",
+            "candidate": "tomas",
+            "value": 250
+          },
+          {
+            "voter": "cora",
+            "candidate": "lia",
+            "value": 512
+          },
+          {
+            "voter": "cora",
+            "candidate": "tomas",
+            "value": 500
+          },
+          {
+            "voter": "ines",
+            "candidate": "lia",
+            "value": 400
+          },
+          {
+            "voter": "ines",
+            "candidate": "tomas",
+            "value": 400
+          }
+        ],
+        "trust": [
+          {
+            "agent": "ada",
+            "target": "lia",
+            "value": 50
+          },
+          {
+            "agent": "cora",
+            "target": "lia",
+            "value": 120
+          },
+          {
+            "agent": "ines",
+            "target": "tomas",
+            "value": 100
+          }
+        ],
+        "elections": [],
+        "laws": [],
+        "offenses": 0,
+        "levies": 0
+      },
+      "ctx": {
+        "tick": 12,
+        "ticks_per_day": 4,
+        "seed": 21,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 350,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "ines",
+            "balance": 400,
+            "active": false
+          },
+          {
+            "agent_id": "lia",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 500,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "holder": "tomas",
+          "rules": {
+            "tax_rate": 50,
+            "fine": 15
+          },
+          "candidates": [],
+          "support": [
+            {
+              "voter": "ada",
+              "candidate": "lia",
+              "value": 380
+            },
+            {
+              "voter": "ada",
+              "candidate": "tomas",
+              "value": 540
+            },
+            {
+              "voter": "bruno",
+              "candidate": "lia",
+              "value": 570
+            },
+            {
+              "voter": "bruno",
+              "candidate": "tomas",
+              "value": 250
+            },
+            {
+              "voter": "cora",
+              "candidate": "lia",
+              "value": 512
+            },
+            {
+              "voter": "cora",
+              "candidate": "tomas",
+              "value": 500
+            },
+            {
+              "voter": "ines",
+              "candidate": "lia",
+              "value": 400
+            },
+            {
+              "voter": "ines",
+              "candidate": "tomas",
+              "value": 400
+            }
+          ],
+          "trust": [
+            {
+              "agent": "ada",
+              "target": "lia",
+              "value": 50
+            },
+            {
+              "agent": "cora",
+              "target": "lia",
+              "value": 120
+            },
+            {
+              "agent": "ines",
+              "target": "tomas",
+              "value": 100
+            }
+          ],
+          "elections": [],
+          "laws": [],
+          "offenses": 0,
+          "levies": 0
+        },
+        "events": [],
+        "effects": []
+      }
+    }
+  ],
+  "normalized": {
+    "office": "warden",
+    "treasury": "ines",
+    "holder": null,
+    "leanings": [
+      {
+        "voter": "ada",
+        "candidate": "lia",
+        "value": 380
+      },
+      {
+        "voter": "ada",
+        "candidate": "tomas",
+        "value": 420
+      },
+      {
+        "voter": "bruno",
+        "candidate": "lia",
+        "value": 450
+      },
+      {
+        "voter": "bruno",
+        "candidate": "tomas",
+        "value": 250
+      },
+      {
+        "voter": "cora",
+        "candidate": "lia",
+        "value": 380
+      },
+      {
+        "voter": "cora",
+        "candidate": "tomas",
+        "value": 380
+      },
+      {
+        "voter": "ines",
+        "candidate": "lia",
+        "value": 400
+      },
+      {
+        "voter": "ines",
+        "candidate": "tomas",
+        "value": 400
+      }
+    ],
+    "ties": [
+      {
+        "agent": "ada",
+        "target": "lia",
+        "value": 50
+      },
+      {
+        "agent": "cora",
+        "target": "lia",
+        "value": 100
+      },
+      {
+        "agent": "ines",
+        "target": "tomas",
+        "value": 100
+      }
+    ],
+    "tax_rate": 50,
+    "tax_every": 4,
+    "fine": 15,
+    "campaign_gain": 120,
+    "trust_weight": 500,
+    "turnout_min": 300
+  }
+}

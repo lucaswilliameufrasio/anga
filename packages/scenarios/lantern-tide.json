@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "id": "lantern-tide",
+  "seed": 44,
+  "ticks_per_day": 4,
+  "last_tick": 20,
+  "agents": [
+    {
+      "id": "rosa",
+      "balance": 400,
+      "persona": "Elder of the Tide Keepers, who bless the nets at the turn of the tide."
+    },
+    {
+      "id": "davi",
+      "balance": 500,
+      "persona": "Guide of the Lantern Path, who leads the evening lantern walks."
+    },
+    {
+      "id": "noemi",
+      "balance": 400,
+      "persona": "Teacher with no faith of her own, curious about her neighbours."
+    },
+    {
+      "id": "tomas",
+      "balance": 500,
+      "persona": "Boatwright of the Tide Keepers, wary of new customs."
+    },
+    {
+      "id": "ines",
+      "balance": 400,
+      "persona": "Harbor clerk who walks the Lantern Path."
+    },
+    {
+      "id": "lia",
+      "balance": 450,
+      "persona": "Net weaver with no faith, shy of crowds."
+    }
+  ],
+  "subsystems": {
+    "culture": {
+      "faiths": ["tide_keepers", "lantern_path"],
+      "traditions": [
+        { "id": "net_blessing", "faith": "tide_keepers" },
+        { "id": "shell_vigil", "faith": "tide_keepers" },
+        { "id": "lantern_walk", "faith": "lantern_path" }
+      ],
+      "members": [
+        { "agent": "rosa", "faith": "tide_keepers", "devotion": 800 },
+        { "agent": "tomas", "faith": "tide_keepers", "devotion": 450 },
+        { "agent": "davi", "faith": "lantern_path", "devotion": 750 },
+        { "agent": "ines", "faith": "lantern_path", "devotion": 500 }
+      ],
+      "tolerance": [
+        { "agent": "rosa", "value": 400 },
+        { "agent": "davi", "value": 700 },
+        { "agent": "noemi", "value": 650 },
+        { "agent": "tomas", "value": 300 },
+        { "agent": "ines", "value": 600 },
+        { "agent": "lia", "value": 450 }
+      ],
+      "open_at": 500,
+      "reinforce": 80,
+      "exposure_gain": 200,
+      "adopt_at": 400,
+      "initial_devotion": 300,
+      "tolerance_gain": 50,
+      "fade_every": 8,
+      "fade_amount": 40
+    }
+  },
+  "events": [
+    {
+      "tick": 2,
+      "id": "blessing_1",
+      "kind": "culture.gathering",
+      "host": "rosa",
+      "tradition": "net_blessing",
+      "attendees": ["tomas"],
+      "text": "Rosa blesses the nets at the turn of the tide with Tomás.",
+      "visible_to": ["rosa", "tomas"]
+    },
+    {
+      "tick": 3,
+      "id": "walk_1",
+      "kind": "culture.gathering",
+      "host": "davi",
+      "tradition": "lantern_walk",
+      "attendees": ["ines"],
+      "text": "Davi and Inês walk the quay with paper lanterns.",
+      "visible_to": ["davi", "ines"]
+    }
+  ],
+  "branches": {
+    "open-walks": [
+      {
+        "tick": 6,
+        "id": "walk_open_1",
+        "kind": "culture.gathering",
+        "host": "davi",
+        "tradition": "lantern_walk",
+        "attendees": ["ines", "noemi", "lia", "tomas"],
+        "text": "Davi invites the whole quay to the lantern walk."
+      },
+      {
+        "tick": 8,
+        "id": "blessing_open",
+        "kind": "culture.gathering",
+        "host": "rosa",
+        "tradition": "net_blessing",
+        "attendees": ["tomas", "noemi", "davi"],
+        "text": "Rosa lets neighbours watch the net blessing."
+      },
+      {
+        "tick": 10,
+        "id": "walk_open_2",
+        "kind": "culture.gathering",
+        "host": "davi",
+        "tradition": "lantern_walk",
+        "attendees": ["ines", "noemi", "lia", "tomas"],
+        "text": "The second open lantern walk reaches the lighthouse."
+      },
+      {
+        "tick": 14,
+        "id": "walk_open_3",
+        "kind": "culture.gathering",
+        "host": "davi",
+        "tradition": "lantern_walk",
+        "attendees": ["ines", "noemi", "lia", "tomas", "rosa"],
+        "text": "Even Rosa joins the last open lantern walk."
+      }
+    ],
+    "kept-apart": [
+      {
+        "tick": 6,
+        "id": "walk_closed_1",
+        "kind": "culture.gathering",
+        "host": "davi",
+        "tradition": "lantern_walk",
+        "attendees": ["ines"],
+        "text": "The Lantern Path walks alone.",
+        "visible_to": ["davi", "ines"]
+      },
+      {
+        "tick": 8,
+        "id": "blessing_closed",
+        "kind": "culture.gathering",
+        "host": "rosa",
+        "tradition": "net_blessing",
+        "attendees": ["tomas"],
+        "text": "The Tide Keepers bless the nets among themselves.",
+        "visible_to": ["rosa", "tomas"]
+      },
+      {
+        "tick": 10,
+        "id": "walk_closed_2",
+        "kind": "culture.gathering",
+        "host": "davi",
+        "tradition": "lantern_walk",
+        "attendees": ["ines"],
+        "text": "The Lantern Path walks alone again.",
+        "visible_to": ["davi", "ines"]
+      },
+      {
+        "tick": 14,
+        "id": "walk_closed_3",
+        "kind": "culture.gathering",
+        "host": "davi",
+        "tradition": "lantern_walk",
+        "attendees": ["ines"],
+        "text": "The last lantern walk of the season, only for the Path.",
+        "visible_to": ["davi", "ines"]
+      }
+    ]
+  }
+}

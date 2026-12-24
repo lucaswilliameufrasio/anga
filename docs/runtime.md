@@ -197,6 +197,12 @@ leave a run stuck; `up_to` transfers move only what the payer has.
 a loan and passes the house and savings to heirs, and shared household
 expenses. See [society-family.md](society-family.md).
 
+`civics` (`harbor-vote`), `reputation` (`net-rumor`) and `culture`
+(`lantern-tide`) are registered the same way and run independently; see
+[society-civics.md](society-civics.md),
+[society-reputation.md](society-reputation.md) and
+[society-culture.md](society-culture.md).
+
 ## Checkpoints and state digest
 
 A checkpoint is written at creation (tick `0`) and after every processed tick

@@ -23,8 +23,11 @@ macro_rules! register {
 }
 
 register! {
+    civics => civics::Civics,
+    culture => culture::Culture,
     education => education::Education,
     family => family::Family,
+    reputation => reputation::Reputation,
     residency => residency::Residency,
 }
 

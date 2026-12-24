@@ -122,6 +122,63 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
 			{ id: 'iara', name: 'Iara', roleKey: 'roleIaraNewborn', avatar: '/avatars/iara.svg' },
 			{ id: 'noemi', name: 'Noemi', roleKey: 'roleNoemiGrocer', avatar: '/avatars/noemi.svg' }
 		]
+	},
+	'harbor-vote': {
+		id: 'harbor-vote',
+		nameKey: 'scenarioHarborVote',
+		spatial: false,
+		seed: 21,
+		lastTick: 20,
+		branches: ['pier-rally', 'market-talk'],
+		defaultBranch: 'pier-rally',
+		responderAgentId: 'ines',
+		subsystems: ['civics'],
+		agents: [
+			{ id: 'ines', name: 'Inês', roleKey: 'roleInesClerk', avatar: '/avatars/ines.svg' },
+			{ id: 'tomas', name: 'Tomás', roleKey: 'roleTomasCandidate', avatar: '/avatars/tomas.svg' },
+			{ id: 'lia', name: 'Lia', roleKey: 'roleLiaCandidate', avatar: '/avatars/lia.svg' },
+			{ id: 'ada', name: 'Ada', roleKey: 'roleAdaTrader', avatar: '/avatars/ada.svg' },
+			{ id: 'bruno', name: 'Bruno', roleKey: 'roleBrunoDeckhand', avatar: '/avatars/bruno.svg' },
+			{ id: 'cora', name: 'Cora', roleKey: 'roleCoraPilot', avatar: '/avatars/cora.svg' }
+		]
+	},
+	'net-rumor': {
+		id: 'net-rumor',
+		nameKey: 'scenarioNetRumor',
+		spatial: false,
+		seed: 33,
+		lastTick: 16,
+		branches: ['corrected', 'unchecked'],
+		defaultBranch: 'corrected',
+		responderAgentId: 'noemi',
+		subsystems: ['reputation'],
+		agents: [
+			{ id: 'bruno', name: 'Bruno', roleKey: 'roleBrunoMender', avatar: '/avatars/bruno.svg' },
+			{ id: 'noemi', name: 'Noemi', roleKey: 'roleNoemiWitness', avatar: '/avatars/noemi.svg' },
+			{ id: 'cora', name: 'Cora', roleKey: 'roleCoraGossip', avatar: '/avatars/cora.svg' },
+			{ id: 'rosa', name: 'Rosa', roleKey: 'roleRosaOwner', avatar: '/avatars/rosa.svg' },
+			{ id: 'davi', name: 'Davi', roleKey: 'roleDaviCook', avatar: '/avatars/davi.svg' },
+			{ id: 'ada', name: 'Ada', roleKey: 'roleAdaBuyer', avatar: '/avatars/ada.svg' }
+		]
+	},
+	'lantern-tide': {
+		id: 'lantern-tide',
+		nameKey: 'scenarioLanternTide',
+		spatial: false,
+		seed: 44,
+		lastTick: 20,
+		branches: ['open-walks', 'kept-apart'],
+		defaultBranch: 'open-walks',
+		responderAgentId: 'davi',
+		subsystems: ['culture'],
+		agents: [
+			{ id: 'rosa', name: 'Rosa', roleKey: 'roleRosaElder', avatar: '/avatars/rosa.svg' },
+			{ id: 'davi', name: 'Davi', roleKey: 'roleDaviGuide', avatar: '/avatars/davi.svg' },
+			{ id: 'noemi', name: 'Noemi', roleKey: 'roleNoemiSeeker', avatar: '/avatars/noemi.svg' },
+			{ id: 'tomas', name: 'Tomás', roleKey: 'roleTomasWary', avatar: '/avatars/tomas.svg' },
+			{ id: 'ines', name: 'Inês', roleKey: 'roleInesWalker', avatar: '/avatars/ines.svg' },
+			{ id: 'lia', name: 'Lia', roleKey: 'roleLiaShy', avatar: '/avatars/lia.svg' }
+		]
 	}
 };
 
