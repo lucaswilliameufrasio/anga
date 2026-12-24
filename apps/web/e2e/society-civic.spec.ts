@@ -82,7 +82,9 @@ test('Harbor Vote: the market talk elects Lia and her fine becomes law', async (
 	await expect(civics.locator('.subsystem-row').first()).toContainText('Lia');
 	await expect(civics).toContainText('Eleição · tick 10');
 	await expect(civics).toContainText('Multa 15 → 60');
-	await expect(civics.locator('.subsystem-events')).toContainText('Bruno comete uma infração');
+	await expect(civics.locator('.subsystem-events')).toContainText(
+		'Imposto de 5% recolhido: 89 unidades'
+	);
 
 	await page.locator('.lang-btn').click();
 	await expect(page).toHaveURL(/lang=en/);
@@ -119,7 +121,7 @@ test('Lantern Tide: open walks bring Noemi to the Lantern Path', async ({ page }
 	await expect(culture.locator('.status-chip')).toHaveText('ativo');
 	await expect(culture).toContainText('Fé · Caminho das Lanternas');
 	await expect(
-		culture.locator('.subsystem-section').filter({ hasText: 'Caminho das Lanternas' })
+		culture.locator('.subsystem-section').filter({ hasText: 'Fé · Caminho das Lanternas' })
 	).toContainText('Noemi');
 	await expect(culture).toContainText('Tolerância');
 
