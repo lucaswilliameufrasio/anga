@@ -193,6 +193,11 @@ subsystems or a subsystem and a core event touching the same resident never
 leave a run stuck; `up_to` transfers move only what the payer has, and a
 rent or wage the payer cannot afford becomes a `payment_missed` event
 instead of failing the tick.
+`health` (contagion at shared places, rest, care, sick leave;
+[society-health.md](society-health.md)) and `disasters` (seeded storms,
+floods and fires, warnings, shelter, mutual aid;
+[society-disasters.md](society-disasters.md)) run in `harbor-fever` and
+`storm-season`.
 
 ## Checkpoints and state digest
 
