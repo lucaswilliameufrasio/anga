@@ -310,6 +310,27 @@
 		});
 	});
 
+	// Long scenarios scroll sideways in whole columns, so no tick is cut in half.
+	const LONG_TIMELINE = 12;
+	const MIN_TICK_WIDTH = 48;
+	let timelineScroll = $state<HTMLDivElement | null>(null);
+	let timelineWidth = $state(0);
+	const longTimeline = $derived(ticks.length > LONG_TIMELINE);
+	const visibleTicks = $derived(
+		Math.min(ticks.length, Math.max(1, Math.floor(timelineWidth / MIN_TICK_WIDTH)))
+	);
+
+	// Keep the selected tick in view.
+	$effect(() => {
+		const index = ticks.indexOf(tickValue);
+		if (!timelineScroll || !longTimeline || index < 0 || timelineWidth === 0) return;
+		const first = Math.min(
+			Math.max(0, index - Math.floor(visibleTicks / 2)),
+			ticks.length - visibleTicks
+		);
+		timelineScroll.scrollLeft = (first * timelineWidth) / visibleTicks;
+	});
+
 	const divergenceCount = $derived(tickCells.filter((cell) => cell.divergent).length);
 	const comparedAll = $derived.by(() => {
 		const current = selectedState?.current_tick ?? 0;
@@ -1377,7 +1398,7 @@
 					<span class={`run-dot ${row.run.spec.engine === 'python' ? 'p' : 'r'}`}></span>
 					<span class="run-text">
 						<b>{row.run.spec.branch} · {engineLabel(row.run.spec.engine)}</b>
-						<em>
+						<em title={row.run.spec.runId}>
 							{row.run.spec.runId}{row.run.state.intervention ? ` · ${t('interventionBadge')}` : ''}
 						</em>
 					</span>
@@ -1682,7 +1703,13 @@
 							</span>
 						</div>
 					</div>
-					<div class="tl-scroll">
+					<div
+						class={['tl-scroll', { long: longTimeline }]}
+						style:--ticks={tickCells.length}
+						style:--visible-ticks={visibleTicks}
+						bind:clientWidth={timelineWidth}
+						bind:this={timelineScroll}
+					>
 						<div class="tl-inner">
 							<div class="tl-row">
 								<div class="tl-axis-label"></div>
@@ -1715,7 +1742,7 @@
 												<i class="chk"></i>
 												{#if cell.eventLabel && lane.run?.state && cell.tick <= lane.run.state.current_tick}
 													<i
-														class={`ev ${lane.engine === 'python' ? 'p' : 'r'}${cell.tick === 10 ? ' last' : ''}`}
+														class={`ev ${lane.engine === 'python' ? 'p' : 'r'}${cell.tick === selectedState.last_tick ? ' last' : ''}`}
 													></i>
 												{/if}
 											</button>
@@ -1727,7 +1754,10 @@
 								<div class="events-label">{t('eventsLabel')}</div>
 								<div class="events-grid">
 									{#each tickCells as cell (cell.tick)}
-										<span class={`evlabel${cell.selected ? ' sel' : ''}`}>
+										<span
+											class={`evlabel${cell.selected ? ' sel' : ''}`}
+											title={cell.eventLabel ?? undefined}
+										>
 											{cell.eventLabel ?? ''}
 										</span>
 									{/each}
@@ -1937,7 +1967,7 @@
 										aria-pressed={row.selected}
 										onclick={() => selectRun(row.run.spec)}
 									>
-										<span class="run-id">{row.run.spec.runId}</span>
+										<span class="run-id" title={row.run.spec.runId}>{row.run.spec.runId}</span>
 										<span class="eng">
 											<i class={`dot-${row.run.spec.engine === 'python' ? 'p' : 'r'}`}
 											></i>{engineLabel(row.run.spec.engine)}
@@ -3525,6 +3555,50 @@
 		min-width: 520px;
 	}
 
+	/* Long scenarios: fixed-width ticks, with each label on its own line. */
+	.tl-scroll.long {
+		overflow-x: auto;
+		scroll-snap-type: x mandatory;
+	}
+
+	.long .tick-num {
+		scroll-snap-align: start;
+	}
+
+	.long .tl-inner {
+		width: calc(100% * var(--ticks) / var(--visible-ticks));
+		min-width: 0;
+	}
+
+	.long .axis,
+	.long .lane,
+	.long .events-grid {
+		grid-template-columns: repeat(var(--ticks), minmax(0, 1fr));
+	}
+
+	.long .tl-row,
+	.long .events-row {
+		grid-template-columns: minmax(0, 1fr);
+		height: auto;
+	}
+
+	.long .tl-axis-label {
+		display: none;
+	}
+
+	.long .engine-cell,
+	.long .events-label {
+		position: sticky;
+		left: 0;
+		justify-self: start;
+		padding: 6px 2px 2px;
+	}
+
+	.long .evlabel {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
 	.tl-row {
 		display: grid;
 		grid-template-columns: 162px minmax(0, 1fr);
@@ -3537,7 +3611,7 @@
 
 	.axis {
 		display: grid;
-		grid-template-columns: repeat(11, 1fr);
+		grid-template-columns: repeat(var(--ticks, 11), minmax(0, 1fr));
 		height: 22px;
 		align-items: center;
 	}
@@ -3580,7 +3654,7 @@
 
 	.lane {
 		display: grid;
-		grid-template-columns: repeat(11, 1fr);
+		grid-template-columns: repeat(var(--ticks, 11), minmax(0, 1fr));
 		height: 44px;
 		position: relative;
 	}
@@ -3683,7 +3757,7 @@
 
 	.events-grid {
 		display: grid;
-		grid-template-columns: repeat(11, 1fr);
+		grid-template-columns: repeat(var(--ticks, 11), minmax(0, 1fr));
 		height: 26px;
 		align-items: center;
 	}
@@ -4153,6 +4227,8 @@
 	}
 
 	.run-id {
+		min-width: 0;
+		white-space: nowrap;
 		color: var(--text);
 		font-weight: 500;
 		overflow: hidden;
@@ -4883,8 +4959,6 @@
 
 		.run-id {
 			padding-left: 5px;
-			overflow: visible;
-			text-overflow: clip;
 		}
 
 		.eng {

@@ -171,3 +171,32 @@ test.describe('world map mobile', () => {
 		expect(await smallTargets(page, 'body')).toEqual([]);
 	});
 });
+
+test('long scenario timeline keeps one row per engine and fits the page', async ({ page }) => {
+	await page.goto('/lab');
+	await expect(page.locator('.exp-title').first()).toBeVisible({ timeout: 30_000 });
+	await page.locator('.topbar .primary-btn').click();
+	const modal = page.locator('.new-run-modal');
+	await modal.locator('.scenario-option').filter({ hasText: 'Quay Days' }).click();
+	await modal.locator('.fork-actions .primary-btn').click();
+	await expect(page.locator('.exp-title').first()).toHaveText('Quay Days', { timeout: 30_000 });
+
+	for (const width of [1440, 390]) {
+		await page.setViewportSize({ width, height: 900 });
+		await expect
+			.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
+			.toBeLessThanOrEqual(0);
+		const rows = await page.locator('.timeline-panel .lane').evaluateAll((lanes) =>
+			lanes.map((lane) => {
+				const tops = [...lane.querySelectorAll('.cell')].map((cell) =>
+					Math.round(cell.getBoundingClientRect().top)
+				);
+				return { cells: tops.length, rows: new Set(tops).size };
+			})
+		);
+		expect(rows).toEqual([
+			{ cells: 31, rows: 1 },
+			{ cells: 31, rows: 1 }
+		]);
+	}
+});
