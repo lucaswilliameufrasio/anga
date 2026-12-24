@@ -11,6 +11,8 @@ Reference implementations: `education` (skills, lessons, practice,
 forgetting) and `residency` (arrivals/departures through the central
 activity status). Reference scenario:
 [`evening-school`](../packages/scenarios/evening-school.json).
+Phase 16 subsystems: [civics](society-civics.md),
+[reputation](society-reputation.md) and [culture](society-culture.md).
 
 | Piece | Python | Rust |
 | --- | --- | --- |

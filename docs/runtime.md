@@ -192,6 +192,12 @@ or emotion in one tick compose (see [composition.md](composition.md)), so two
 subsystems or a subsystem and a core event touching the same resident never
 leave a run stuck; `up_to` transfers move only what the payer has.
 
+`civics` (`harbor-vote`), `reputation` (`net-rumor`) and `culture`
+(`lantern-tide`) are registered the same way and run independently; see
+[society-civics.md](society-civics.md),
+[society-reputation.md](society-reputation.md) and
+[society-culture.md](society-culture.md).
+
 ## Checkpoints and state digest
 
 A checkpoint is written at creation (tick `0`) and after every processed tick

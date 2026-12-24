@@ -307,6 +307,20 @@ Full contract in [subsystems.md](subsystems.md).
   recorded and perceived with no other effect. Existing scenarios keep their
   digests. `database/subsystems.sql` widens the appraisal check for `grief`.
 
+### Phase 16: civics, reputation and culture
+
+No new endpoints, fields or tables: three registered subsystems on the
+foundation above, each with its own fixture and scenario. `civics`
+(`harbor-vote`: candidacy, campaign, election with seeded tie-breaks, laws
+on a tax rate or fine, `up_to` taxes and fines reported as
+`civics.transfer`), `reputation` (`net-rumor`: witnessed facts, tells,
+lies, seeded gossip and distortion with `reported` provenance; hearsay never
+replaces a direct belief) and `culture` (`lantern-tide`: invented faiths,
+gatherings, adoption by exposure, tolerance, lapses). Details in
+[society-civics.md](society-civics.md),
+[society-reputation.md](society-reputation.md) and
+[society-culture.md](society-culture.md).
+
 ### Phase 7: model providers, structured responses and cassettes
 
 Exact context schema, prompts, provider config, budgets/retries, schema
