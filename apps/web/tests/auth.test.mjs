@@ -39,7 +39,7 @@ import {
 	isLoopbackHostname
 } from '../src/lib/server/auth.js';
 import { AuthConfigError, getAuthConfig } from '../src/lib/server/config.js';
-import { refreshTokenSetOnce } from '../src/lib/server/refresh.js';
+import { forgetRefresh, refreshTokenSetOnce } from '../src/lib/server/refresh.js';
 
 const SECRET = 'test-session-secret-at-least-32-characters-long';
 
@@ -809,28 +809,54 @@ test('config parsing defaults to local mode and validates OIDC variables', () =>
 	);
 });
 
-test('concurrent refresh exchanges are single-flighted, later reuse still calls issuer', async () => {
+test('refresh exchanges are shared in flight and for a short grace period', async () => {
 	let calls = 0;
 	/** @type {(value: any) => void} */
 	let release = () => {};
-	const exchange = async () => {
+	const tokens = { accessToken: 'a', idToken: 'i', refreshToken: 'token-2' };
+	const slow = async () => {
 		calls += 1;
 		return await new Promise((resolve) => {
 			release = resolve;
 		});
 	};
+	const fast = async () => {
+		calls += 1;
+		return tokens;
+	};
 	const config = { issuer: 'https://issuer.example' };
-	const first = refreshTokenSetOnce(config, 'token-1', exchange);
-	const second = refreshTokenSetOnce(config, 'token-1', exchange);
+	const first = refreshTokenSetOnce(config, 'token-1', slow, 40);
+	const second = refreshTokenSetOnce(config, 'token-1', slow, 40);
 	assert.equal(calls, 1);
-	const tokens = { accessToken: 'a', idToken: 'i', refreshToken: 'token-2' };
 	release(tokens);
 	assert.deepEqual(await first, tokens);
 	assert.deepEqual(await second, tokens);
-	const later = refreshTokenSetOnce(config, 'token-1', async () => {
-		calls += 1;
-		return tokens;
-	});
-	await later;
+	assert.deepEqual(await refreshTokenSetOnce(config, 'token-1', fast, 40), tokens);
+	assert.equal(calls, 1);
+	await new Promise((resolve) => setTimeout(resolve, 80));
+	await refreshTokenSetOnce(config, 'token-1', fast, 0);
 	assert.equal(calls, 2);
+});
+
+test('failed refreshes are not kept and sign-out forgets the rotation chain', async () => {
+	const config = { issuer: 'https://issuer.example' };
+	let calls = 0;
+	await assert.rejects(
+		refreshTokenSetOnce(config, 'chain-1', async () => {
+			calls += 1;
+			throw new Error('issuer down');
+		})
+	);
+	/** @param {string} next */
+	const rotate = (next) => async () => {
+		calls += 1;
+		return { accessToken: 'a', idToken: 'i', refreshToken: next };
+	};
+	await refreshTokenSetOnce(config, 'chain-1', rotate('chain-2'));
+	await refreshTokenSetOnce(config, 'chain-2', rotate('chain-3'));
+	assert.equal(calls, 3);
+	forgetRefresh(config, 'chain-3');
+	await refreshTokenSetOnce(config, 'chain-1', rotate('x-1'), 0);
+	await refreshTokenSetOnce(config, 'chain-2', rotate('x-2'), 0);
+	assert.equal(calls, 5);
 });
