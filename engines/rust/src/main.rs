@@ -1,5 +1,6 @@
 mod cognition_merge;
 mod embedding;
+mod missed_payments;
 mod paired;
 mod schema;
 mod society_effects;
@@ -4797,6 +4798,9 @@ async fn process_runtime_event(
                 .await?;
             }
         }
+        missed_payments::KIND => {
+            missed_payments::remember(conn, run_id, event, &visible).await?;
+        }
         "price" => {
             let good_id = event_str(event, "good_id");
             let price = event_i32(event, "price").unwrap_or(-1);
@@ -5091,6 +5095,7 @@ async fn process_tick(
         .await?;
     }
     for event in scheduled_rent_events(conn, &run_id, tick).await? {
+        let event = missed_payments::screen(conn, &run_id, scenario, event).await?;
         apply_tick_event(
             conn,
             &run_id,
@@ -5103,6 +5108,7 @@ async fn process_tick(
         .await?;
     }
     for event in scheduled_wage_events(conn, &run_id, tick).await? {
+        let event = missed_payments::screen(conn, &run_id, scenario, event).await?;
         apply_tick_event(
             conn,
             &run_id,

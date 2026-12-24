@@ -87,7 +87,36 @@ Rent and wages remain core behaviour: a tenant set by `property_tenant`
 pays rent on the usual schedule counted from this tick (set in the event
 phase, the first rent is due at this same tick, after the scripted events),
 and an automatic rent or
-wage the payer cannot afford still fails the tick, as before.
+wage the payer cannot afford is handled as below.
+
+## Missed automatic payments
+
+In a scenario that declares at least one subsystem (a non-empty
+`subsystems` object; disabling all of them does not change this), an
+automatic `rent` or `wage` whose payer has less than the amount when it is
+due no longer fails the tick. The core records a `payment_missed` event
+instead, at the same place in the tick order:
+
+```json
+{"id": "rent_loft_3_missed", "kind": "payment_missed", "tick": 3,
+ "payment": "rent", "property_id": "loft", "from": "tito", "to": "olga",
+ "amount": 20, "available": 5, "visible_to": ["tito", "olga"]}
+```
+
+(`job_id` instead of `property_id` for wages; the ID is the payment's ID
+plus `_missed`.) Nothing moves and no debt or loan is created: the next due
+payment is attempted normally. Payer and payee (when active) get a `direct`
+perception and an episodic memory citing the event — `I could not pay olga
+20 units rent for loft; I had only 5.` (importance 0.8, affect 0.4) and
+`tito could not pay me 20 units rent for loft.` (0.7, 0.3); wages read
+`… 10 units of wages (deck)`. Later subsystem steps see the event in
+`ctx.events`, so a subsystem can react to it (a grudge, an eviction).
+Scenarios without subsystems keep the previous behaviour (`409`, tick rolled
+back) and their digests. Implemented in `anga_python/missed_payments.py` and
+`src/missed_payments.rs`; covered by
+`engines/python/subsystem_checks/missed_payments.py` on
+`packages/scenarios/missed-payments.json` (both branches, fork, an
+intervention that funds the tenant, restart, parity).
 
 ## Transfers and stale balances
 

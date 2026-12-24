@@ -306,6 +306,12 @@ Full contract in [subsystems.md](subsystems.md).
   subsystem closed a loan; a scripted `repay`/`overdue` of a closed loan is
   recorded and perceived with no other effect. Existing scenarios keep their
   digests. `database/subsystems.sql` widens the appraisal check for `grief`.
+- Missed payments ([composition.md](composition.md#missed-automatic-payments)):
+  in a scenario that declares subsystems, an automatic `rent` or `wage` the
+  payer cannot afford is recorded as a `payment_missed` event (`payment`,
+  `property_id` or `job_id`, `from`, `to`, `amount`, `available`) with
+  perceptions and memories for both parties, instead of a `409`. Nothing
+  moves and no debt is created. Scenarios without subsystems still `409`.
 
 ### Phase 7: model providers, structured responses and cassettes
 

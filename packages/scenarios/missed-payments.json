@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "missed-payments",
+  "seed": 9,
+  "ticks_per_day": 1,
+  "last_tick": 6,
+  "description": "Integration scenario for missed automatic payments: a tenant and an employer run short, and in a scenario that declares subsystems the rent and wage they cannot afford are recorded as missed instead of failing the tick.",
+  "agents": [
+    { "id": "olga", "balance": 100, "persona": "Landlady of the quay loft." },
+    { "id": "tito", "balance": 25, "persona": "Tenant who rents the loft from Olga." },
+    { "id": "edu", "balance": 15, "persona": "Boat owner with almost no savings." },
+    { "id": "vera", "balance": 0, "persona": "Deckhand who works for Edu." }
+  ],
+  "properties": [
+    {
+      "id": "loft",
+      "title": "Sótão do cais",
+      "owner": "olga",
+      "tenant": "tito",
+      "rent": 20,
+      "rent_every": 2,
+      "rent_started_tick": 1
+    }
+  ],
+  "jobs": [
+    { "id": "deck", "employer": "edu", "employee": "vera", "wage": 10, "pay_every": 2, "start_tick": 1 }
+  ],
+  "subsystems": { "residency": {} },
+  "events": [],
+  "branches": {
+    "short": [],
+    "relief": [
+      {
+        "tick": 2,
+        "id": "olga_lends_tito",
+        "kind": "lend",
+        "from": "olga",
+        "to": "tito",
+        "amount": 20,
+        "due_tick": 6
+      }
+    ]
+  }
+}

@@ -190,7 +190,9 @@ subsystems and the add-a-subsystem checklist are in
 [subsystems.md](subsystems.md). Two writes of the same belief, relationship
 or emotion in one tick compose (see [composition.md](composition.md)), so two
 subsystems or a subsystem and a core event touching the same resident never
-leave a run stuck; `up_to` transfers move only what the payer has.
+leave a run stuck; `up_to` transfers move only what the payer has, and a
+rent or wage the payer cannot afford becomes a `payment_missed` event
+instead of failing the tick.
 
 ## Checkpoints and state digest
 
