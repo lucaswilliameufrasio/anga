@@ -118,7 +118,10 @@ def verify(url: str) -> dict[str, Any]:
     fs = f20["snapshot"]
     check("subsystems" not in fs, "no culture state")
     check(
-        not any(item.startswith(("walk_", "blessing_", "culture_")) for item in event_ids(fs))
+        not any(
+            item.startswith(("walk_", "blessing_", "culture_"))
+            for item in event_ids(fs)
+        )
         and not any(item["predicate"] == "faith" for item in fs["beliefs"]),
         "gatherings skipped without culture",
     )
