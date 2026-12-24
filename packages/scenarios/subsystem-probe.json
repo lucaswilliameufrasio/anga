@@ -1,0 +1,304 @@
+{
+  "version": 1,
+  "id": "subsystem-probe",
+  "seed": 5,
+  "ticks_per_day": 1,
+  "last_tick": 8,
+  "description": "Test-only scenario for the env-gated probe subsystem (ANGA_TEST_SUBSYSTEMS=1): same-tick composition, society effects and partial transfers.",
+  "agents": [
+    {
+      "id": "ana",
+      "balance": 1000,
+      "persona": "Net maker who lends to neighbours."
+    },
+    {
+      "id": "bento",
+      "balance": 200,
+      "persona": "Fisher who borrows from Ana."
+    },
+    {
+      "id": "caio",
+      "balance": 100,
+      "persona": "Bento's heir."
+    },
+    {
+      "id": "dora",
+      "balance": 50,
+      "persona": "Neighbour with little money."
+    }
+  ],
+  "properties": [
+    {
+      "id": "house",
+      "title": "Casa da Ana",
+      "owner": "ana",
+      "rent": 0,
+      "rent_every": 1
+    },
+    {
+      "id": "shed",
+      "title": "Galpão do Bento",
+      "owner": "bento",
+      "rent": 0,
+      "rent_every": 1
+    }
+  ],
+  "jobs": [
+    {
+      "id": "boat",
+      "employer": "ana",
+      "employee": "caio",
+      "wage": 10,
+      "pay_every": 2,
+      "start_tick": 1
+    }
+  ],
+  "subsystems": {
+    "education": {
+      "topics": [
+        "nets"
+      ],
+      "skills": [
+        {
+          "agent": "ana",
+          "topic": "nets",
+          "level": 800
+        }
+      ]
+    },
+    "probe": {
+      "steps": [
+        {
+          "tick": 3,
+          "effects": [
+            {
+              "type": "relationship",
+              "agent": "bento",
+              "target": "ana",
+              "trust": 100,
+              "affection": 0,
+              "attraction": 0,
+              "evidence_memory_id": "obs_1_bento"
+            },
+            {
+              "type": "emotion",
+              "agent": "bento",
+              "appraisal": "gift",
+              "intensity": 300,
+              "source_memory_id": "obs_1_bento"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "events": [
+    {
+      "tick": 1,
+      "id": "obs_1",
+      "kind": "observation",
+      "text": "The harbor market opens for the season.",
+      "importance": 0.5,
+      "affect": 0.2
+    },
+    {
+      "tick": 2,
+      "id": "loan_1",
+      "kind": "lend",
+      "from": "ana",
+      "to": "bento",
+      "amount": 100,
+      "due_tick": 5
+    },
+    {
+      "tick": 3,
+      "id": "lesson_1",
+      "kind": "education.lesson",
+      "teacher": "ana",
+      "learners": [
+        "bento"
+      ],
+      "topic": "nets",
+      "text": "Ana teaches Bento to mend nets."
+    }
+  ],
+  "branches": {
+    "compose": [
+      {
+        "tick": 2,
+        "id": "p_after_lend",
+        "kind": "probe.apply",
+        "effects": [
+          {
+            "type": "emotion",
+            "agent": "ana",
+            "appraisal": "gift",
+            "intensity": 500,
+            "source_memory_id": "obs_1_ana"
+          },
+          {
+            "type": "relationship",
+            "agent": "ana",
+            "target": "bento",
+            "trust": 100,
+            "affection": 0,
+            "attraction": 0,
+            "evidence_memory_id": "obs_1_ana"
+          },
+          {
+            "type": "belief",
+            "agent": "ana",
+            "subject": "bento",
+            "predicate": "loan_status",
+            "value": "watching",
+            "confidence": 600,
+            "evidence_memory_id": "obs_1_ana"
+          }
+        ]
+      },
+      {
+        "tick": 3,
+        "id": "p_cross",
+        "kind": "probe.apply",
+        "effects": [
+          {
+            "type": "relationship",
+            "agent": "bento",
+            "target": "ana",
+            "trust": 200,
+            "affection": 0,
+            "attraction": 0,
+            "evidence_memory_id": "obs_1_bento"
+          },
+          {
+            "type": "emotion",
+            "agent": "bento",
+            "appraisal": "insult",
+            "intensity": 400,
+            "source_memory_id": "obs_1_bento"
+          }
+        ]
+      },
+      {
+        "tick": 5,
+        "id": "p_before_repay",
+        "kind": "probe.apply",
+        "effects": [
+          {
+            "type": "emotion",
+            "agent": "ana",
+            "appraisal": "grief",
+            "intensity": 400,
+            "source_memory_id": "obs_1_ana"
+          },
+          {
+            "type": "relationship",
+            "agent": "ana",
+            "target": "bento",
+            "trust": -100,
+            "affection": 0,
+            "attraction": 0,
+            "evidence_memory_id": "obs_1_ana"
+          },
+          {
+            "type": "belief",
+            "agent": "ana",
+            "subject": "bento",
+            "predicate": "loan_status",
+            "value": "doubtful",
+            "confidence": 500,
+            "evidence_memory_id": "obs_1_ana"
+          }
+        ]
+      },
+      {
+        "tick": 5,
+        "id": "repay_1",
+        "kind": "repay",
+        "loan_id": "loan_1",
+        "amount": 100
+      }
+    ],
+    "estate": [
+      {
+        "tick": 4,
+        "id": "p_estate",
+        "kind": "probe.apply",
+        "capture": true,
+        "effects": [
+          {
+            "type": "transfer",
+            "from": "bento",
+            "to": "ana",
+            "amount": 100,
+            "up_to": true,
+            "event_id": "estate_loan_1"
+          },
+          {
+            "type": "loan_close",
+            "loan_id": "loan_1",
+            "status": "settled"
+          },
+          {
+            "type": "transfer",
+            "from": "bento",
+            "to": "caio",
+            "amount": 1000000,
+            "up_to": true,
+            "event_id": "estate_rest"
+          },
+          {
+            "type": "property_owner",
+            "property_id": "shed",
+            "owner": "caio"
+          },
+          {
+            "type": "property_tenant",
+            "property_id": "house",
+            "tenant": "dora"
+          },
+          {
+            "type": "transfer",
+            "from": "dora",
+            "to": "ana",
+            "amount": 80,
+            "up_to": true,
+            "event_id": "dora_pays"
+          },
+          {
+            "type": "transfer",
+            "from": "dora",
+            "to": "ana",
+            "amount": 10,
+            "up_to": true,
+            "event_id": "dora_empty"
+          },
+          {
+            "type": "loan_close",
+            "loan_id": "loan_1",
+            "status": "cancelled"
+          },
+          {
+            "type": "activity",
+            "agent": "bento",
+            "active": false
+          }
+        ]
+      },
+      {
+        "tick": 5,
+        "id": "repay_1",
+        "kind": "repay",
+        "loan_id": "loan_1",
+        "amount": 100
+      },
+      {
+        "tick": 6,
+        "id": "p_seen",
+        "kind": "probe.apply",
+        "capture": true,
+        "effects": []
+      }
+    ]
+  }
+}

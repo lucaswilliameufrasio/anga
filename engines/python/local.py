@@ -5634,6 +5634,7 @@ def main():
                 "ANGA_MODEL_TIMEOUT_SECONDS": "2",
                 "ANGA_MODEL_MAX_RETRIES": "1",
                 "ANGA_MODEL_MAX_OUTPUT_TOKENS": "256",
+                "ANGA_TEST_SUBSYSTEMS": "1",
             }
         stack.callback(subprocess.run, compose + ["down", "-v"], check=True, env=env)
         subprocess.run(
