@@ -52,6 +52,18 @@ return identical responses, snapshots and digests over identical PostgreSQL
 schemas. Differences between Python and Rust therefore show up as a concrete
 tick and field rather than as a vague change in behaviour.
 
+## Why the name
+
+The name comes from *anga*, "soul" or "spirit" in Tupi and Nheengatu,
+Indigenous languages of Brazil. It refers to the part of the simulation that
+gives each resident an inner life: what they remember, believe and feel.
+
+Teodoro Sampaio's
+[*O tupi na geografia nacional*](https://brasilianadigital.com.br/colecao-brasiliana/obra/433/o-tupi-na-geografia-nacional/pagina/194/txt)
+glosses *anga* as soul, shadow, figure, spirit and conscience. It lists the
+accented *angá*, the spelling this project uses, as a separate word for
+affection and tenderness.
+
 ## Try it
 
 ### Compose distribution (Linux, Docker with Compose)
