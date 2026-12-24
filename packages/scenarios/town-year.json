@@ -1,0 +1,688 @@
+{
+  "version": 1,
+  "id": "town-year",
+  "seed": 19,
+  "ticks_per_day": 4,
+  "last_tick": 24,
+  "description": "Every Phase 16 subsystem in one town. Both branches share the same arrivals, election, birth and weather; in neighbours residents rest, correct a rumor, open the lantern walk and help each other, in strangers they do not.",
+  "agents": [
+    {
+      "id": "benedita",
+      "balance": 220,
+      "persona": "Elderly net maker who owns the tide house and employs Davi."
+    },
+    {
+      "id": "davi",
+      "balance": 60,
+      "persona": "Net mender, Rosa's partner, wrongly accused over some borrowed nets."
+    },
+    {
+      "id": "iara",
+      "balance": 0,
+      "persona": "Rosa and Davi's child, expected on day three.",
+      "active": false
+    },
+    {
+      "id": "ines",
+      "balance": 260,
+      "persona": "Harbor clerk and healer who keeps the public chest."
+    },
+    {
+      "id": "joao",
+      "balance": 150,
+      "persona": "Carpenter who repairs what storms break and leads the lantern walks."
+    },
+    {
+      "id": "lia",
+      "balance": 90,
+      "persona": "Newcomer who arrives on the ferry and wants to learn to read.",
+      "active": false
+    },
+    {
+      "id": "noemi",
+      "balance": 300,
+      "persona": "Teacher and grocer who lends money and tells what she saw."
+    },
+    {
+      "id": "rosa",
+      "balance": 70,
+      "persona": "Fisher, Benedita's daughter, who rents the tide house."
+    },
+    {
+      "id": "tomas",
+      "balance": 120,
+      "persona": "Retired boatman who likes a good story and runs for warden."
+    }
+  ],
+  "properties": [
+    {
+      "id": "casa_mare",
+      "title": "Casa da maré",
+      "owner": "benedita",
+      "rent": 10,
+      "rent_every": 4
+    },
+    {
+      "id": "escola",
+      "title": "Escola do cais",
+      "owner": "noemi"
+    },
+    {
+      "id": "oficina",
+      "title": "Oficina do João",
+      "owner": "joao"
+    }
+  ],
+  "jobs": [
+    {
+      "id": "net_mending",
+      "employer": "benedita",
+      "employee": "davi",
+      "wage": 12,
+      "pay_every": 4,
+      "start_tick": 1
+    },
+    {
+      "id": "crab_sorting",
+      "employer": "rosa",
+      "employee": "tomas",
+      "wage": 15,
+      "pay_every": 3,
+      "start_tick": 1
+    }
+  ],
+  "subsystems": {
+    "civics": {
+      "office": "warden",
+      "treasury": "ines",
+      "tax_rate": 20,
+      "tax_every": 4,
+      "fine": 10,
+      "leanings": [
+        {
+          "voter": "rosa",
+          "candidate": "ines",
+          "support": 400
+        },
+        {
+          "voter": "davi",
+          "candidate": "tomas",
+          "support": 350
+        },
+        {
+          "voter": "noemi",
+          "candidate": "ines",
+          "support": 450
+        }
+      ],
+      "ties": []
+    },
+    "culture": {
+      "faiths": [
+        "tide_keepers",
+        "lantern_path"
+      ],
+      "traditions": [
+        {
+          "id": "lantern_walk",
+          "faith": "lantern_path"
+        },
+        {
+          "id": "net_blessing",
+          "faith": "tide_keepers"
+        }
+      ],
+      "members": [
+        {
+          "agent": "joao",
+          "faith": "lantern_path",
+          "devotion": 800
+        },
+        {
+          "agent": "ines",
+          "faith": "lantern_path",
+          "devotion": 400
+        },
+        {
+          "agent": "benedita",
+          "faith": "tide_keepers",
+          "devotion": 700
+        }
+      ],
+      "tolerance": [
+        {
+          "agent": "noemi",
+          "value": 700
+        },
+        {
+          "agent": "lia",
+          "value": 600
+        },
+        {
+          "agent": "rosa",
+          "value": 400
+        }
+      ]
+    },
+    "disasters": {
+      "builder": "joao",
+      "hazards": [
+        {
+          "kind": "storm",
+          "chance": 150,
+          "cost": 15,
+          "warning": 2
+        },
+        {
+          "kind": "fire",
+          "chance": 40,
+          "cost": 20
+        }
+      ],
+      "sites": [
+        {
+          "property_id": "casa_mare",
+          "zone": "shore"
+        },
+        {
+          "property_id": "escola",
+          "zone": "village"
+        }
+      ],
+      "lookout": "tomas",
+      "warn_to": [
+        "benedita",
+        "noemi"
+      ],
+      "shelter": "escola",
+      "aid_amount": 8,
+      "aid_min_balance": 150
+    },
+    "education": {
+      "topics": [
+        "letters"
+      ],
+      "skills": [
+        {
+          "agent": "noemi",
+          "topic": "letters",
+          "level": 900
+        },
+        {
+          "agent": "davi",
+          "topic": "letters",
+          "level": 200
+        }
+      ],
+      "rate": 25
+    },
+    "family": {
+      "partners": [
+        {
+          "a": "davi",
+          "b": "rosa"
+        }
+      ],
+      "kin": [
+        {
+          "parent": "benedita",
+          "child": "rosa"
+        }
+      ],
+      "ages": [
+        {
+          "agent": "benedita",
+          "age": 76
+        },
+        {
+          "agent": "davi",
+          "age": 36
+        },
+        {
+          "agent": "rosa",
+          "age": 34
+        },
+        {
+          "agent": "tomas",
+          "age": 68
+        }
+      ],
+      "households": [
+        {
+          "id": "casa_benedita",
+          "members": [
+            "benedita"
+          ],
+          "payee": "noemi",
+          "expense": 4,
+          "per_member": 2,
+          "every": 4
+        },
+        {
+          "id": "casa_rosa",
+          "members": [
+            "davi",
+            "rosa"
+          ],
+          "payee": "noemi",
+          "expense": 6,
+          "per_member": 3,
+          "every": 4
+        }
+      ],
+      "year_ticks": 4,
+      "adult_age": 16,
+      "frail_age": 78,
+      "mortality": 250
+    },
+    "health": {
+      "places": [
+        {
+          "id": "home",
+          "members": [
+            "davi",
+            "rosa",
+            "iara"
+          ]
+        },
+        {
+          "id": "schoolroom",
+          "members": [
+            "davi",
+            "lia",
+            "noemi"
+          ]
+        },
+        {
+          "id": "quay",
+          "members": [
+            "ines",
+            "joao",
+            "rosa",
+            "tomas"
+          ]
+        }
+      ],
+      "incubation": 2,
+      "duration": 6,
+      "contagion": 150,
+      "immunity": 0,
+      "rest_bonus": 1,
+      "care_bonus": 2,
+      "care_risk": 100,
+      "sick_pay": 500
+    },
+    "reputation": {
+      "claims": [
+        {
+          "predicate": "nets",
+          "value": "returned",
+          "impact": 100
+        },
+        {
+          "predicate": "nets",
+          "value": "stole",
+          "impact": -400
+        }
+      ],
+      "credibility": [
+        {
+          "agent": "noemi",
+          "value": 850
+        }
+      ],
+      "contacts": [
+        {
+          "agent": "rosa",
+          "target": "joao"
+        },
+        {
+          "agent": "joao",
+          "target": "lia"
+        },
+        {
+          "agent": "ines",
+          "target": "rosa"
+        },
+        {
+          "agent": "davi",
+          "target": "noemi"
+        }
+      ],
+      "gossip_every": 2,
+      "gossip_chance": 700,
+      "believe_threshold": 250
+    },
+    "residency": {}
+  },
+  "events": [
+    {
+      "tick": 1,
+      "id": "mare_lease",
+      "kind": "lease",
+      "property_id": "casa_mare",
+      "from": "benedita",
+      "to": "rosa",
+      "visible_to": [
+        "benedita",
+        "rosa"
+      ]
+    },
+    {
+      "tick": 1,
+      "id": "nets_back",
+      "kind": "reputation.witness",
+      "witnesses": [
+        "noemi"
+      ],
+      "subject": "davi",
+      "predicate": "nets",
+      "value": "returned",
+      "text": "At dawn Noemi sees Davi hang the borrowed nets back on the rack.",
+      "visible_to": [
+        "davi",
+        "noemi"
+      ]
+    },
+    {
+      "tick": 2,
+      "id": "loan_mare",
+      "kind": "lend",
+      "from": "noemi",
+      "to": "benedita",
+      "amount": 80,
+      "due_tick": 22,
+      "visible_to": [
+        "benedita",
+        "noemi"
+      ]
+    },
+    {
+      "tick": 2,
+      "id": "ines_runs",
+      "kind": "civics.candidacy",
+      "agent": "ines",
+      "rule": "tax_rate",
+      "value": 60,
+      "text": "Inês runs for warden: a 6% levy to repair the quay."
+    },
+    {
+      "tick": 2,
+      "id": "tomas_runs",
+      "kind": "civics.candidacy",
+      "agent": "tomas",
+      "rule": "fine",
+      "value": 30,
+      "text": "Tomás runs for warden: a fine of 30 for dumping on the quay."
+    },
+    {
+      "tick": 3,
+      "id": "lia_arrives",
+      "kind": "residency.arrive",
+      "agent": "lia",
+      "text": "Lia steps off the ferry with one bag."
+    },
+    {
+      "tick": 3,
+      "id": "tale_nets",
+      "kind": "reputation.tell",
+      "speaker": "tomas",
+      "listeners": [
+        "rosa"
+      ],
+      "subject": "davi",
+      "predicate": "nets",
+      "value": "stole",
+      "text": "Tomás tells Rosa that Davi stole the nets.",
+      "visible_to": [
+        "rosa",
+        "tomas"
+      ]
+    },
+    {
+      "tick": 4,
+      "id": "lesson_1",
+      "kind": "education.lesson",
+      "teacher": "noemi",
+      "learners": [
+        "davi",
+        "lia"
+      ],
+      "topic": "letters",
+      "text": "Noemi opens the schoolroom for Davi and Lia.",
+      "visible_to": [
+        "davi",
+        "lia",
+        "noemi"
+      ]
+    },
+    {
+      "tick": 4,
+      "id": "davi_cough",
+      "kind": "health.infect",
+      "agent": "davi",
+      "severity": 2,
+      "text": "Davi comes back from the boat with a cough.",
+      "visible_to": [
+        "davi"
+      ]
+    },
+    {
+      "tick": 5,
+      "id": "ines_talk",
+      "kind": "civics.campaign",
+      "candidate": "ines",
+      "audience": [
+        "rosa",
+        "joao"
+      ],
+      "text": "Inês shows Rosa and João the broken quay.",
+      "visible_to": [
+        "ines",
+        "joao",
+        "rosa"
+      ]
+    },
+    {
+      "tick": 6,
+      "id": "tomas_talk",
+      "kind": "civics.campaign",
+      "candidate": "tomas",
+      "audience": [
+        "davi",
+        "lia"
+      ],
+      "text": "Tomás talks to Davi and Lia about the rubbish.",
+      "visible_to": [
+        "davi",
+        "lia",
+        "tomas"
+      ]
+    },
+    {
+      "tick": 8,
+      "id": "quay_vote",
+      "kind": "civics.election",
+      "text": "The quay votes for a warden."
+    },
+    {
+      "tick": 8,
+      "id": "iara_born",
+      "kind": "family.birth",
+      "child": "iara",
+      "parents": [
+        "rosa",
+        "davi"
+      ],
+      "text": "Rosa and Davi's daughter Iara is born."
+    },
+    {
+      "tick": 12,
+      "id": "lesson_2",
+      "kind": "education.lesson",
+      "teacher": "noemi",
+      "learners": [
+        "davi",
+        "lia"
+      ],
+      "topic": "letters",
+      "text": "The second evening at the schoolroom.",
+      "visible_to": [
+        "davi",
+        "lia",
+        "noemi"
+      ]
+    },
+    {
+      "tick": 15,
+      "id": "joao_dumps",
+      "kind": "civics.offense",
+      "agent": "joao",
+      "text": "João leaves broken planks on the quay."
+    },
+    {
+      "tick": 20,
+      "id": "loan_mare_repaid",
+      "kind": "repay",
+      "loan_id": "loan_mare",
+      "from": "benedita",
+      "to": "noemi",
+      "amount": 80,
+      "visible_to": [
+        "benedita",
+        "noemi"
+      ]
+    },
+    {
+      "tick": 22,
+      "id": "lia_leaves",
+      "kind": "residency.depart",
+      "agent": "lia",
+      "heir": "noemi",
+      "text": "Lia takes the last ferry of the season."
+    }
+  ],
+  "branches": {
+    "neighbours": [
+      {
+        "tick": 5,
+        "id": "davi_rests",
+        "kind": "health.rest",
+        "agent": "davi",
+        "until": 12,
+        "text": "Davi stays home until the cough passes.",
+        "visible_to": [
+          "davi",
+          "rosa"
+        ]
+      },
+      {
+        "tick": 6,
+        "id": "noemi_truth",
+        "kind": "reputation.tell",
+        "speaker": "noemi",
+        "listeners": [
+          "rosa",
+          "tomas"
+        ],
+        "subject": "davi",
+        "predicate": "nets",
+        "value": "returned",
+        "text": "Noemi tells Rosa and Tomás what she saw at dawn.",
+        "visible_to": [
+          "noemi",
+          "rosa",
+          "tomas"
+        ]
+      },
+      {
+        "tick": 7,
+        "id": "ines_visits",
+        "kind": "health.care",
+        "caregiver": "ines",
+        "patient": "davi",
+        "fee": 5,
+        "text": "Inês brings Davi broth.",
+        "visible_to": [
+          "davi",
+          "ines"
+        ]
+      },
+      {
+        "tick": 7,
+        "id": "walk_open_1",
+        "kind": "culture.gathering",
+        "host": "joao",
+        "tradition": "lantern_walk",
+        "attendees": [
+          "lia",
+          "noemi",
+          "rosa"
+        ],
+        "text": "João invites the neighbours to the lantern walk."
+      },
+      {
+        "tick": 10,
+        "id": "walk_open_2",
+        "kind": "culture.gathering",
+        "host": "joao",
+        "tradition": "lantern_walk",
+        "attendees": [
+          "lia",
+          "noemi",
+          "rosa"
+        ],
+        "text": "The lantern walk reaches the lighthouse."
+      },
+      {
+        "tick": 14,
+        "id": "ines_helps",
+        "kind": "disasters.aid",
+        "from": "ines",
+        "to": "rosa",
+        "amount": 25,
+        "text": "Inês brings Rosa money for the repairs.",
+        "visible_to": [
+          "ines",
+          "rosa"
+        ]
+      }
+    ],
+    "strangers": [
+      {
+        "tick": 6,
+        "id": "tale_again",
+        "kind": "reputation.tell",
+        "speaker": "tomas",
+        "listeners": [
+          "ines",
+          "joao"
+        ],
+        "subject": "davi",
+        "predicate": "nets",
+        "value": "stole",
+        "text": "Tomás repeats the story to Inês and João.",
+        "visible_to": [
+          "ines",
+          "joao",
+          "tomas"
+        ]
+      },
+      {
+        "tick": 7,
+        "id": "walk_closed",
+        "kind": "culture.gathering",
+        "host": "joao",
+        "tradition": "lantern_walk",
+        "attendees": [
+          "ines"
+        ],
+        "text": "João and Inês walk the quay alone.",
+        "visible_to": [
+          "ines",
+          "joao"
+        ]
+      }
+    ]
+  }
+}

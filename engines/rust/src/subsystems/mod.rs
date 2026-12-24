@@ -27,7 +27,6 @@ register! {
     culture => culture::Culture,
     disasters => disasters::Disasters,
     education => education::Education,
-    education => education::Education,
     family => family::Family,
     health => health::Health,
     reputation => reputation::Reputation,

@@ -10,7 +10,6 @@ NAMES = (
     "culture",
     "disasters",
     "education",
-    "education",
     "family",
     "health",
     "reputation",
