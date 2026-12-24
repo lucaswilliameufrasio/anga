@@ -98,6 +98,30 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
 			{ id: 'davi', name: 'Davi', roleKey: 'roleDaviLearner', avatar: '/avatars/davi.svg' },
 			{ id: 'lia', name: 'Lia', roleKey: 'roleLiaNewcomer', avatar: '/avatars/lia.svg' }
 		]
+	},
+	'tide-house': {
+		id: 'tide-house',
+		nameKey: 'scenarioTideHouse',
+		spatial: false,
+		seed: 13,
+		lastTick: 24,
+		branches: ['wedding', 'single'],
+		defaultBranch: 'wedding',
+		responderAgentId: 'rosa',
+		subsystems: ['family'],
+		agents: [
+			{
+				id: 'benedita',
+				name: 'Benedita',
+				roleKey: 'roleBeneditaElder',
+				avatar: '/avatars/benedita.svg'
+			},
+			{ id: 'tomas', name: 'Tomás', roleKey: 'roleTomasCompanion', avatar: '/avatars/tomas.svg' },
+			{ id: 'rosa', name: 'Rosa', roleKey: 'roleRosaDaughter', avatar: '/avatars/rosa.svg' },
+			{ id: 'davi', name: 'Davi', roleKey: 'roleDaviNetMender', avatar: '/avatars/davi.svg' },
+			{ id: 'iara', name: 'Iara', roleKey: 'roleIaraNewborn', avatar: '/avatars/iara.svg' },
+			{ id: 'noemi', name: 'Noemi', roleKey: 'roleNoemiGrocer', avatar: '/avatars/noemi.svg' }
+		]
 	}
 };
 
