@@ -1,0 +1,2102 @@
+{
+  "subsystem": "culture",
+  "description": "Shared culture fixture: gatherings renew members, expose tolerant guests until they adopt or convert, unsettle intolerant ones, raise tolerance by contact; idle devotion fades and lapses.",
+  "scenario": {
+    "agents": [
+      "davi",
+      "ines",
+      "lia",
+      "noemi",
+      "rosa",
+      "tomas"
+    ],
+    "ticks_per_day": 4,
+    "seed": 44,
+    "last_tick": 20
+  },
+  "config": {
+    "faiths": [
+      "tide_keepers",
+      "lantern_path"
+    ],
+    "traditions": [
+      {
+        "id": "net_blessing",
+        "faith": "tide_keepers"
+      },
+      {
+        "id": "shell_vigil",
+        "faith": "tide_keepers"
+      },
+      {
+        "id": "lantern_walk",
+        "faith": "lantern_path"
+      }
+    ],
+    "members": [
+      {
+        "agent": "rosa",
+        "faith": "tide_keepers",
+        "devotion": 800
+      },
+      {
+        "agent": "tomas",
+        "faith": "tide_keepers",
+        "devotion": 450
+      },
+      {
+        "agent": "davi",
+        "faith": "lantern_path",
+        "devotion": 750
+      },
+      {
+        "agent": "ines",
+        "faith": "lantern_path",
+        "devotion": 500
+      }
+    ],
+    "tolerance": [
+      {
+        "agent": "rosa",
+        "value": 400
+      },
+      {
+        "agent": "davi",
+        "value": 700
+      },
+      {
+        "agent": "noemi",
+        "value": 650
+      },
+      {
+        "agent": "tomas",
+        "value": 300
+      },
+      {
+        "agent": "ines",
+        "value": 600
+      },
+      {
+        "agent": "lia",
+        "value": 450
+      }
+    ],
+    "open_at": 500,
+    "reinforce": 80,
+    "exposure_gain": 200,
+    "adopt_at": 400,
+    "initial_devotion": 300,
+    "tolerance_gain": 50,
+    "fade_every": 8,
+    "fade_amount": 40
+  },
+  "config_cases": [
+    {
+      "name": "scenario config",
+      "valid": true
+    },
+    {
+      "name": "minimal",
+      "replace": {
+        "faiths": [
+          "dune_singers"
+        ],
+        "traditions": [
+          {
+            "id": "dawn_song",
+            "faith": "dune_singers"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "no faiths",
+      "set": [
+        {
+          "path": [
+            "faiths"
+          ],
+          "value": []
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "reserved faith name",
+      "set": [
+        {
+          "path": [
+            "faiths",
+            0
+          ],
+          "value": "none"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "duplicate faith",
+      "set": [
+        {
+          "path": [
+            "faiths",
+            1
+          ],
+          "value": "tide_keepers"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "too many faiths",
+      "set": [
+        {
+          "path": [
+            "faiths"
+          ],
+          "value": [
+            "a",
+            "b",
+            "c",
+            "d",
+            "e",
+            "f",
+            "g",
+            "h",
+            "i"
+          ]
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "missing traditions",
+      "remove": [
+        [
+          "traditions"
+        ]
+      ],
+      "valid": false
+    },
+    {
+      "name": "tradition of unknown faith",
+      "set": [
+        {
+          "path": [
+            "traditions",
+            0,
+            "faith"
+          ],
+          "value": "sky_watchers"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "duplicate tradition",
+      "set": [
+        {
+          "path": [
+            "traditions",
+            1,
+            "id"
+          ],
+          "value": "net_blessing"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "member of unknown faith",
+      "set": [
+        {
+          "path": [
+            "members",
+            0,
+            "faith"
+          ],
+          "value": "sky_watchers"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "member with zero devotion",
+      "set": [
+        {
+          "path": [
+            "members",
+            0,
+            "devotion"
+          ],
+          "value": 0
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "duplicate member",
+      "set": [
+        {
+          "path": [
+            "members",
+            1,
+            "agent"
+          ],
+          "value": "rosa"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "unknown tolerance agent",
+      "set": [
+        {
+          "path": [
+            "tolerance",
+            0,
+            "agent"
+          ],
+          "value": "ghost"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "adopt_at zero",
+      "set": [
+        {
+          "path": [
+            "adopt_at"
+          ],
+          "value": 0
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "unknown key",
+      "set": [
+        {
+          "path": [
+            "temples"
+          ],
+          "value": 2
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "not an object",
+      "replace": null,
+      "valid": false
+    }
+  ],
+  "event_cases": [
+    {
+      "name": "gathering",
+      "event": {
+        "kind": "culture.gathering",
+        "tick": 6,
+        "id": "g",
+        "host": "davi",
+        "tradition": "lantern_walk",
+        "attendees": [
+          "noemi",
+          "lia"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "unknown tradition",
+      "event": {
+        "kind": "culture.gathering",
+        "tick": 6,
+        "id": "g",
+        "host": "davi",
+        "tradition": "sun_dance",
+        "attendees": [
+          "noemi"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "host attends",
+      "event": {
+        "kind": "culture.gathering",
+        "tick": 6,
+        "id": "g",
+        "host": "davi",
+        "tradition": "lantern_walk",
+        "attendees": [
+          "davi"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "no attendees",
+      "event": {
+        "kind": "culture.gathering",
+        "tick": 6,
+        "id": "g",
+        "host": "davi",
+        "tradition": "lantern_walk",
+        "attendees": []
+      },
+      "valid": false
+    },
+    {
+      "name": "repeated attendee",
+      "event": {
+        "kind": "culture.gathering",
+        "tick": 6,
+        "id": "g",
+        "host": "davi",
+        "tradition": "lantern_walk",
+        "attendees": [
+          "lia",
+          "lia"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "attendee unseen",
+      "event": {
+        "kind": "culture.gathering",
+        "tick": 6,
+        "id": "g",
+        "host": "davi",
+        "tradition": "lantern_walk",
+        "attendees": [
+          "lia"
+        ],
+        "visible_to": [
+          "davi"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "host unseen",
+      "event": {
+        "kind": "culture.gathering",
+        "tick": 6,
+        "id": "g",
+        "host": "davi",
+        "tradition": "lantern_walk",
+        "attendees": [
+          "lia"
+        ],
+        "visible_to": [
+          "lia"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "unknown host",
+      "event": {
+        "kind": "culture.gathering",
+        "tick": 6,
+        "id": "g",
+        "host": "ghost",
+        "tradition": "lantern_walk",
+        "attendees": [
+          "lia"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "unknown kind",
+      "event": {
+        "kind": "culture.pilgrimage",
+        "tick": 6,
+        "id": "g",
+        "host": "davi",
+        "tradition": "lantern_walk",
+        "attendees": [
+          "lia"
+        ]
+      },
+      "valid": false
+    }
+  ],
+  "traces": [
+    {
+      "name": "open walk: renew, adopt, uneasy",
+      "state": {
+        "residents": [
+          {
+            "agent": "davi",
+            "faith": "lantern_path",
+            "devotion": 830,
+            "tolerance": 700,
+            "last_tick": 3,
+            "exposure": []
+          },
+          {
+            "agent": "ines",
+            "faith": "lantern_path",
+            "devotion": 580,
+            "tolerance": 600,
+            "last_tick": 3,
+            "exposure": []
+          },
+          {
+            "agent": "lia",
+            "faith": null,
+            "devotion": 0,
+            "tolerance": 450,
+            "last_tick": 0,
+            "exposure": []
+          },
+          {
+            "agent": "noemi",
+            "faith": null,
+            "devotion": 0,
+            "tolerance": 650,
+            "last_tick": 0,
+            "exposure": [
+              {
+                "faith": "lantern_path",
+                "value": 300
+              }
+            ]
+          },
+          {
+            "agent": "rosa",
+            "faith": "tide_keepers",
+            "devotion": 880,
+            "tolerance": 400,
+            "last_tick": 2,
+            "exposure": []
+          },
+          {
+            "agent": "tomas",
+            "faith": "tide_keepers",
+            "devotion": 530,
+            "tolerance": 300,
+            "last_tick": 2,
+            "exposure": []
+          }
+        ],
+        "gatherings": 2,
+        "adoptions": [],
+        "lapses": []
+      },
+      "ctx": {
+        "tick": 6,
+        "ticks_per_day": 4,
+        "seed": 44,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "ines",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 500,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "kind": "culture.gathering",
+        "tick": 6,
+        "id": "walk_open",
+        "host": "davi",
+        "tradition": "lantern_walk",
+        "attendees": [
+          "ines",
+          "noemi",
+          "lia",
+          "tomas"
+        ]
+      },
+      "expect": {
+        "state": {
+          "residents": [
+            {
+              "agent": "davi",
+              "faith": "lantern_path",
+              "devotion": 910,
+              "tolerance": 700,
+              "last_tick": 6,
+              "exposure": []
+            },
+            {
+              "agent": "ines",
+              "faith": "lantern_path",
+              "devotion": 660,
+              "tolerance": 600,
+              "last_tick": 6,
+              "exposure": []
+            },
+            {
+              "agent": "lia",
+              "faith": null,
+              "devotion": 0,
+              "tolerance": 475,
+              "last_tick": 0,
+              "exposure": []
+            },
+            {
+              "agent": "noemi",
+              "faith": "lantern_path",
+              "devotion": 300,
+              "tolerance": 700,
+              "last_tick": 6,
+              "exposure": []
+            },
+            {
+              "agent": "rosa",
+              "faith": "tide_keepers",
+              "devotion": 880,
+              "tolerance": 400,
+              "last_tick": 2,
+              "exposure": []
+            },
+            {
+              "agent": "tomas",
+              "faith": "tide_keepers",
+              "devotion": 530,
+              "tolerance": 325,
+              "last_tick": 2,
+              "exposure": []
+            }
+          ],
+          "gatherings": 3,
+          "adoptions": [
+            {
+              "agent": "noemi",
+              "faith": "lantern_path",
+              "previous": null,
+              "tick": 6
+            }
+          ],
+          "lapses": []
+        },
+        "events": [
+          {
+            "id": "walk_open_attendance",
+            "kind": "culture.attendance",
+            "tick": 6,
+            "gathering": "walk_open",
+            "tradition": "lantern_walk",
+            "faith": "lantern_path",
+            "host": "davi",
+            "cancelled": false,
+            "outcomes": [
+              {
+                "agent": "ines",
+                "outcome": "renewed",
+                "faith": "lantern_path",
+                "devotion": 660,
+                "tolerance": 600
+              },
+              {
+                "agent": "lia",
+                "outcome": "uneasy",
+                "faith": null,
+                "devotion": 0,
+                "tolerance": 475
+              },
+              {
+                "agent": "noemi",
+                "outcome": "adopted",
+                "faith": "lantern_path",
+                "devotion": 300,
+                "tolerance": 700
+              },
+              {
+                "agent": "tomas",
+                "outcome": "uneasy",
+                "faith": "tide_keepers",
+                "devotion": 530,
+                "tolerance": 325
+              }
+            ],
+            "visible_to": [
+              "davi",
+              "ines",
+              "lia",
+              "noemi",
+              "tomas"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "davi",
+            "memory_id": "walk_open_davi",
+            "kind": "episodic",
+            "text": "I hosted the lantern_walk of the lantern_path with ines, lia, noemi, tomas.",
+            "source": "direct",
+            "evidence": [
+              "walk_open"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "ines",
+            "memory_id": "walk_open_ines",
+            "kind": "episodic",
+            "text": "I joined the lantern_walk of the lantern_path with davi.",
+            "source": "direct",
+            "evidence": [
+              "walk_open"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "ines",
+            "target": "davi",
+            "trust": 20,
+            "affection": 40,
+            "attraction": 0,
+            "evidence_memory_id": "walk_open_ines"
+          },
+          {
+            "type": "memory",
+            "agent": "lia",
+            "memory_id": "walk_open_lia",
+            "kind": "episodic",
+            "text": "I felt out of place at the lantern_walk of the lantern_path.",
+            "source": "direct",
+            "evidence": [
+              "walk_open"
+            ],
+            "importance": 400,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "lia",
+            "target": "davi",
+            "trust": -10,
+            "affection": -30,
+            "attraction": 0,
+            "evidence_memory_id": "walk_open_lia"
+          },
+          {
+            "type": "emotion",
+            "agent": "lia",
+            "appraisal": "insult",
+            "intensity": 200,
+            "source_memory_id": "walk_open_lia"
+          },
+          {
+            "type": "memory",
+            "agent": "noemi",
+            "memory_id": "walk_open_noemi",
+            "kind": "reflective",
+            "text": "After the lantern_walk I took up the lantern_path.",
+            "source": "direct",
+            "evidence": [
+              "walk_open"
+            ],
+            "importance": 800,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "belief",
+            "agent": "noemi",
+            "subject": "noemi",
+            "predicate": "faith",
+            "value": "lantern_path",
+            "confidence": 1000,
+            "evidence_memory_id": "walk_open_noemi"
+          },
+          {
+            "type": "relationship",
+            "agent": "noemi",
+            "target": "davi",
+            "trust": 30,
+            "affection": 50,
+            "attraction": 0,
+            "evidence_memory_id": "walk_open_noemi"
+          },
+          {
+            "type": "memory",
+            "agent": "tomas",
+            "memory_id": "walk_open_tomas",
+            "kind": "episodic",
+            "text": "I felt out of place at the lantern_walk of the lantern_path.",
+            "source": "direct",
+            "evidence": [
+              "walk_open"
+            ],
+            "importance": 400,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "tomas",
+            "target": "davi",
+            "trust": -10,
+            "affection": -30,
+            "attraction": 0,
+            "evidence_memory_id": "walk_open_tomas"
+          },
+          {
+            "type": "emotion",
+            "agent": "tomas",
+            "appraisal": "insult",
+            "intensity": 200,
+            "source_memory_id": "walk_open_tomas"
+          }
+        ]
+      }
+    },
+    {
+      "name": "conversion needs exposure above devotion",
+      "state": {
+        "residents": [
+          {
+            "agent": "davi",
+            "faith": "lantern_path",
+            "devotion": 830,
+            "tolerance": 700,
+            "last_tick": 3,
+            "exposure": []
+          },
+          {
+            "agent": "ines",
+            "faith": "lantern_path",
+            "devotion": 580,
+            "tolerance": 600,
+            "last_tick": 3,
+            "exposure": []
+          },
+          {
+            "agent": "lia",
+            "faith": null,
+            "devotion": 0,
+            "tolerance": 450,
+            "last_tick": 0,
+            "exposure": []
+          },
+          {
+            "agent": "noemi",
+            "faith": null,
+            "devotion": 0,
+            "tolerance": 650,
+            "last_tick": 0,
+            "exposure": [
+              {
+                "faith": "lantern_path",
+                "value": 300
+              }
+            ]
+          },
+          {
+            "agent": "rosa",
+            "faith": "tide_keepers",
+            "devotion": 880,
+            "tolerance": 400,
+            "last_tick": 2,
+            "exposure": []
+          },
+          {
+            "agent": "tomas",
+            "faith": "tide_keepers",
+            "devotion": 530,
+            "tolerance": 300,
+            "last_tick": 2,
+            "exposure": []
+          }
+        ],
+        "gatherings": 2,
+        "adoptions": [],
+        "lapses": []
+      },
+      "ctx": {
+        "tick": 8,
+        "ticks_per_day": 4,
+        "seed": 44,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "ines",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 500,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "kind": "culture.gathering",
+        "tick": 8,
+        "id": "blessing_open",
+        "host": "rosa",
+        "tradition": "net_blessing",
+        "attendees": [
+          "davi",
+          "noemi",
+          "ines"
+        ]
+      },
+      "expect": {
+        "state": {
+          "residents": [
+            {
+              "agent": "davi",
+              "faith": "lantern_path",
+              "devotion": 830,
+              "tolerance": 750,
+              "last_tick": 3,
+              "exposure": [
+                {
+                  "faith": "tide_keepers",
+                  "value": 176
+                }
+              ]
+            },
+            {
+              "agent": "ines",
+              "faith": "lantern_path",
+              "devotion": 580,
+              "tolerance": 650,
+              "last_tick": 3,
+              "exposure": [
+                {
+                  "faith": "tide_keepers",
+                  "value": 176
+                }
+              ]
+            },
+            {
+              "agent": "lia",
+              "faith": null,
+              "devotion": 0,
+              "tolerance": 450,
+              "last_tick": 0,
+              "exposure": []
+            },
+            {
+              "agent": "noemi",
+              "faith": null,
+              "devotion": 0,
+              "tolerance": 700,
+              "last_tick": 0,
+              "exposure": [
+                {
+                  "faith": "lantern_path",
+                  "value": 300
+                },
+                {
+                  "faith": "tide_keepers",
+                  "value": 176
+                }
+              ]
+            },
+            {
+              "agent": "rosa",
+              "faith": "tide_keepers",
+              "devotion": 960,
+              "tolerance": 400,
+              "last_tick": 8,
+              "exposure": []
+            },
+            {
+              "agent": "tomas",
+              "faith": "tide_keepers",
+              "devotion": 530,
+              "tolerance": 300,
+              "last_tick": 2,
+              "exposure": []
+            }
+          ],
+          "gatherings": 3,
+          "adoptions": [],
+          "lapses": []
+        },
+        "events": [
+          {
+            "id": "blessing_open_attendance",
+            "kind": "culture.attendance",
+            "tick": 8,
+            "gathering": "blessing_open",
+            "tradition": "net_blessing",
+            "faith": "tide_keepers",
+            "host": "rosa",
+            "cancelled": false,
+            "outcomes": [
+              {
+                "agent": "davi",
+                "outcome": "welcomed",
+                "faith": "lantern_path",
+                "devotion": 830,
+                "tolerance": 750
+              },
+              {
+                "agent": "ines",
+                "outcome": "welcomed",
+                "faith": "lantern_path",
+                "devotion": 580,
+                "tolerance": 650
+              },
+              {
+                "agent": "noemi",
+                "outcome": "welcomed",
+                "faith": null,
+                "devotion": 0,
+                "tolerance": 700
+              }
+            ],
+            "visible_to": [
+              "davi",
+              "ines",
+              "noemi",
+              "rosa"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "rosa",
+            "memory_id": "blessing_open_rosa",
+            "kind": "episodic",
+            "text": "I hosted the net_blessing of the tide_keepers with davi, ines, noemi.",
+            "source": "direct",
+            "evidence": [
+              "blessing_open"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "davi",
+            "memory_id": "blessing_open_davi",
+            "kind": "episodic",
+            "text": "rosa welcomed me to the net_blessing of the tide_keepers.",
+            "source": "direct",
+            "evidence": [
+              "blessing_open"
+            ],
+            "importance": 400,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "davi",
+            "target": "rosa",
+            "trust": 10,
+            "affection": 30,
+            "attraction": 0,
+            "evidence_memory_id": "blessing_open_davi"
+          },
+          {
+            "type": "memory",
+            "agent": "ines",
+            "memory_id": "blessing_open_ines",
+            "kind": "episodic",
+            "text": "rosa welcomed me to the net_blessing of the tide_keepers.",
+            "source": "direct",
+            "evidence": [
+              "blessing_open"
+            ],
+            "importance": 400,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "ines",
+            "target": "rosa",
+            "trust": 10,
+            "affection": 30,
+            "attraction": 0,
+            "evidence_memory_id": "blessing_open_ines"
+          },
+          {
+            "type": "memory",
+            "agent": "noemi",
+            "memory_id": "blessing_open_noemi",
+            "kind": "episodic",
+            "text": "rosa welcomed me to the net_blessing of the tide_keepers.",
+            "source": "direct",
+            "evidence": [
+              "blessing_open"
+            ],
+            "importance": 400,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "noemi",
+            "target": "rosa",
+            "trust": 10,
+            "affection": 30,
+            "attraction": 0,
+            "evidence_memory_id": "blessing_open_noemi"
+          }
+        ]
+      }
+    },
+    {
+      "name": "host of another faith cancels",
+      "state": {
+        "residents": [
+          {
+            "agent": "davi",
+            "faith": "lantern_path",
+            "devotion": 830,
+            "tolerance": 700,
+            "last_tick": 3,
+            "exposure": []
+          },
+          {
+            "agent": "ines",
+            "faith": "lantern_path",
+            "devotion": 580,
+            "tolerance": 600,
+            "last_tick": 3,
+            "exposure": []
+          },
+          {
+            "agent": "lia",
+            "faith": null,
+            "devotion": 0,
+            "tolerance": 450,
+            "last_tick": 0,
+            "exposure": []
+          },
+          {
+            "agent": "noemi",
+            "faith": null,
+            "devotion": 0,
+            "tolerance": 650,
+            "last_tick": 0,
+            "exposure": [
+              {
+                "faith": "lantern_path",
+                "value": 300
+              }
+            ]
+          },
+          {
+            "agent": "rosa",
+            "faith": "tide_keepers",
+            "devotion": 880,
+            "tolerance": 400,
+            "last_tick": 2,
+            "exposure": []
+          },
+          {
+            "agent": "tomas",
+            "faith": "tide_keepers",
+            "devotion": 530,
+            "tolerance": 300,
+            "last_tick": 2,
+            "exposure": []
+          }
+        ],
+        "gatherings": 2,
+        "adoptions": [],
+        "lapses": []
+      },
+      "ctx": {
+        "tick": 8,
+        "ticks_per_day": 4,
+        "seed": 44,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "ines",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 500,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "kind": "culture.gathering",
+        "tick": 8,
+        "id": "wrong_host",
+        "host": "davi",
+        "tradition": "shell_vigil",
+        "attendees": [
+          "rosa"
+        ]
+      },
+      "expect": {
+        "state": {
+          "residents": [
+            {
+              "agent": "davi",
+              "faith": "lantern_path",
+              "devotion": 830,
+              "tolerance": 700,
+              "last_tick": 3,
+              "exposure": []
+            },
+            {
+              "agent": "ines",
+              "faith": "lantern_path",
+              "devotion": 580,
+              "tolerance": 600,
+              "last_tick": 3,
+              "exposure": []
+            },
+            {
+              "agent": "lia",
+              "faith": null,
+              "devotion": 0,
+              "tolerance": 450,
+              "last_tick": 0,
+              "exposure": []
+            },
+            {
+              "agent": "noemi",
+              "faith": null,
+              "devotion": 0,
+              "tolerance": 650,
+              "last_tick": 0,
+              "exposure": [
+                {
+                  "faith": "lantern_path",
+                  "value": 300
+                }
+              ]
+            },
+            {
+              "agent": "rosa",
+              "faith": "tide_keepers",
+              "devotion": 880,
+              "tolerance": 400,
+              "last_tick": 2,
+              "exposure": []
+            },
+            {
+              "agent": "tomas",
+              "faith": "tide_keepers",
+              "devotion": 530,
+              "tolerance": 300,
+              "last_tick": 2,
+              "exposure": []
+            }
+          ],
+          "gatherings": 2,
+          "adoptions": [],
+          "lapses": []
+        },
+        "events": [
+          {
+            "id": "wrong_host_attendance",
+            "kind": "culture.attendance",
+            "tick": 8,
+            "gathering": "wrong_host",
+            "tradition": "shell_vigil",
+            "faith": "tide_keepers",
+            "host": "davi",
+            "cancelled": true,
+            "outcomes": [],
+            "visible_to": [
+              "davi",
+              "rosa"
+            ]
+          }
+        ],
+        "effects": []
+      }
+    },
+    {
+      "name": "inactive guests are skipped",
+      "state": {
+        "residents": [
+          {
+            "agent": "davi",
+            "faith": "lantern_path",
+            "devotion": 830,
+            "tolerance": 700,
+            "last_tick": 3,
+            "exposure": []
+          },
+          {
+            "agent": "ines",
+            "faith": "lantern_path",
+            "devotion": 580,
+            "tolerance": 600,
+            "last_tick": 3,
+            "exposure": []
+          },
+          {
+            "agent": "lia",
+            "faith": null,
+            "devotion": 0,
+            "tolerance": 450,
+            "last_tick": 0,
+            "exposure": []
+          },
+          {
+            "agent": "noemi",
+            "faith": null,
+            "devotion": 0,
+            "tolerance": 650,
+            "last_tick": 0,
+            "exposure": [
+              {
+                "faith": "lantern_path",
+                "value": 300
+              }
+            ]
+          },
+          {
+            "agent": "rosa",
+            "faith": "tide_keepers",
+            "devotion": 880,
+            "tolerance": 400,
+            "last_tick": 2,
+            "exposure": []
+          },
+          {
+            "agent": "tomas",
+            "faith": "tide_keepers",
+            "devotion": 530,
+            "tolerance": 300,
+            "last_tick": 2,
+            "exposure": []
+          }
+        ],
+        "gatherings": 2,
+        "adoptions": [],
+        "lapses": []
+      },
+      "ctx": {
+        "tick": 8,
+        "ticks_per_day": 4,
+        "seed": 44,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "ines",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 400,
+            "active": false
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 500,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "kind": "culture.gathering",
+        "tick": 8,
+        "id": "quiet_walk",
+        "host": "davi",
+        "tradition": "lantern_walk",
+        "attendees": [
+          "noemi",
+          "ines"
+        ],
+        "visible_to": [
+          "davi",
+          "ines",
+          "noemi"
+        ]
+      },
+      "expect": {
+        "state": {
+          "residents": [
+            {
+              "agent": "davi",
+              "faith": "lantern_path",
+              "devotion": 910,
+              "tolerance": 700,
+              "last_tick": 8,
+              "exposure": []
+            },
+            {
+              "agent": "ines",
+              "faith": "lantern_path",
+              "devotion": 660,
+              "tolerance": 600,
+              "last_tick": 8,
+              "exposure": []
+            },
+            {
+              "agent": "lia",
+              "faith": null,
+              "devotion": 0,
+              "tolerance": 450,
+              "last_tick": 0,
+              "exposure": []
+            },
+            {
+              "agent": "noemi",
+              "faith": null,
+              "devotion": 0,
+              "tolerance": 650,
+              "last_tick": 0,
+              "exposure": [
+                {
+                  "faith": "lantern_path",
+                  "value": 300
+                }
+              ]
+            },
+            {
+              "agent": "rosa",
+              "faith": "tide_keepers",
+              "devotion": 880,
+              "tolerance": 400,
+              "last_tick": 2,
+              "exposure": []
+            },
+            {
+              "agent": "tomas",
+              "faith": "tide_keepers",
+              "devotion": 530,
+              "tolerance": 300,
+              "last_tick": 2,
+              "exposure": []
+            }
+          ],
+          "gatherings": 3,
+          "adoptions": [],
+          "lapses": []
+        },
+        "events": [
+          {
+            "id": "quiet_walk_attendance",
+            "kind": "culture.attendance",
+            "tick": 8,
+            "gathering": "quiet_walk",
+            "tradition": "lantern_walk",
+            "faith": "lantern_path",
+            "host": "davi",
+            "cancelled": false,
+            "outcomes": [
+              {
+                "agent": "ines",
+                "outcome": "renewed",
+                "faith": "lantern_path",
+                "devotion": 660,
+                "tolerance": 600
+              }
+            ],
+            "visible_to": [
+              "davi",
+              "ines"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "davi",
+            "memory_id": "quiet_walk_davi",
+            "kind": "episodic",
+            "text": "I hosted the lantern_walk of the lantern_path with ines.",
+            "source": "direct",
+            "evidence": [
+              "quiet_walk"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "ines",
+            "memory_id": "quiet_walk_ines",
+            "kind": "episodic",
+            "text": "I joined the lantern_walk of the lantern_path with davi.",
+            "source": "direct",
+            "evidence": [
+              "quiet_walk"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "ines",
+            "target": "davi",
+            "trust": 20,
+            "affection": 40,
+            "attraction": 0,
+            "evidence_memory_id": "quiet_walk_ines"
+          }
+        ]
+      }
+    },
+    {
+      "name": "initial state from config",
+      "state": null,
+      "ctx": {
+        "tick": 1,
+        "ticks_per_day": 4,
+        "seed": 44,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "ines",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 500,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "residents": [
+            {
+              "agent": "davi",
+              "faith": "lantern_path",
+              "devotion": 750,
+              "tolerance": 700,
+              "last_tick": 0,
+              "exposure": []
+            },
+            {
+              "agent": "ines",
+              "faith": "lantern_path",
+              "devotion": 500,
+              "tolerance": 600,
+              "last_tick": 0,
+              "exposure": []
+            },
+            {
+              "agent": "lia",
+              "faith": null,
+              "devotion": 0,
+              "tolerance": 450,
+              "last_tick": 0,
+              "exposure": []
+            },
+            {
+              "agent": "noemi",
+              "faith": null,
+              "devotion": 0,
+              "tolerance": 650,
+              "last_tick": 0,
+              "exposure": []
+            },
+            {
+              "agent": "rosa",
+              "faith": "tide_keepers",
+              "devotion": 800,
+              "tolerance": 400,
+              "last_tick": 0,
+              "exposure": []
+            },
+            {
+              "agent": "tomas",
+              "faith": "tide_keepers",
+              "devotion": 450,
+              "tolerance": 300,
+              "last_tick": 0,
+              "exposure": []
+            }
+          ],
+          "gatherings": 0,
+          "adoptions": [],
+          "lapses": []
+        },
+        "events": [],
+        "effects": []
+      }
+    },
+    {
+      "name": "idle devotion fades and lapses",
+      "state": {
+        "residents": [
+          {
+            "agent": "davi",
+            "faith": "lantern_path",
+            "devotion": 830,
+            "tolerance": 700,
+            "last_tick": 3,
+            "exposure": []
+          },
+          {
+            "agent": "ines",
+            "faith": "lantern_path",
+            "devotion": 580,
+            "tolerance": 600,
+            "last_tick": 3,
+            "exposure": []
+          },
+          {
+            "agent": "lia",
+            "faith": null,
+            "devotion": 0,
+            "tolerance": 450,
+            "last_tick": 0,
+            "exposure": []
+          },
+          {
+            "agent": "noemi",
+            "faith": null,
+            "devotion": 0,
+            "tolerance": 650,
+            "last_tick": 0,
+            "exposure": [
+              {
+                "faith": "lantern_path",
+                "value": 300
+              }
+            ]
+          },
+          {
+            "agent": "rosa",
+            "faith": "tide_keepers",
+            "devotion": 880,
+            "tolerance": 400,
+            "last_tick": 2,
+            "exposure": []
+          },
+          {
+            "agent": "tomas",
+            "faith": "tide_keepers",
+            "devotion": 30,
+            "tolerance": 300,
+            "last_tick": 2,
+            "exposure": []
+          }
+        ],
+        "gatherings": 2,
+        "adoptions": [],
+        "lapses": []
+      },
+      "ctx": {
+        "tick": 10,
+        "ticks_per_day": 4,
+        "seed": 44,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "ines",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 500,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "residents": [
+            {
+              "agent": "davi",
+              "faith": "lantern_path",
+              "devotion": 830,
+              "tolerance": 700,
+              "last_tick": 3,
+              "exposure": []
+            },
+            {
+              "agent": "ines",
+              "faith": "lantern_path",
+              "devotion": 580,
+              "tolerance": 600,
+              "last_tick": 3,
+              "exposure": []
+            },
+            {
+              "agent": "lia",
+              "faith": null,
+              "devotion": 0,
+              "tolerance": 450,
+              "last_tick": 0,
+              "exposure": []
+            },
+            {
+              "agent": "noemi",
+              "faith": null,
+              "devotion": 0,
+              "tolerance": 650,
+              "last_tick": 0,
+              "exposure": [
+                {
+                  "faith": "lantern_path",
+                  "value": 300
+                }
+              ]
+            },
+            {
+              "agent": "rosa",
+              "faith": "tide_keepers",
+              "devotion": 840,
+              "tolerance": 400,
+              "last_tick": 2,
+              "exposure": []
+            },
+            {
+              "agent": "tomas",
+              "faith": null,
+              "devotion": 0,
+              "tolerance": 300,
+              "last_tick": 2,
+              "exposure": []
+            }
+          ],
+          "gatherings": 2,
+          "adoptions": [],
+          "lapses": [
+            {
+              "agent": "tomas",
+              "faith": "tide_keepers",
+              "tick": 10
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "culture_faded_10",
+            "kind": "culture.faded",
+            "tick": 10,
+            "changes": [
+              {
+                "agent": "rosa",
+                "faith": "tide_keepers",
+                "before": 880,
+                "after": 840
+              },
+              {
+                "agent": "tomas",
+                "faith": "tide_keepers",
+                "before": 30,
+                "after": 0
+              }
+            ],
+            "visible_to": [
+              "rosa",
+              "tomas"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "perception",
+            "agent": "tomas",
+            "event_id": "culture_faded_10",
+            "source": "direct",
+            "speaker": null,
+            "text": "My devotion to the tide_keepers faded away."
+          },
+          {
+            "type": "memory",
+            "agent": "tomas",
+            "memory_id": "culture_faded_10_tomas",
+            "kind": "reflective",
+            "text": "My devotion to the tide_keepers faded away.",
+            "source": "direct",
+            "evidence": [
+              "culture_faded_10"
+            ],
+            "importance": 600,
+            "affect": 400,
+            "pinned": false
+          },
+          {
+            "type": "belief",
+            "agent": "tomas",
+            "subject": "tomas",
+            "predicate": "faith",
+            "value": "none",
+            "confidence": 1000,
+            "evidence_memory_id": "culture_faded_10_tomas"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no fading off-cycle",
+      "state": {
+        "residents": [
+          {
+            "agent": "davi",
+            "faith": "lantern_path",
+            "devotion": 830,
+            "tolerance": 700,
+            "last_tick": 3,
+            "exposure": []
+          },
+          {
+            "agent": "ines",
+            "faith": "lantern_path",
+            "devotion": 580,
+            "tolerance": 600,
+            "last_tick": 3,
+            "exposure": []
+          },
+          {
+            "agent": "lia",
+            "faith": null,
+            "devotion": 0,
+            "tolerance": 450,
+            "last_tick": 0,
+            "exposure": []
+          },
+          {
+            "agent": "noemi",
+            "faith": null,
+            "devotion": 0,
+            "tolerance": 650,
+            "last_tick": 0,
+            "exposure": [
+              {
+                "faith": "lantern_path",
+                "value": 300
+              }
+            ]
+          },
+          {
+            "agent": "rosa",
+            "faith": "tide_keepers",
+            "devotion": 880,
+            "tolerance": 400,
+            "last_tick": 2,
+            "exposure": []
+          },
+          {
+            "agent": "tomas",
+            "faith": "tide_keepers",
+            "devotion": 30,
+            "tolerance": 300,
+            "last_tick": 2,
+            "exposure": []
+          }
+        ],
+        "gatherings": 2,
+        "adoptions": [],
+        "lapses": []
+      },
+      "ctx": {
+        "tick": 9,
+        "ticks_per_day": 4,
+        "seed": 44,
+        "agents": [
+          {
+            "agent_id": "davi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "ines",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "lia",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 500,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "residents": [
+            {
+              "agent": "davi",
+              "faith": "lantern_path",
+              "devotion": 830,
+              "tolerance": 700,
+              "last_tick": 3,
+              "exposure": []
+            },
+            {
+              "agent": "ines",
+              "faith": "lantern_path",
+              "devotion": 580,
+              "tolerance": 600,
+              "last_tick": 3,
+              "exposure": []
+            },
+            {
+              "agent": "lia",
+              "faith": null,
+              "devotion": 0,
+              "tolerance": 450,
+              "last_tick": 0,
+              "exposure": []
+            },
+            {
+              "agent": "noemi",
+              "faith": null,
+              "devotion": 0,
+              "tolerance": 650,
+              "last_tick": 0,
+              "exposure": [
+                {
+                  "faith": "lantern_path",
+                  "value": 300
+                }
+              ]
+            },
+            {
+              "agent": "rosa",
+              "faith": "tide_keepers",
+              "devotion": 880,
+              "tolerance": 400,
+              "last_tick": 2,
+              "exposure": []
+            },
+            {
+              "agent": "tomas",
+              "faith": "tide_keepers",
+              "devotion": 30,
+              "tolerance": 300,
+              "last_tick": 2,
+              "exposure": []
+            }
+          ],
+          "gatherings": 2,
+          "adoptions": [],
+          "lapses": []
+        },
+        "events": [],
+        "effects": []
+      }
+    }
+  ],
+  "normalized": {
+    "faiths": [
+      "lantern_path",
+      "tide_keepers"
+    ],
+    "traditions": [
+      {
+        "id": "lantern_walk",
+        "faith": "lantern_path"
+      },
+      {
+        "id": "net_blessing",
+        "faith": "tide_keepers"
+      },
+      {
+        "id": "shell_vigil",
+        "faith": "tide_keepers"
+      }
+    ],
+    "members": [
+      {
+        "agent": "davi",
+        "faith": "lantern_path",
+        "devotion": 750
+      },
+      {
+        "agent": "ines",
+        "faith": "lantern_path",
+        "devotion": 500
+      },
+      {
+        "agent": "rosa",
+        "faith": "tide_keepers",
+        "devotion": 800
+      },
+      {
+        "agent": "tomas",
+        "faith": "tide_keepers",
+        "devotion": 450
+      }
+    ],
+    "tolerance": [
+      {
+        "agent": "davi",
+        "value": 700
+      },
+      {
+        "agent": "ines",
+        "value": 600
+      },
+      {
+        "agent": "lia",
+        "value": 450
+      },
+      {
+        "agent": "noemi",
+        "value": 650
+      },
+      {
+        "agent": "rosa",
+        "value": 400
+      },
+      {
+        "agent": "tomas",
+        "value": 300
+      }
+    ],
+    "base_tolerance": 500,
+    "open_at": 500,
+    "reinforce": 80,
+    "exposure_gain": 200,
+    "adopt_at": 400,
+    "initial_devotion": 300,
+    "tolerance_gain": 50,
+    "fade_every": 8,
+    "fade_amount": 40
+  }
+}

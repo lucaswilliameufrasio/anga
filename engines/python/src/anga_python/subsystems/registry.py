@@ -7,6 +7,7 @@ engine has the matching line in ``engines/rust/src/subsystems/mod.rs``.
 
 NAMES = (
     "civics",
+    "culture",
     "education",
     "reputation",
     "residency",
