@@ -82,6 +82,10 @@ Implemented by server routes under `src/routes/auth/`:
    revoked refresh token fails with `401` and clears cookies. Hooks also use
    the refresh cookie to slide an expired short session transparently on the
    next page/API request, and `loadAuth` retries `/auth/refresh` on `401`.
+   Requests that carry the same refresh token share one exchange while it runs
+   and for 10 s after it succeeds, so a late request does not trigger the
+   issuer's reuse detection and end the session. This is per web process;
+   failures are not kept, and signing out drops the kept results.
 8. `GET /auth/step-up?returnTo=/admin/members` starts a second authorization
    with `acr_values=mfa`; the callback requires `amr` to include `mfa` and marks
    the session `user.mfa=true`. If the current session lacks MFA the provider
