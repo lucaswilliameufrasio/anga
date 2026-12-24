@@ -77,14 +77,14 @@ test('Harbor Fever health panel, rest branch and disabled control', async ({ pag
 	await newRun(page, 'Harbor Fever', 'rest');
 	await runToEnd(page);
 	await expect(health.locator('.subsystem-row').first()).toContainText('1');
-	await expect(health).toContainText('1 salários retidos');
-	await expect(health).toContainText('2 visitas de cuidado');
+	await expect(health).toContainText('1 salário(s) retido(s)');
+	await expect(health).toContainText('2 visita(s) de cuidado');
 
 	// English labels.
 	await page.locator('.lang-btn').click();
 	await expect(page).toHaveURL(/lang=en/);
 	await expect(health).toContainText('Infections');
-	await expect(health).toContainText('1 wages held back');
+	await expect(health).toContainText('1 wage(s) held back');
 
 	expect(errors).toEqual([]);
 });
