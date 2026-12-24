@@ -1,0 +1,2810 @@
+{
+  "subsystem": "health",
+  "description": "Shared health fixture: contagion at shared places and world places, incubation, severity, rest, care, recovery, immunity and docked wages.",
+  "scenario": {
+    "agents": [
+      "ana",
+      "beto",
+      "caio",
+      "dani"
+    ],
+    "ticks_per_day": 4,
+    "seed": 31,
+    "last_tick": 24
+  },
+  "config": {
+    "places": [
+      {
+        "id": "house",
+        "members": [
+          "beto",
+          "ana"
+        ]
+      },
+      {
+        "id": "dock",
+        "members": [
+          "ana",
+          "caio",
+          "dani"
+        ]
+      }
+    ],
+    "immune": [
+      "dani"
+    ],
+    "incubation": 2,
+    "duration": 6,
+    "contagion": 600,
+    "immunity": 8,
+    "rest_bonus": 1,
+    "care_bonus": 2,
+    "care_risk": 500,
+    "sick_pay": 250
+  },
+  "normalized": {
+    "places": [
+      {
+        "id": "dock",
+        "members": [
+          "ana",
+          "caio",
+          "dani"
+        ]
+      },
+      {
+        "id": "house",
+        "members": [
+          "ana",
+          "beto"
+        ]
+      }
+    ],
+    "immune": [
+      "dani"
+    ],
+    "proximity": true,
+    "incubation": 2,
+    "duration": 6,
+    "contagion": 600,
+    "immunity": 8,
+    "rest_bonus": 1,
+    "care_bonus": 2,
+    "care_risk": 500,
+    "sick_pay": 250
+  },
+  "config_cases": [
+    {
+      "name": "base",
+      "valid": true
+    },
+    {
+      "name": "defaults only",
+      "valid": true,
+      "replace": {}
+    },
+    {
+      "name": "not an object",
+      "valid": false,
+      "replace": []
+    },
+    {
+      "name": "unknown key",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "weather"
+          ],
+          "value": 1
+        }
+      ]
+    },
+    {
+      "name": "places not a list",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "places"
+          ],
+          "value": {}
+        }
+      ]
+    },
+    {
+      "name": "place id with @",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "places",
+            0,
+            "id"
+          ],
+          "value": "@house"
+        }
+      ]
+    },
+    {
+      "name": "duplicate place",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "places",
+            1,
+            "id"
+          ],
+          "value": "house"
+        }
+      ]
+    },
+    {
+      "name": "unknown member",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "places",
+            0,
+            "members"
+          ],
+          "value": [
+            "ghost"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "duplicate member",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "places",
+            0,
+            "members"
+          ],
+          "value": [
+            "ana",
+            "ana"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "empty members",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "places",
+            0,
+            "members"
+          ],
+          "value": []
+        }
+      ]
+    },
+    {
+      "name": "place extra key",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "places",
+            0,
+            "zone"
+          ],
+          "value": "x"
+        }
+      ]
+    },
+    {
+      "name": "immune unknown",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "immune"
+          ],
+          "value": [
+            "ghost"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "immune duplicate",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "immune"
+          ],
+          "value": [
+            "dani",
+            "dani"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "proximity not bool",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "proximity"
+          ],
+          "value": 1
+        }
+      ]
+    },
+    {
+      "name": "proximity false",
+      "valid": true,
+      "set": [
+        {
+          "path": [
+            "proximity"
+          ],
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "contagion too high",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "contagion"
+          ],
+          "value": 1001
+        }
+      ]
+    },
+    {
+      "name": "duration zero",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "duration"
+          ],
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "incubation zero",
+      "valid": true,
+      "set": [
+        {
+          "path": [
+            "incubation"
+          ],
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "sick pay float",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "sick_pay"
+          ],
+          "value": 0.5
+        }
+      ]
+    },
+    {
+      "name": "immunity bool",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "immunity"
+          ],
+          "value": true
+        }
+      ]
+    }
+  ],
+  "event_cases": [
+    {
+      "name": "infect",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "health.infect",
+        "agent": "ana"
+      },
+      "valid": true
+    },
+    {
+      "name": "infect severity",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "health.infect",
+        "agent": "ana",
+        "severity": 3
+      },
+      "valid": true
+    },
+    {
+      "name": "infect severity zero",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "health.infect",
+        "agent": "ana",
+        "severity": 0
+      },
+      "valid": false
+    },
+    {
+      "name": "infect unknown",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "health.infect",
+        "agent": "ghost"
+      },
+      "valid": false
+    },
+    {
+      "name": "rest",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "health.rest",
+        "agent": "ana",
+        "until": 9
+      },
+      "valid": true
+    },
+    {
+      "name": "rest same tick",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "health.rest",
+        "agent": "ana",
+        "until": 5
+      },
+      "valid": true
+    },
+    {
+      "name": "rest before tick",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "health.rest",
+        "agent": "ana",
+        "until": 4
+      },
+      "valid": false
+    },
+    {
+      "name": "rest past last tick",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "health.rest",
+        "agent": "ana",
+        "until": 25
+      },
+      "valid": false
+    },
+    {
+      "name": "rest missing until",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "health.rest",
+        "agent": "ana"
+      },
+      "valid": false
+    },
+    {
+      "name": "rest unseen",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "health.rest",
+        "agent": "ana",
+        "until": 9,
+        "visible_to": [
+          "beto"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "care",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "health.care",
+        "caregiver": "caio",
+        "patient": "ana",
+        "fee": 5
+      },
+      "valid": true
+    },
+    {
+      "name": "care self",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "health.care",
+        "caregiver": "ana",
+        "patient": "ana"
+      },
+      "valid": false
+    },
+    {
+      "name": "care unknown",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "health.care",
+        "caregiver": "ghost",
+        "patient": "ana"
+      },
+      "valid": false
+    },
+    {
+      "name": "care fee too high",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "health.care",
+        "caregiver": "caio",
+        "patient": "ana",
+        "fee": 1000001
+      },
+      "valid": false
+    },
+    {
+      "name": "care caregiver unseen",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "health.care",
+        "caregiver": "caio",
+        "patient": "ana",
+        "visible_to": [
+          "ana"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "care seen",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "health.care",
+        "caregiver": "caio",
+        "patient": "ana",
+        "visible_to": [
+          "ana",
+          "caio"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "unknown kind",
+      "event": {
+        "tick": 5,
+        "id": "e1",
+        "kind": "health.vaccinate",
+        "agent": "ana"
+      },
+      "valid": false
+    }
+  ],
+  "traces": [
+    {
+      "name": "infect with severity",
+      "state": null,
+      "ctx": {
+        "tick": 3,
+        "ticks_per_day": 4,
+        "seed": 31,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 100,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 3,
+        "id": "arrive",
+        "kind": "health.infect",
+        "agent": "ana",
+        "severity": 2
+      },
+      "expect": {
+        "state": {
+          "infections": 1,
+          "recoveries": 0,
+          "cases": [
+            {
+              "agent": "ana",
+              "status": "exposed",
+              "severity": 2,
+              "since": 3,
+              "progress": 0,
+              "needed": 9,
+              "source": null,
+              "place": null,
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            },
+            {
+              "agent": "dani",
+              "status": "recovered",
+              "severity": 0,
+              "since": 0,
+              "progress": 0,
+              "needed": 0,
+              "source": null,
+              "place": null,
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            }
+          ]
+        },
+        "events": [],
+        "effects": []
+      }
+    },
+    {
+      "name": "infect drawn severity",
+      "state": null,
+      "ctx": {
+        "tick": 3,
+        "ticks_per_day": 4,
+        "seed": 31,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 100,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 3,
+        "id": "arrive",
+        "kind": "health.infect",
+        "agent": "caio"
+      },
+      "expect": {
+        "state": {
+          "infections": 1,
+          "recoveries": 0,
+          "cases": [
+            {
+              "agent": "caio",
+              "status": "exposed",
+              "severity": 1,
+              "since": 3,
+              "progress": 0,
+              "needed": 6,
+              "source": null,
+              "place": null,
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            },
+            {
+              "agent": "dani",
+              "status": "recovered",
+              "severity": 0,
+              "since": 0,
+              "progress": 0,
+              "needed": 0,
+              "source": null,
+              "place": null,
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            }
+          ]
+        },
+        "events": [],
+        "effects": []
+      }
+    },
+    {
+      "name": "infect immune resident is ignored",
+      "state": null,
+      "ctx": {
+        "tick": 3,
+        "ticks_per_day": 4,
+        "seed": 31,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 100,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 3,
+        "id": "arrive",
+        "kind": "health.infect",
+        "agent": "dani"
+      },
+      "expect": {
+        "state": {
+          "infections": 0,
+          "recoveries": 0,
+          "cases": [
+            {
+              "agent": "dani",
+              "status": "recovered",
+              "severity": 0,
+              "since": 0,
+              "progress": 0,
+              "needed": 0,
+              "source": null,
+              "place": null,
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            }
+          ]
+        },
+        "events": [],
+        "effects": []
+      }
+    },
+    {
+      "name": "infect inactive resident is ignored",
+      "state": null,
+      "ctx": {
+        "tick": 3,
+        "ticks_per_day": 4,
+        "seed": 31,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 100,
+            "active": false
+          },
+          {
+            "agent_id": "beto",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 100,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 3,
+        "id": "arrive",
+        "kind": "health.infect",
+        "agent": "ana"
+      },
+      "expect": {
+        "state": {
+          "infections": 0,
+          "recoveries": 0,
+          "cases": [
+            {
+              "agent": "dani",
+              "status": "recovered",
+              "severity": 0,
+              "since": 0,
+              "progress": 0,
+              "needed": 0,
+              "source": null,
+              "place": null,
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            }
+          ]
+        },
+        "events": [],
+        "effects": []
+      }
+    },
+    {
+      "name": "rest a sick resident",
+      "state": {
+        "infections": 1,
+        "recoveries": 0,
+        "cases": [
+          {
+            "agent": "ana",
+            "status": "sick",
+            "severity": 2,
+            "since": 4,
+            "progress": 0,
+            "needed": 9,
+            "source": null,
+            "place": null,
+            "resting_until": 0,
+            "immune_until": null,
+            "cared": 0,
+            "missed_work": 0
+          }
+        ]
+      },
+      "ctx": {
+        "tick": 5,
+        "ticks_per_day": 4,
+        "seed": 31,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 100,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 5,
+        "id": "stay",
+        "kind": "health.rest",
+        "agent": "ana",
+        "until": 9
+      },
+      "expect": {
+        "state": {
+          "infections": 1,
+          "recoveries": 0,
+          "cases": [
+            {
+              "agent": "ana",
+              "status": "sick",
+              "severity": 2,
+              "since": 4,
+              "progress": 0,
+              "needed": 9,
+              "source": null,
+              "place": null,
+              "resting_until": 9,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            }
+          ]
+        },
+        "events": [],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "stay_ana",
+            "kind": "episodic",
+            "text": "I stayed home to rest until tick 9.",
+            "source": "direct",
+            "evidence": [
+              "stay"
+            ],
+            "importance": 400,
+            "affect": 200,
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "rest a healthy resident is a memory only",
+      "state": {
+        "infections": 0,
+        "recoveries": 0,
+        "cases": []
+      },
+      "ctx": {
+        "tick": 5,
+        "ticks_per_day": 4,
+        "seed": 31,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 100,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 5,
+        "id": "stay",
+        "kind": "health.rest",
+        "agent": "beto",
+        "until": 9
+      },
+      "expect": {
+        "state": {
+          "infections": 0,
+          "recoveries": 0,
+          "cases": []
+        },
+        "events": [],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "stay_beto",
+            "kind": "episodic",
+            "text": "I stayed home to rest until tick 9.",
+            "source": "direct",
+            "evidence": [
+              "stay"
+            ],
+            "importance": 400,
+            "affect": 200,
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "care a sick patient with fee exposes the caregiver",
+      "state": {
+        "infections": 1,
+        "recoveries": 0,
+        "cases": [
+          {
+            "agent": "ana",
+            "status": "sick",
+            "severity": 2,
+            "since": 4,
+            "progress": 2,
+            "needed": 9,
+            "source": null,
+            "place": null,
+            "resting_until": 0,
+            "immune_until": null,
+            "cared": 0,
+            "missed_work": 0
+          }
+        ]
+      },
+      "ctx": {
+        "tick": 5,
+        "ticks_per_day": 4,
+        "seed": 31,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 100,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 5,
+        "id": "visit",
+        "kind": "health.care",
+        "caregiver": "caio",
+        "patient": "ana",
+        "fee": 5
+      },
+      "expect": {
+        "state": {
+          "infections": 2,
+          "recoveries": 0,
+          "cases": [
+            {
+              "agent": "ana",
+              "status": "sick",
+              "severity": 2,
+              "since": 4,
+              "progress": 4,
+              "needed": 9,
+              "source": null,
+              "place": null,
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 1,
+              "missed_work": 0
+            },
+            {
+              "agent": "caio",
+              "status": "exposed",
+              "severity": 2,
+              "since": 5,
+              "progress": 0,
+              "needed": 9,
+              "source": "ana",
+              "place": "care",
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "visit_care",
+            "kind": "health.cared",
+            "tick": 5,
+            "care_id": "visit",
+            "caregiver": "caio",
+            "patient": "ana",
+            "progress": 4,
+            "needed": 9,
+            "caregiver_exposed": true,
+            "visible_to": [
+              "ana",
+              "caio"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "caio",
+            "memory_id": "visit_caio",
+            "kind": "episodic",
+            "text": "I cared for ana, who is ill.",
+            "source": "direct",
+            "evidence": [
+              "visit"
+            ],
+            "importance": 500,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "visit_ana",
+            "kind": "episodic",
+            "text": "caio cared for me while I was ill.",
+            "source": "direct",
+            "evidence": [
+              "visit"
+            ],
+            "importance": 700,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "ana",
+            "target": "caio",
+            "trust": 80,
+            "affection": 60,
+            "attraction": 0,
+            "evidence_memory_id": "visit_ana"
+          },
+          {
+            "type": "emotion",
+            "agent": "ana",
+            "appraisal": "gift",
+            "intensity": 400,
+            "source_memory_id": "visit_ana"
+          },
+          {
+            "type": "transfer",
+            "from": "ana",
+            "to": "caio",
+            "amount": 5,
+            "up_to": true,
+            "event_id": "visit_fee"
+          }
+        ]
+      }
+    },
+    {
+      "name": "care without fee, caregiver stays well",
+      "state": {
+        "infections": 1,
+        "recoveries": 0,
+        "cases": [
+          {
+            "agent": "ana",
+            "status": "sick",
+            "severity": 2,
+            "since": 4,
+            "progress": 2,
+            "needed": 9,
+            "source": null,
+            "place": null,
+            "resting_until": 0,
+            "immune_until": null,
+            "cared": 0,
+            "missed_work": 0
+          }
+        ]
+      },
+      "ctx": {
+        "tick": 6,
+        "ticks_per_day": 4,
+        "seed": 31,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 100,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 6,
+        "id": "visit2",
+        "kind": "health.care",
+        "caregiver": "beto",
+        "patient": "ana"
+      },
+      "expect": {
+        "state": {
+          "infections": 1,
+          "recoveries": 0,
+          "cases": [
+            {
+              "agent": "ana",
+              "status": "sick",
+              "severity": 2,
+              "since": 4,
+              "progress": 4,
+              "needed": 9,
+              "source": null,
+              "place": null,
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 1,
+              "missed_work": 0
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "visit2_care",
+            "kind": "health.cared",
+            "tick": 6,
+            "care_id": "visit2",
+            "caregiver": "beto",
+            "patient": "ana",
+            "progress": 4,
+            "needed": 9,
+            "caregiver_exposed": false,
+            "visible_to": [
+              "ana",
+              "beto"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "visit2_beto",
+            "kind": "episodic",
+            "text": "I cared for ana, who is ill.",
+            "source": "direct",
+            "evidence": [
+              "visit2"
+            ],
+            "importance": 500,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "visit2_ana",
+            "kind": "episodic",
+            "text": "beto cared for me while I was ill.",
+            "source": "direct",
+            "evidence": [
+              "visit2"
+            ],
+            "importance": 700,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "ana",
+            "target": "beto",
+            "trust": 80,
+            "affection": 60,
+            "attraction": 0,
+            "evidence_memory_id": "visit2_ana"
+          },
+          {
+            "type": "emotion",
+            "agent": "ana",
+            "appraisal": "gift",
+            "intensity": 400,
+            "source_memory_id": "visit2_ana"
+          }
+        ]
+      }
+    },
+    {
+      "name": "care a healthy patient",
+      "state": {
+        "infections": 0,
+        "recoveries": 0,
+        "cases": []
+      },
+      "ctx": {
+        "tick": 5,
+        "ticks_per_day": 4,
+        "seed": 31,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 100,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 5,
+        "id": "visit",
+        "kind": "health.care",
+        "caregiver": "caio",
+        "patient": "ana",
+        "fee": 5
+      },
+      "expect": {
+        "state": {
+          "infections": 0,
+          "recoveries": 0,
+          "cases": []
+        },
+        "events": [],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "caio",
+            "memory_id": "visit_caio",
+            "kind": "episodic",
+            "text": "I visited ana, who was not ill.",
+            "source": "direct",
+            "evidence": [
+              "visit"
+            ],
+            "importance": 300,
+            "affect": 100,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "visit_ana",
+            "kind": "episodic",
+            "text": "caio came to check on me.",
+            "source": "direct",
+            "evidence": [
+              "visit"
+            ],
+            "importance": 300,
+            "affect": 200,
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "care with an inactive caregiver",
+      "state": {
+        "infections": 1,
+        "recoveries": 0,
+        "cases": [
+          {
+            "agent": "ana",
+            "status": "sick",
+            "severity": 2,
+            "since": 4,
+            "progress": 0,
+            "needed": 9,
+            "source": null,
+            "place": null,
+            "resting_until": 0,
+            "immune_until": null,
+            "cared": 0,
+            "missed_work": 0
+          }
+        ]
+      },
+      "ctx": {
+        "tick": 5,
+        "ticks_per_day": 4,
+        "seed": 31,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 100,
+            "active": false
+          },
+          {
+            "agent_id": "dani",
+            "balance": 100,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 5,
+        "id": "visit",
+        "kind": "health.care",
+        "caregiver": "caio",
+        "patient": "ana"
+      },
+      "expect": {
+        "state": {
+          "infections": 1,
+          "recoveries": 0,
+          "cases": [
+            {
+              "agent": "ana",
+              "status": "sick",
+              "severity": 2,
+              "since": 4,
+              "progress": 0,
+              "needed": 9,
+              "source": null,
+              "place": null,
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            }
+          ]
+        },
+        "events": [],
+        "effects": []
+      }
+    },
+    {
+      "name": "onset after incubation",
+      "state": {
+        "infections": 1,
+        "recoveries": 0,
+        "cases": [
+          {
+            "agent": "ana",
+            "status": "exposed",
+            "severity": 2,
+            "since": 3,
+            "progress": 0,
+            "needed": 9,
+            "source": null,
+            "place": null,
+            "resting_until": 0,
+            "immune_until": null,
+            "cared": 0,
+            "missed_work": 0
+          }
+        ]
+      },
+      "ctx": {
+        "tick": 5,
+        "ticks_per_day": 4,
+        "seed": 31,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 100,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "infections": 1,
+          "recoveries": 0,
+          "cases": [
+            {
+              "agent": "ana",
+              "status": "sick",
+              "severity": 2,
+              "since": 5,
+              "progress": 0,
+              "needed": 9,
+              "source": null,
+              "place": null,
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "health_ill_ana_5",
+            "kind": "health.ill",
+            "tick": 5,
+            "agent": "ana",
+            "severity": 2,
+            "visible_to": [
+              "ana",
+              "beto",
+              "caio",
+              "dani"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "perception",
+            "agent": "ana",
+            "event_id": "health_ill_ana_5",
+            "source": "direct",
+            "speaker": null,
+            "text": "I fell ill with fever and cough (severity 2/3)."
+          },
+          {
+            "type": "perception",
+            "agent": "beto",
+            "event_id": "health_ill_ana_5",
+            "source": "direct",
+            "speaker": null,
+            "text": "I saw ana fall ill with fever."
+          },
+          {
+            "type": "perception",
+            "agent": "caio",
+            "event_id": "health_ill_ana_5",
+            "source": "direct",
+            "speaker": null,
+            "text": "I saw ana fall ill with fever."
+          },
+          {
+            "type": "perception",
+            "agent": "dani",
+            "event_id": "health_ill_ana_5",
+            "source": "direct",
+            "speaker": null,
+            "text": "I saw ana fall ill with fever."
+          },
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "health_ill_ana_5_ana",
+            "kind": "episodic",
+            "text": "I fell ill with fever and cough (severity 2/3).",
+            "source": "direct",
+            "evidence": [
+              "health_ill_ana_5"
+            ],
+            "importance": 700,
+            "affect": 400,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "health_ill_ana_5_beto",
+            "kind": "social",
+            "text": "I saw ana fall ill with fever.",
+            "source": "direct",
+            "evidence": [
+              "health_ill_ana_5"
+            ],
+            "importance": 400,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "belief",
+            "agent": "beto",
+            "subject": "ana",
+            "predicate": "health",
+            "value": "sick",
+            "confidence": 900,
+            "evidence_memory_id": "health_ill_ana_5_beto"
+          },
+          {
+            "type": "memory",
+            "agent": "caio",
+            "memory_id": "health_ill_ana_5_caio",
+            "kind": "social",
+            "text": "I saw ana fall ill with fever.",
+            "source": "direct",
+            "evidence": [
+              "health_ill_ana_5"
+            ],
+            "importance": 400,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "belief",
+            "agent": "caio",
+            "subject": "ana",
+            "predicate": "health",
+            "value": "sick",
+            "confidence": 900,
+            "evidence_memory_id": "health_ill_ana_5_caio"
+          },
+          {
+            "type": "memory",
+            "agent": "dani",
+            "memory_id": "health_ill_ana_5_dani",
+            "kind": "social",
+            "text": "I saw ana fall ill with fever.",
+            "source": "direct",
+            "evidence": [
+              "health_ill_ana_5"
+            ],
+            "importance": 400,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "belief",
+            "agent": "dani",
+            "subject": "ana",
+            "predicate": "health",
+            "value": "sick",
+            "confidence": 900,
+            "evidence_memory_id": "health_ill_ana_5_dani"
+          }
+        ]
+      }
+    },
+    {
+      "name": "still incubating",
+      "state": {
+        "infections": 1,
+        "recoveries": 0,
+        "cases": [
+          {
+            "agent": "ana",
+            "status": "exposed",
+            "severity": 2,
+            "since": 4,
+            "progress": 0,
+            "needed": 9,
+            "source": null,
+            "place": null,
+            "resting_until": 0,
+            "immune_until": null,
+            "cared": 0,
+            "missed_work": 0
+          }
+        ]
+      },
+      "ctx": {
+        "tick": 5,
+        "ticks_per_day": 4,
+        "seed": 31,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 100,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "infections": 1,
+          "recoveries": 0,
+          "cases": [
+            {
+              "agent": "ana",
+              "status": "exposed",
+              "severity": 2,
+              "since": 4,
+              "progress": 0,
+              "needed": 9,
+              "source": null,
+              "place": null,
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            }
+          ]
+        },
+        "events": [],
+        "effects": []
+      }
+    },
+    {
+      "name": "contagion at shared places",
+      "state": {
+        "infections": 1,
+        "recoveries": 0,
+        "cases": [
+          {
+            "agent": "ana",
+            "status": "sick",
+            "severity": 2,
+            "since": 2,
+            "progress": 1,
+            "needed": 9,
+            "source": null,
+            "place": null,
+            "resting_until": 0,
+            "immune_until": null,
+            "cared": 0,
+            "missed_work": 0
+          }
+        ]
+      },
+      "ctx": {
+        "tick": 6,
+        "ticks_per_day": 4,
+        "seed": 31,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 100,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "infections": 3,
+          "recoveries": 0,
+          "cases": [
+            {
+              "agent": "ana",
+              "status": "sick",
+              "severity": 2,
+              "since": 2,
+              "progress": 2,
+              "needed": 9,
+              "source": null,
+              "place": null,
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            },
+            {
+              "agent": "beto",
+              "status": "exposed",
+              "severity": 1,
+              "since": 6,
+              "progress": 0,
+              "needed": 6,
+              "source": "ana",
+              "place": "house",
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            },
+            {
+              "agent": "dani",
+              "status": "exposed",
+              "severity": 3,
+              "since": 6,
+              "progress": 0,
+              "needed": 12,
+              "source": "ana",
+              "place": "dock",
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "health_exposed_6",
+            "kind": "health.exposed",
+            "tick": 6,
+            "exposures": [
+              {
+                "agent": "dani",
+                "source": "ana",
+                "place": "dock"
+              },
+              {
+                "agent": "beto",
+                "source": "ana",
+                "place": "house"
+              }
+            ],
+            "visible_to": []
+          }
+        ],
+        "effects": []
+      }
+    },
+    {
+      "name": "resting resident does not spread",
+      "state": {
+        "infections": 1,
+        "recoveries": 0,
+        "cases": [
+          {
+            "agent": "ana",
+            "status": "sick",
+            "severity": 2,
+            "since": 2,
+            "progress": 1,
+            "needed": 9,
+            "source": null,
+            "place": null,
+            "resting_until": 9,
+            "immune_until": null,
+            "cared": 0,
+            "missed_work": 0
+          }
+        ]
+      },
+      "ctx": {
+        "tick": 6,
+        "ticks_per_day": 4,
+        "seed": 31,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 100,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "infections": 1,
+          "recoveries": 0,
+          "cases": [
+            {
+              "agent": "ana",
+              "status": "sick",
+              "severity": 2,
+              "since": 2,
+              "progress": 3,
+              "needed": 9,
+              "source": null,
+              "place": null,
+              "resting_until": 9,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            }
+          ]
+        },
+        "events": [],
+        "effects": []
+      }
+    },
+    {
+      "name": "recovery with immunity",
+      "state": {
+        "infections": 1,
+        "recoveries": 0,
+        "cases": [
+          {
+            "agent": "ana",
+            "status": "sick",
+            "severity": 2,
+            "since": 2,
+            "progress": 8,
+            "needed": 9,
+            "source": null,
+            "place": null,
+            "resting_until": 0,
+            "immune_until": null,
+            "cared": 1,
+            "missed_work": 0
+          }
+        ]
+      },
+      "ctx": {
+        "tick": 10,
+        "ticks_per_day": 4,
+        "seed": 31,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 100,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "infections": 1,
+          "recoveries": 1,
+          "cases": [
+            {
+              "agent": "ana",
+              "status": "recovered",
+              "severity": 2,
+              "since": 10,
+              "progress": 9,
+              "needed": 9,
+              "source": null,
+              "place": null,
+              "resting_until": 0,
+              "immune_until": 18,
+              "cared": 1,
+              "missed_work": 0
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "health_recovered_ana_10",
+            "kind": "health.recovered",
+            "tick": 10,
+            "agent": "ana",
+            "cared": 1,
+            "visible_to": [
+              "ana",
+              "beto",
+              "caio",
+              "dani"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "perception",
+            "agent": "ana",
+            "event_id": "health_recovered_ana_10",
+            "source": "direct",
+            "speaker": null,
+            "text": "I recovered from the fever."
+          },
+          {
+            "type": "perception",
+            "agent": "beto",
+            "event_id": "health_recovered_ana_10",
+            "source": "direct",
+            "speaker": null,
+            "text": "I saw ana recover from the fever."
+          },
+          {
+            "type": "perception",
+            "agent": "caio",
+            "event_id": "health_recovered_ana_10",
+            "source": "direct",
+            "speaker": null,
+            "text": "I saw ana recover from the fever."
+          },
+          {
+            "type": "perception",
+            "agent": "dani",
+            "event_id": "health_recovered_ana_10",
+            "source": "direct",
+            "speaker": null,
+            "text": "I saw ana recover from the fever."
+          },
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "health_recovered_ana_10_ana",
+            "kind": "episodic",
+            "text": "I recovered from the fever.",
+            "source": "direct",
+            "evidence": [
+              "health_recovered_ana_10"
+            ],
+            "importance": 500,
+            "affect": 400,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "health_recovered_ana_10_beto",
+            "kind": "social",
+            "text": "I saw ana recover from the fever.",
+            "source": "direct",
+            "evidence": [
+              "health_recovered_ana_10"
+            ],
+            "importance": 400,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "belief",
+            "agent": "beto",
+            "subject": "ana",
+            "predicate": "health",
+            "value": "recovered",
+            "confidence": 900,
+            "evidence_memory_id": "health_recovered_ana_10_beto"
+          },
+          {
+            "type": "memory",
+            "agent": "caio",
+            "memory_id": "health_recovered_ana_10_caio",
+            "kind": "social",
+            "text": "I saw ana recover from the fever.",
+            "source": "direct",
+            "evidence": [
+              "health_recovered_ana_10"
+            ],
+            "importance": 400,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "belief",
+            "agent": "caio",
+            "subject": "ana",
+            "predicate": "health",
+            "value": "recovered",
+            "confidence": 900,
+            "evidence_memory_id": "health_recovered_ana_10_caio"
+          },
+          {
+            "type": "memory",
+            "agent": "dani",
+            "memory_id": "health_recovered_ana_10_dani",
+            "kind": "social",
+            "text": "I saw ana recover from the fever.",
+            "source": "direct",
+            "evidence": [
+              "health_recovered_ana_10"
+            ],
+            "importance": 400,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "belief",
+            "agent": "dani",
+            "subject": "ana",
+            "predicate": "health",
+            "value": "recovered",
+            "confidence": 900,
+            "evidence_memory_id": "health_recovered_ana_10_dani"
+          }
+        ]
+      }
+    },
+    {
+      "name": "immunity expires and the resident is infected again",
+      "state": {
+        "infections": 2,
+        "recoveries": 1,
+        "cases": [
+          {
+            "agent": "ana",
+            "status": "recovered",
+            "severity": 2,
+            "since": 2,
+            "progress": 9,
+            "needed": 9,
+            "source": null,
+            "place": null,
+            "resting_until": 0,
+            "immune_until": 10,
+            "cared": 0,
+            "missed_work": 1
+          },
+          {
+            "agent": "beto",
+            "status": "sick",
+            "severity": 1,
+            "since": 8,
+            "progress": 1,
+            "needed": 6,
+            "source": null,
+            "place": null,
+            "resting_until": 0,
+            "immune_until": null,
+            "cared": 0,
+            "missed_work": 0
+          }
+        ]
+      },
+      "ctx": {
+        "tick": 12,
+        "ticks_per_day": 4,
+        "seed": 31,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 100,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "infections": 3,
+          "recoveries": 1,
+          "cases": [
+            {
+              "agent": "ana",
+              "status": "exposed",
+              "severity": 3,
+              "since": 12,
+              "progress": 0,
+              "needed": 12,
+              "source": "beto",
+              "place": "house",
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 1
+            },
+            {
+              "agent": "beto",
+              "status": "sick",
+              "severity": 1,
+              "since": 8,
+              "progress": 2,
+              "needed": 6,
+              "source": null,
+              "place": null,
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "health_exposed_12",
+            "kind": "health.exposed",
+            "tick": 12,
+            "exposures": [
+              {
+                "agent": "ana",
+                "source": "beto",
+                "place": "house"
+              }
+            ],
+            "visible_to": []
+          }
+        ],
+        "effects": []
+      }
+    },
+    {
+      "name": "inactive residents are frozen",
+      "state": {
+        "infections": 2,
+        "recoveries": 0,
+        "cases": [
+          {
+            "agent": "ana",
+            "status": "exposed",
+            "severity": 2,
+            "since": 1,
+            "progress": 0,
+            "needed": 9,
+            "source": null,
+            "place": null,
+            "resting_until": 0,
+            "immune_until": null,
+            "cared": 0,
+            "missed_work": 0
+          },
+          {
+            "agent": "beto",
+            "status": "sick",
+            "severity": 2,
+            "since": 1,
+            "progress": 8,
+            "needed": 9,
+            "source": null,
+            "place": null,
+            "resting_until": 0,
+            "immune_until": null,
+            "cared": 0,
+            "missed_work": 0
+          }
+        ]
+      },
+      "ctx": {
+        "tick": 9,
+        "ticks_per_day": 4,
+        "seed": 31,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 100,
+            "active": false
+          },
+          {
+            "agent_id": "beto",
+            "balance": 100,
+            "active": false
+          },
+          {
+            "agent_id": "caio",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 100,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "infections": 2,
+          "recoveries": 0,
+          "cases": [
+            {
+              "agent": "ana",
+              "status": "exposed",
+              "severity": 2,
+              "since": 1,
+              "progress": 0,
+              "needed": 9,
+              "source": null,
+              "place": null,
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            },
+            {
+              "agent": "beto",
+              "status": "sick",
+              "severity": 2,
+              "since": 1,
+              "progress": 8,
+              "needed": 9,
+              "source": null,
+              "place": null,
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            }
+          ]
+        },
+        "events": [],
+        "effects": []
+      }
+    },
+    {
+      "name": "world proximity",
+      "state": {
+        "infections": 1,
+        "recoveries": 0,
+        "cases": [
+          {
+            "agent": "caio",
+            "status": "sick",
+            "severity": 2,
+            "since": 2,
+            "progress": 1,
+            "needed": 9,
+            "source": null,
+            "place": null,
+            "resting_until": 0,
+            "immune_until": null,
+            "cared": 0,
+            "missed_work": 0
+          }
+        ]
+      },
+      "ctx": {
+        "tick": 7,
+        "ticks_per_day": 4,
+        "seed": 31,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 100,
+            "active": true
+          }
+        ],
+        "world": {
+          "residents": [
+            {
+              "agent_id": "ana",
+              "place_id": "market",
+              "x": 1,
+              "y": 1
+            },
+            {
+              "agent_id": "beto",
+              "place_id": "market",
+              "x": 1,
+              "y": 1
+            },
+            {
+              "agent_id": "caio",
+              "place_id": "market",
+              "x": 1,
+              "y": 1
+            },
+            {
+              "agent_id": "dani",
+              "place_id": null,
+              "x": 2,
+              "y": 2
+            }
+          ]
+        }
+      },
+      "expect": {
+        "state": {
+          "infections": 3,
+          "recoveries": 0,
+          "cases": [
+            {
+              "agent": "beto",
+              "status": "exposed",
+              "severity": 2,
+              "since": 7,
+              "progress": 0,
+              "needed": 9,
+              "source": "caio",
+              "place": "@market",
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            },
+            {
+              "agent": "caio",
+              "status": "sick",
+              "severity": 2,
+              "since": 2,
+              "progress": 2,
+              "needed": 9,
+              "source": null,
+              "place": null,
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            },
+            {
+              "agent": "dani",
+              "status": "exposed",
+              "severity": 2,
+              "since": 7,
+              "progress": 0,
+              "needed": 9,
+              "source": "caio",
+              "place": "dock",
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "health_exposed_7",
+            "kind": "health.exposed",
+            "tick": 7,
+            "exposures": [
+              {
+                "agent": "beto",
+                "source": "caio",
+                "place": "@market"
+              },
+              {
+                "agent": "dani",
+                "source": "caio",
+                "place": "dock"
+              }
+            ],
+            "visible_to": []
+          }
+        ],
+        "effects": []
+      }
+    },
+    {
+      "name": "wages docked when resting or severe",
+      "state": {
+        "infections": 3,
+        "recoveries": 0,
+        "cases": [
+          {
+            "agent": "ana",
+            "status": "sick",
+            "severity": 2,
+            "since": 2,
+            "progress": 1,
+            "needed": 9,
+            "source": null,
+            "place": null,
+            "resting_until": 9,
+            "immune_until": null,
+            "cared": 0,
+            "missed_work": 0
+          },
+          {
+            "agent": "beto",
+            "status": "sick",
+            "severity": 3,
+            "since": 2,
+            "progress": 1,
+            "needed": 12,
+            "source": null,
+            "place": null,
+            "resting_until": 0,
+            "immune_until": null,
+            "cared": 0,
+            "missed_work": 0
+          },
+          {
+            "agent": "caio",
+            "status": "sick",
+            "severity": 1,
+            "since": 2,
+            "progress": 1,
+            "needed": 6,
+            "source": null,
+            "place": null,
+            "resting_until": 0,
+            "immune_until": null,
+            "cared": 0,
+            "missed_work": 0
+          }
+        ]
+      },
+      "ctx": {
+        "tick": 9,
+        "ticks_per_day": 4,
+        "seed": 31,
+        "agents": [
+          {
+            "agent_id": "ana",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "beto",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "caio",
+            "balance": 100,
+            "active": true
+          },
+          {
+            "agent_id": "dani",
+            "balance": 100,
+            "active": true
+          }
+        ],
+        "events": [
+          {
+            "id": "wage_net_9",
+            "kind": "wage",
+            "tick": 9,
+            "job_id": "net",
+            "from": "dani",
+            "to": "ana",
+            "amount": 40,
+            "visible_to": [
+              "dani",
+              "ana"
+            ]
+          },
+          {
+            "id": "wage_boat_9",
+            "kind": "wage",
+            "tick": 9,
+            "job_id": "boat",
+            "from": "dani",
+            "to": "beto",
+            "amount": 30,
+            "visible_to": [
+              "dani",
+              "beto"
+            ]
+          },
+          {
+            "id": "wage_pier_9",
+            "kind": "wage",
+            "tick": 9,
+            "job_id": "pier",
+            "from": "dani",
+            "to": "caio",
+            "amount": 30,
+            "visible_to": [
+              "dani",
+              "caio"
+            ]
+          },
+          {
+            "id": "rent_loft_9_missed",
+            "kind": "payment_missed",
+            "tick": 9,
+            "payment": "rent",
+            "property_id": "loft",
+            "from": "ana",
+            "to": "dani",
+            "amount": 10,
+            "available": 0,
+            "visible_to": [
+              "ana",
+              "dani"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "infections": 4,
+          "recoveries": 0,
+          "cases": [
+            {
+              "agent": "ana",
+              "status": "sick",
+              "severity": 2,
+              "since": 2,
+              "progress": 3,
+              "needed": 9,
+              "source": null,
+              "place": null,
+              "resting_until": 9,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 1
+            },
+            {
+              "agent": "beto",
+              "status": "sick",
+              "severity": 3,
+              "since": 2,
+              "progress": 2,
+              "needed": 12,
+              "source": null,
+              "place": null,
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 1
+            },
+            {
+              "agent": "caio",
+              "status": "sick",
+              "severity": 1,
+              "since": 2,
+              "progress": 2,
+              "needed": 6,
+              "source": null,
+              "place": null,
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            },
+            {
+              "agent": "dani",
+              "status": "exposed",
+              "severity": 1,
+              "since": 9,
+              "progress": 0,
+              "needed": 6,
+              "source": "caio",
+              "place": "dock",
+              "resting_until": 0,
+              "immune_until": null,
+              "cared": 0,
+              "missed_work": 0
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "health_exposed_9",
+            "kind": "health.exposed",
+            "tick": 9,
+            "exposures": [
+              {
+                "agent": "dani",
+                "source": "caio",
+                "place": "dock"
+              }
+            ],
+            "visible_to": []
+          },
+          {
+            "id": "health_absence_net_9",
+            "kind": "health.absence",
+            "tick": 9,
+            "job_id": "net",
+            "employee": "ana",
+            "employer": "dani",
+            "docked": 30,
+            "visible_to": [
+              "ana",
+              "dani"
+            ]
+          },
+          {
+            "id": "health_absence_boat_9",
+            "kind": "health.absence",
+            "tick": 9,
+            "job_id": "boat",
+            "employee": "beto",
+            "employer": "dani",
+            "docked": 22,
+            "visible_to": [
+              "beto",
+              "dani"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "perception",
+            "agent": "ana",
+            "event_id": "health_absence_net_9",
+            "source": "direct",
+            "speaker": null,
+            "text": "Off work, ill."
+          },
+          {
+            "type": "perception",
+            "agent": "dani",
+            "event_id": "health_absence_net_9",
+            "source": "direct",
+            "speaker": null,
+            "text": "Off work, ill."
+          },
+          {
+            "type": "transfer",
+            "from": "ana",
+            "to": "dani",
+            "amount": 30,
+            "up_to": true,
+            "event_id": "health_docked_net_9"
+          },
+          {
+            "type": "memory",
+            "agent": "ana",
+            "memory_id": "health_absence_net_9_ana",
+            "kind": "episodic",
+            "text": "I was too ill to work for dani; 30 units of my wage were held back.",
+            "source": "direct",
+            "evidence": [
+              "health_absence_net_9"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "dani",
+            "memory_id": "health_absence_net_9_dani",
+            "kind": "episodic",
+            "text": "ana was too ill to work; I held back 30 units of the wage.",
+            "source": "direct",
+            "evidence": [
+              "health_absence_net_9"
+            ],
+            "importance": 500,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "perception",
+            "agent": "beto",
+            "event_id": "health_absence_boat_9",
+            "source": "direct",
+            "speaker": null,
+            "text": "Off work, ill."
+          },
+          {
+            "type": "perception",
+            "agent": "dani",
+            "event_id": "health_absence_boat_9",
+            "source": "direct",
+            "speaker": null,
+            "text": "Off work, ill."
+          },
+          {
+            "type": "transfer",
+            "from": "beto",
+            "to": "dani",
+            "amount": 22,
+            "up_to": true,
+            "event_id": "health_docked_boat_9"
+          },
+          {
+            "type": "memory",
+            "agent": "beto",
+            "memory_id": "health_absence_boat_9_beto",
+            "kind": "episodic",
+            "text": "I was too ill to work for dani; 22 units of my wage were held back.",
+            "source": "direct",
+            "evidence": [
+              "health_absence_boat_9"
+            ],
+            "importance": 600,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "dani",
+            "memory_id": "health_absence_boat_9_dani",
+            "kind": "episodic",
+            "text": "beto was too ill to work; I held back 22 units of the wage.",
+            "source": "direct",
+            "evidence": [
+              "health_absence_boat_9"
+            ],
+            "importance": 500,
+            "affect": 200,
+            "pinned": false
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -7,5 +7,6 @@ engine has the matching line in ``engines/rust/src/subsystems/mod.rs``.
 
 NAMES = (
     "education",
+    "health",
     "residency",
 )
