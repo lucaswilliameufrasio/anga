@@ -378,6 +378,13 @@ at the next tick. Each tick's wall-clock duration goes to `run_tick_timings`
 (`/timings`), outside snapshots and digests. Details:
 [paired-runs.md](paired-runs.md).
 
+## Schema, portability and distribution (Phases 17–18)
+
+Stores are initialized by the engines' idempotent `init-db` (also used by
+`local.py` and the container entrypoint); runs move between stores with
+`anga-python export|import`, which preserves every digest. See
+[distribution.md](distribution.md) and [portable.md](portable.md).
+
 ## Verification and limits
 
 The local suite verifies both engines against real PostgreSQL 19 stores:

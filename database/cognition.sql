@@ -2,7 +2,7 @@
 -- Run after memory.sql.
 
 -- A memory originally pinned can be settled without erasing its pin history.
-CREATE TABLE memory_unpins (
+CREATE TABLE IF NOT EXISTS memory_unpins (
     run_id text NOT NULL,
     memory_id text NOT NULL,
     agent_id text NOT NULL,
@@ -12,7 +12,7 @@ CREATE TABLE memory_unpins (
         REFERENCES memories (run_id, memory_id) ON DELETE CASCADE
 );
 
-CREATE TABLE beliefs (
+CREATE TABLE IF NOT EXISTS beliefs (
     run_id text NOT NULL,
     agent_id text NOT NULL,
     subject_id text NOT NULL,
@@ -30,10 +30,10 @@ CREATE TABLE beliefs (
         REFERENCES memories (run_id, memory_id)
 );
 
-CREATE INDEX beliefs_lookup
+CREATE INDEX IF NOT EXISTS beliefs_lookup
     ON beliefs (run_id, agent_id, subject_id, predicate, valid_from_tick DESC);
 
-CREATE TABLE relationships (
+CREATE TABLE IF NOT EXISTS relationships (
     run_id text NOT NULL,
     agent_id text NOT NULL,
     target_id text NOT NULL,
@@ -51,7 +51,7 @@ CREATE TABLE relationships (
         REFERENCES memories (run_id, memory_id)
 );
 
-CREATE TABLE agent_profiles (
+CREATE TABLE IF NOT EXISTS agent_profiles (
     run_id text NOT NULL,
     agent_id text NOT NULL,
     valid_from_tick integer NOT NULL CHECK (valid_from_tick > 0),
@@ -64,7 +64,7 @@ CREATE TABLE agent_profiles (
     PRIMARY KEY (run_id, agent_id, valid_from_tick)
 );
 
-CREATE TABLE emotion_states (
+CREATE TABLE IF NOT EXISTS emotion_states (
     run_id text NOT NULL,
     agent_id text NOT NULL,
     tick integer NOT NULL CHECK (tick > 0),
@@ -81,10 +81,10 @@ CREATE TABLE emotion_states (
         REFERENCES memories (run_id, memory_id)
 );
 
-CREATE INDEX relationships_lookup
+CREATE INDEX IF NOT EXISTS relationships_lookup
     ON relationships (run_id, agent_id, target_id, valid_from_tick DESC);
 
-CREATE TABLE reflection_sources (
+CREATE TABLE IF NOT EXISTS reflection_sources (
     run_id text NOT NULL,
     memory_id text NOT NULL,
     agent_id text NOT NULL,

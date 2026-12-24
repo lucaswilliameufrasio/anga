@@ -1,0 +1,29 @@
+{
+  "chromium": {
+    "version": "161.0.8219.4",
+    "frames": 250,
+    "median_ms": 16.7,
+    "p95_ms": 33.4,
+    "canvas": {
+      "width": 986,
+      "height": 708
+    },
+    "advanced": true,
+    "page_errors": []
+  },
+  "webkit": {
+    "launch_error": "Host system is missing dependencies to run browsers (Playwright asks for libicu74 and libxml2 via apt; not installed)"
+  },
+  "firefox": {
+    "version": "162.0.1",
+    "frames": 249,
+    "median_ms": 17.06,
+    "p95_ms": 33.22,
+    "canvas": {
+      "width": 986,
+      "height": 708
+    },
+    "advanced": true,
+    "page_errors": []
+  }
+}

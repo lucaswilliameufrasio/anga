@@ -1,7 +1,7 @@
 -- Phase 5/6: run lifecycle, tick event log, ordered stream and checkpoints.
 -- Run after cognition.sql.
 
-CREATE TABLE runs (
+CREATE TABLE IF NOT EXISTS runs (
     run_id text PRIMARY KEY,
     scenario text NOT NULL,
     branch text NOT NULL,
@@ -25,7 +25,7 @@ CREATE TABLE runs (
     )
 );
 
-CREATE TABLE run_agents (
+CREATE TABLE IF NOT EXISTS run_agents (
     run_id text NOT NULL REFERENCES runs (run_id) ON DELETE CASCADE,
     agent_id text NOT NULL,
     balance integer NOT NULL CHECK (balance >= 0),
@@ -33,7 +33,7 @@ CREATE TABLE run_agents (
     PRIMARY KEY (run_id, agent_id)
 );
 
-CREATE TABLE run_events (
+CREATE TABLE IF NOT EXISTS run_events (
     run_id text NOT NULL REFERENCES runs (run_id) ON DELETE CASCADE,
     seq integer NOT NULL CHECK (seq > 0),
     tick integer NOT NULL CHECK (tick >= 0),
@@ -44,7 +44,7 @@ CREATE TABLE run_events (
     UNIQUE (run_id, event_id)
 );
 
-CREATE TABLE run_stream (
+CREATE TABLE IF NOT EXISTS run_stream (
     run_id text NOT NULL REFERENCES runs (run_id) ON DELETE CASCADE,
     seq integer NOT NULL CHECK (seq > 0),
     tick integer NOT NULL CHECK (tick >= 0),
@@ -53,7 +53,7 @@ CREATE TABLE run_stream (
     PRIMARY KEY (run_id, seq)
 );
 
-CREATE TABLE checkpoints (
+CREATE TABLE IF NOT EXISTS checkpoints (
     run_id text NOT NULL REFERENCES runs (run_id) ON DELETE CASCADE,
     tick integer NOT NULL CHECK (tick >= 0),
     state_digest text NOT NULL CHECK (state_digest ~ '^[0-9a-f]{64}$'),

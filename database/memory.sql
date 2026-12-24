@@ -1,7 +1,7 @@
 -- Phase 2: owner-scoped memory primitives, exact pgvector retrieval.
 -- Run after replay.sql, which creates the vector extension.
 
-CREATE TABLE perceptions (
+CREATE TABLE IF NOT EXISTS perceptions (
     run_id text NOT NULL,
     agent_id text NOT NULL,
     event_id text NOT NULL,
@@ -12,7 +12,7 @@ CREATE TABLE perceptions (
     PRIMARY KEY (run_id, agent_id, event_id)
 );
 
-CREATE TABLE memories (
+CREATE TABLE IF NOT EXISTS memories (
     run_id text NOT NULL,
     memory_id text NOT NULL,
     agent_id text NOT NULL,
@@ -33,7 +33,7 @@ CREATE TABLE memories (
     PRIMARY KEY (run_id, memory_id)
 );
 
-CREATE TABLE memory_evidence (
+CREATE TABLE IF NOT EXISTS memory_evidence (
     run_id text NOT NULL,
     memory_id text NOT NULL,
     agent_id text NOT NULL,
@@ -45,8 +45,8 @@ CREATE TABLE memory_evidence (
         REFERENCES perceptions (run_id, agent_id, event_id)
 );
 
-CREATE INDEX memories_retrieval
+CREATE INDEX IF NOT EXISTS memories_retrieval
     ON memories (run_id, agent_id, embedding_model, created_tick)
     WHERE retired_tick IS NULL;
-CREATE INDEX memory_evidence_owner
+CREATE INDEX IF NOT EXISTS memory_evidence_owner
     ON memory_evidence (run_id, agent_id, memory_id);

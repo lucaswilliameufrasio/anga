@@ -1,0 +1,15 @@
+# Build context for the distribution images (deploy/docker/*.Dockerfile).
+# Allow-list: everything else (targets, venvs, node_modules, secrets) stays out.
+*
+!LICENSE
+!database
+!packages/scenarios
+!deploy/docker
+!engines/python/pyproject.toml
+!engines/python/uv.lock
+!engines/python/README.md
+!engines/python/src
+!engines/rust/Cargo.toml
+!engines/rust/Cargo.lock
+!engines/rust/src
+**/__pycache__

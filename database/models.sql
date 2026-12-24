@@ -1,6 +1,6 @@
 -- Phase 7: recorded model responses keyed by canonical request digest.
 
-CREATE TABLE model_cassettes (
+CREATE TABLE IF NOT EXISTS model_cassettes (
     cassette_id text NOT NULL,
     request_digest text NOT NULL CHECK (request_digest ~ '^[0-9a-f]{64}$'),
     provider text NOT NULL,

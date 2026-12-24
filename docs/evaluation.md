@@ -68,3 +68,47 @@ either engine — is reported as `status: excluded` with
 `excluded_reason: intervention_excluded` and never contributes to paired
 parity results. The local integration suite invokes the runner for a fresh
 pair and for an intervention pair to verify both paths.
+
+## Reproducible experiments (Phases 17–18)
+
+`make experiments` reproduces the committed results from empty databases;
+`make experiments-update` regenerates the expected values. Both run
+`scripts/experiments.py` on a manifest under `evaluations/experiments/`.
+
+**Manifest** (`format: "anga-experiment"`, `version: 1`): `name`,
+`description`, `engines` (`["python","rust"]`), `scenarios_dir` and `runs`.
+Each run has `id` (`<scenario>/<branch>[/restart]`), `scenario`, `branch`,
+`ticks` (the scenario's `last_tick`), `restart_at` (`null`, or the tick after
+which both engines are restarted) and `expected` with `final_digest` (the
+checkpoint `state_digest` at `ticks`) and `trajectory_sha256` (SHA-256 of
+the lines `<tick>:<state_digest>\n` for ticks `0..ticks`). Expected values
+are written only by `--update`, which discovers every scenario/branch in
+`packages/scenarios/*.json` (adding a scenario file is enough), runs each
+pair uninterrupted and with a restart at `last_tick // 2`, and refuses to
+update if any pair lacks parity. Digests do not depend on the run ID, so a
+restarted run must reach the same final digest as the uninterrupted one.
+
+**Runner:** starts two fresh tmpfs PostgreSQL 19 + pgvector stores from
+`compose.yaml` with a random password, initializes each with its own engine's
+`init-db` (the reports must match), starts both engines, creates every run
+with a fixed ID (`exp-<id>`), advances it, restarts both engines once for the
+`restart_at` runs, and compares every per-tick checkpoint (digest and
+snapshot) across engines. A run passes with Python = Rust parity at every
+tick and both engines matching `expected`; restarted runs must also equal
+their uninterrupted twin. Scenario/branch pairs on disk that the manifest
+does not cover are listed as `uncovered`.
+
+**Results:** `evaluations/results/<name>.json` (`format:
+"anga-experiment-result"`) and `<name>.md`, with the commit SHA (and whether
+the tree was dirty), manifest SHA-256, platform, Python, `rustc` and Docker
+versions, database image digest, `/ready` probe, `schema_sha256`, lock-file
+and scenario-file SHA-256s, per-run digests, first divergent tick and a
+summary. They contain no timings or timestamps: two runs on the same commit
+and environment produce identical files (timing belongs to
+`scripts/benchmark_pairs.py`). The native-binary install check replays the
+same manifest against the release build in clean containers
+([distribution.md](distribution.md)).
+
+Limits: these experiments cover the deterministic offline policy
+(`local-policy-v1`); live model runs, ablations and scale tiers from the
+protocol above are not part of the reproducible set.

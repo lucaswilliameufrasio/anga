@@ -22,7 +22,10 @@ try {
 }
 if (!config.enabled) {
 	const host = process.env.HOST ?? '127.0.0.1';
-	if (!isLoopbackHostname(host)) {
+	// ANGA_LOCAL_CONTAINER=1: the distribution Compose file binds inside its
+	// container and publishes the port on host loopback only; the loopback
+	// Host-header check below still applies to every request.
+	if (!isLoopbackHostname(host) && process.env.ANGA_LOCAL_CONTAINER !== '1') {
 		console.error(
 			`Local mode (AUTH_MODE=local) must bind to a loopback HOST, received "${host}". Set AUTH_MODE=oidc to serve remote clients.`
 		);
