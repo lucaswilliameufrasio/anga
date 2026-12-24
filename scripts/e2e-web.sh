@@ -118,7 +118,7 @@ if ! curl -fsS "$BASE_URL/" >/dev/null 2>&1; then
 fi
 
 cd "$ROOT/apps/web"
-E2E_BASE_URL="$BASE_URL" npx playwright test e2e/live.spec.ts e2e/hardening.spec.ts e2e/paired.spec.ts "$@"
+E2E_BASE_URL="$BASE_URL" npx playwright test e2e/live.spec.ts e2e/hardening.spec.ts e2e/paired.spec.ts e2e/society-*.spec.ts "$@"
 
 if [[ "${E2E_SKIP_OIDC:-0}" == "1" ]]; then
 	exit 0
