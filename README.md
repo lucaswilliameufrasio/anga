@@ -147,7 +147,7 @@ model tests use a local fake OpenAI-compatible server.
 | 11–12 | Integer-only world (clock, needs, movement) and the `/world` PixiJS map with original script-generated sprites |
 | 13–14 | Jobs, property, rent and market; participant slots and hand-back; administrator interventions; paired benchmark runner |
 | 15 | Retry-safe advance, human/model/policy ownership per resident, the paired Python × Rust view and per-tick timings ([docs/paired-runs.md](docs/paired-runs.md)) |
-| 16 | Eight optional society subsystems, each with a disabled control and its own scenario: education, residency, family, health, disasters, elections and laws, reputation, and culture; the Town Year scenario runs all of them together ([docs/subsystems.md](docs/subsystems.md)) |
+| 16 | Eight optional society subsystems, each with a disabled control and shown in a small scenario: education, residency, family, health, disasters, elections and laws, reputation, and culture; the Town Year scenario runs all of them together ([docs/subsystems.md](docs/subsystems.md)) |
 | 17–18 | Reproducible experiments, idempotent schema initialization, portable export/import, Compose distribution with backup/restore, native Rust tarball, desktop feasibility study |
 
 All roadmap phases have a local baseline; follow-up work is listed in
