@@ -19,6 +19,7 @@ from psycopg.types.json import Jsonb
 
 import anga_python as core
 
+from . import society_effects
 from .subsystems import (
     REGISTRY,
     AgentView,
@@ -26,6 +27,7 @@ from .subsystems import (
     Outcome,
     ScenarioInfo,
     SubsystemError,
+    find,
     split_kind,
 )
 
@@ -77,7 +79,7 @@ def configs(scenario: dict[str, Any]) -> dict[str, dict[str, Any]]:
     info = scenario_info(scenario)
     result: dict[str, dict[str, Any]] = {}
     for name in sorted(raw):
-        subsystem = REGISTRY.get(name)
+        subsystem = find(name)
         if subsystem is None:
             raise HTTPException(422)
         try:
@@ -116,7 +118,7 @@ def validate_event(event: dict[str, Any], scenario: dict[str, Any]) -> None:
         raise HTTPException(422)
     name, short = parts
     declared = configs(scenario)
-    subsystem = REGISTRY.get(name)
+    subsystem = find(name)
     if subsystem is None or name not in declared or short not in subsystem.event_kinds:
         raise HTTPException(422)
     try:
@@ -202,7 +204,10 @@ async def initialize_run(
         if name in disabled:
             continue
         try:
-            state = REGISTRY[name].initial_state(config, info)
+            subsystem = find(name)
+            if subsystem is None:
+                raise HTTPException(503)
+            state = subsystem.initial_state(config, info)
         except SubsystemError:
             raise HTTPException(422) from None
         await save_state(conn, run_id, name, state)
@@ -212,6 +217,7 @@ async def extend_snapshot(conn, run_id: str, snapshot: dict[str, Any]) -> None:
     states = await load_states(conn, run_id)
     if states:
         snapshot["subsystems"] = states
+    await society_effects.extend_snapshot(conn, run_id, snapshot)
     rows = await core.fetch_all(
         conn,
         "SELECT agent_id, active, since_tick FROM run_agent_status "
@@ -238,12 +244,19 @@ async def restore_fork(
     if isinstance(states, dict):
         for name in sorted(states):
             await save_state(conn, fork_id, name, states[name])
+    await society_effects.restore_fork(conn, fork_id, snapshot)
     for item in snapshot.get("agent_status", []):
         await conn.execute(
             "INSERT INTO run_agent_status (run_id, agent_id, active, since_tick) "
             "VALUES (%s,%s,%s,%s)",
             (fork_id, item["agent_id"], bool(item["active"]), int(item["since_tick"])),
         )
+
+
+# Society view and loans ----------------------------------------------------
+
+society_view = society_effects.society_view
+loan_closed = society_effects.loan_closed
 
 
 # Activity ------------------------------------------------------------------
@@ -291,10 +304,13 @@ async def build_context(
     states: dict[str, Any],
     agents: tuple[AgentView, ...] | None = None,
     events: tuple[dict[str, Any], ...] | None = None,
+    society: dict[str, tuple[dict[str, Any], ...]] | None = None,
 ) -> Context:
     run_id = run_row[0]
     if agents is None:
         agents = await agent_views(conn, run_id)
+    if society is None:
+        society = await society_view(conn, run_id)
     if events is None:
         rows = await core.fetch_all(
             conn,
@@ -312,6 +328,9 @@ async def build_context(
         events=copy.deepcopy(events),
         others=MappingProxyType(copy.deepcopy(others)),
         world=copy.deepcopy(world),
+        jobs=copy.deepcopy(society["jobs"]),
+        properties=copy.deepcopy(society["properties"]),
+        loans=copy.deepcopy(society["loans"]),
     )
 
 
@@ -332,7 +351,7 @@ async def handle_event(
     if name in await disabled_set(conn, run_id):
         return True
     declared = configs(scenario)
-    subsystem = REGISTRY.get(name)
+    subsystem = find(name)
     if subsystem is None or name not in declared:
         raise HTTPException(422)
     run_row = await core.get_run_row(conn, run_id)
@@ -375,14 +394,16 @@ async def step_all(conn, run_row, scenario: dict[str, Any], tick: int) -> None:
         (run_id, tick),
     )
     events = tuple(row[0] for row in rows)
+    society = await society_view(conn, run_id)
     for name in sorted(states):
-        if name not in declared:
+        subsystem = find(name)
+        if name not in declared or subsystem is None:
             raise HTTPException(503)
-        ctx = await build_context(conn, run_row, tick, name, states, agents, events)
+        ctx = await build_context(
+            conn, run_row, tick, name, states, agents, events, society
+        )
         try:
-            outcome = REGISTRY[name].step(
-                copy.deepcopy(states[name]), declared[name], ctx
-            )
+            outcome = subsystem.step(copy.deepcopy(states[name]), declared[name], ctx)
         except SubsystemError:
             raise HTTPException(409) from None
         await apply_outcome(conn, run_row, name, tick, outcome)
@@ -419,7 +440,7 @@ async def apply_outcome(conn, run_row, name: str, tick: int, outcome: Outcome) -
             raise HTTPException(409)
         await core.record_derived_event(conn, run_id, tick, event)
     for effect in outcome.effects:
-        await apply_effect(conn, run_row, tick, agent_ids, effect)
+        await apply_effect(conn, run_row, name, tick, agent_ids, effect)
 
 
 # Effects -------------------------------------------------------------------
@@ -486,13 +507,15 @@ async def owned_memory(conn, run_id: str, memory_id: str, agent_id: str) -> None
 
 
 async def apply_effect(
-    conn, run_row, tick: int, agent_ids: set[str], effect: Any
+    conn, run_row, name: str, tick: int, agent_ids: set[str], effect: Any
 ) -> None:
     run_id = run_row[0]
     if not isinstance(effect, dict):
         raise HTTPException(503)
     kind = effect.get("type")
-    if kind == "perception":
+    if kind in society_effects.EFFECTS:
+        await society_effects.apply(conn, run_id, name, tick, agent_ids, effect)
+    elif kind == "perception":
         only(
             effect,
             {"type", "agent", "event_id", "source"},
@@ -586,14 +609,6 @@ async def apply_effect(
             tick,
             pinned,
         )
-    elif kind == "transfer":
-        only(effect, {"type", "from", "to", "amount"})
-        sender = need_agent(effect, "from", agent_ids)
-        receiver = need_agent(effect, "to", agent_ids)
-        amount = need_int(effect, "amount", 1, MAX_AMOUNT)
-        if sender == receiver:
-            raise HTTPException(503)
-        await core.transfer_balance(conn, run_id, sender, receiver, amount)
     elif kind == "belief":
         only(
             effect,
@@ -620,14 +635,6 @@ async def apply_effect(
         await owned_memory(conn, run_id, evidence_id, agent)
         if settles is not None:
             await owned_memory(conn, run_id, settles, agent)
-        same_tick = await core.fetch_one(
-            conn,
-            "SELECT 1 FROM beliefs WHERE run_id=%s AND agent_id=%s AND subject_id=%s "
-            "AND predicate=%s AND valid_from_tick=%s",
-            (run_id, agent, subject, predicate, tick),
-        )
-        if same_tick is not None:
-            raise HTTPException(409)
         await core.runtime_belief_revise(
             conn,
             run_id,
@@ -662,14 +669,6 @@ async def apply_effect(
         if agent == target:
             raise HTTPException(503)
         await owned_memory(conn, run_id, evidence_id, agent)
-        same_tick = await core.fetch_one(
-            conn,
-            "SELECT 1 FROM relationships WHERE run_id=%s AND agent_id=%s "
-            "AND target_id=%s AND valid_from_tick=%s",
-            (run_id, agent, target, tick),
-        )
-        if same_tick is not None:
-            raise HTTPException(409)
         await core.runtime_relationship_update(
             conn,
             run_id,
@@ -690,13 +689,6 @@ async def apply_effect(
         if appraisal not in list(core.EMOTION_BASE):
             raise HTTPException(503)
         await owned_memory(conn, run_id, source_id, agent)
-        same_tick = await core.fetch_one(
-            conn,
-            "SELECT 1 FROM emotion_states WHERE run_id=%s AND agent_id=%s AND tick=%s",
-            (run_id, agent, tick),
-        )
-        if same_tick is not None:
-            raise HTTPException(409)
         await core.runtime_emotion_appraise(
             conn,
             run_id,

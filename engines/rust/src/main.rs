@@ -1,5 +1,7 @@
+mod cognition_merge;
 mod embedding;
 mod paired;
+mod society_effects;
 #[macro_use]
 mod subsystem_runtime;
 mod subsystems;
@@ -1552,6 +1554,7 @@ fn validate_emotion_appraise(data: &EmotionAppraiseRequest) -> Result<(), Status
                 "gift",
                 "insult",
                 "apology",
+                "grief",
             ],
         )
         || !(1..=1_000_000).contains(&data.ticks_per_day)
@@ -1688,6 +1691,7 @@ fn appraisal_base(appraisal: &str) -> Option<(f64, f64)> {
         "gift" => Some((0.4, 0.15)),
         "insult" => Some((-0.45, 0.3)),
         "apology" => Some((0.2, -0.1)),
+        "grief" => Some((-0.7, 0.1)),
         _ => None,
     }
 }
@@ -3745,6 +3749,22 @@ async fn runtime_belief_revise(
     tick: i32,
     settles_memory_id: Option<&str>,
 ) -> Result<(), StatusCode> {
+    if cognition_merge::belief(
+        &mut *conn,
+        run_id,
+        agent_id,
+        subject_id,
+        predicate,
+        value,
+        confidence,
+        evidence_memory_id,
+        tick,
+        settles_memory_id,
+    )
+    .await?
+    {
+        return Ok(());
+    }
     let active = fetch_belief_at(&mut *conn, run_id, agent_id, subject_id, predicate, tick)
         .await
         .map_err(unavailable)?;
@@ -3764,7 +3784,7 @@ async fn runtime_belief_revise(
     }
     if let Some(settles) = settles_memory_id {
         sqlx::query(
-            "INSERT INTO memory_unpins (run_id, memory_id, agent_id, unpinned_tick) VALUES ($1,$2,$3,$4)",
+            "INSERT INTO memory_unpins (run_id, memory_id, agent_id, unpinned_tick) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING",
         )
         .bind(run_id)
         .bind(settles)
@@ -3804,6 +3824,19 @@ async fn runtime_relationship_update(
     attraction_delta: f64,
     evidence_memory_id: &str,
 ) -> Result<(), StatusCode> {
+    if cognition_merge::relationship(
+        &mut *conn,
+        run_id,
+        agent_id,
+        target_id,
+        tick,
+        (delta, affection_delta, attraction_delta),
+        evidence_memory_id,
+    )
+    .await?
+    {
+        return Ok(());
+    }
     let active = fetch_relationship_at(&mut *conn, run_id, agent_id, target_id, tick)
         .await
         .map_err(unavailable)?;
@@ -3857,6 +3890,19 @@ async fn runtime_emotion_appraise(
     source_memory_id: &str,
     ticks_per_day: i32,
 ) -> Result<(), StatusCode> {
+    if cognition_merge::emotion(
+        &mut *conn,
+        run_id,
+        agent_id,
+        tick,
+        appraisal,
+        intensity,
+        source_memory_id,
+    )
+    .await?
+    {
+        return Ok(());
+    }
     let previous = fetch_emotion_previous(&mut *conn, run_id, agent_id, tick)
         .await
         .map_err(unavailable)?;
@@ -4080,6 +4126,9 @@ async fn process_runtime_event(
                 .iter()
                 .find(|item| event_str(item, "kind") == "lend" && event_str(item, "id") == loan_id)
                 .ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
+            if society_effects::loan_closed(conn, run_id, &loan_id).await? {
+                return Ok(dialogues);
+            }
             let lender = event_str(loan, "from");
             let borrower = event_str(loan, "to");
             for agent_id in &visible {
@@ -4158,6 +4207,9 @@ async fn process_runtime_event(
                 .iter()
                 .find(|item| event_str(item, "kind") == "lend" && event_str(item, "id") == loan_id)
                 .ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
+            if society_effects::loan_closed(conn, run_id, &loan_id).await? {
+                return Ok(dialogues);
+            }
             let lender = event_str(loan, "from");
             let borrower = event_str(loan, "to");
             let amount = event_i32(event, "amount").unwrap_or(0);

@@ -27,3 +27,35 @@ CREATE TABLE IF NOT EXISTS run_agent_status (
     FOREIGN KEY (run_id, agent_id)
         REFERENCES run_agents (run_id, agent_id) ON DELETE CASCADE
 );
+
+-- Same-tick composition provenance: every belief, relationship or emotion
+-- contribution superseded by a later write for the same key and tick (see
+-- engines/*/cognition_merge.*). `replaced` holds the superseded row fields.
+CREATE TABLE IF NOT EXISTS cognition_merges (
+    run_id text NOT NULL REFERENCES runs (run_id) ON DELETE CASCADE,
+    ordinal integer NOT NULL CHECK (ordinal > 0),
+    tick integer NOT NULL CHECK (tick > 0),
+    target text NOT NULL CHECK (target IN ('belief', 'relationship', 'emotion')),
+    agent_id text NOT NULL,
+    subject_id text,
+    predicate text,
+    replaced jsonb NOT NULL,
+    PRIMARY KEY (run_id, ordinal)
+);
+
+-- Loans (scripted `lend` events) settled or cancelled by a subsystem.
+CREATE TABLE IF NOT EXISTS run_loan_closures (
+    run_id text NOT NULL REFERENCES runs (run_id) ON DELETE CASCADE,
+    loan_id text NOT NULL,
+    status text NOT NULL CHECK (status IN ('settled', 'cancelled')),
+    tick integer NOT NULL CHECK (tick > 0),
+    subsystem text NOT NULL,
+    PRIMARY KEY (run_id, loan_id)
+);
+
+-- `grief` appraisal (Phase 16). Re-create the check so existing databases
+-- created with the original six appraisals accept it; safe to re-run.
+ALTER TABLE emotion_states DROP CONSTRAINT IF EXISTS emotion_states_appraisal_check;
+ALTER TABLE emotion_states ADD CONSTRAINT emotion_states_appraisal_check CHECK (appraisal IN (
+    'repayment', 'default', 'betrayal', 'gift', 'insult', 'apology', 'grief'
+));

@@ -11,6 +11,7 @@ engine mirrors it in ``engines/rust/src/subsystems/mod.rs``.
 from __future__ import annotations
 
 import importlib
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -88,7 +89,8 @@ class Context:
 
     ``events`` are the payloads already recorded at this tick (in order),
     ``others`` the states of the other enabled subsystems and ``world`` the
-    world state (without clock) or ``None``. Hooks must not mutate them.
+    world state (without clock) or ``None``. ``jobs``, ``properties`` and
+    ``loans`` (open loans only) are sorted by ID. Hooks must not mutate them.
     """
 
     tick: int
@@ -98,6 +100,9 @@ class Context:
     events: tuple[dict[str, Any], ...] = ()
     others: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
     world: dict[str, Any] | None = None
+    jobs: tuple[dict[str, Any], ...] = ()
+    properties: tuple[dict[str, Any], ...] = ()
+    loans: tuple[dict[str, Any], ...] = ()
 
     def agent(self, agent_id: str) -> AgentView | None:
         for item in self.agents:
@@ -177,6 +182,19 @@ def _load() -> dict[str, Subsystem]:
 
 REGISTRY: dict[str, Subsystem] = _load()
 
+# Test-only subsystem (``probe``), resolvable only when the engine runs with
+# ANGA_TEST_SUBSYSTEMS=1 (the local integration harness). Never registered.
+TEST_ENV = "ANGA_TEST_SUBSYSTEMS"
+
+
+def find(name: str) -> Subsystem | None:
+    found = REGISTRY.get(name)
+    if found is None and name == "probe" and os.environ.get(TEST_ENV) == "1":
+        from .probe import SUBSYSTEM
+
+        return SUBSYSTEM
+    return found
+
 
 def split_kind(kind: str) -> tuple[str, str] | None:
     """Split ``"<subsystem>.<kind>"``; None for core (non-namespaced) kinds."""
@@ -199,6 +217,9 @@ def context_from_json(value: dict[str, Any]) -> Context:
         events=tuple(value.get("events", [])),
         others=MappingProxyType(dict(value.get("others", {}))),
         world=value.get("world"),
+        jobs=tuple(value.get("jobs", [])),
+        properties=tuple(value.get("properties", [])),
+        loans=tuple(value.get("loans", [])),
     )
 
 

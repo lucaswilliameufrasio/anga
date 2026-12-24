@@ -12,6 +12,7 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::postgres::PgConnection;
 
+use crate::society_effects::{SocietyView, society_view};
 use crate::subsystems::{self, AgentView, Context, Outcome, ScenarioInfo, split_kind};
 use crate::{RunTuple, Scenario, unavailable};
 
@@ -26,7 +27,6 @@ const MEMORY_KINDS: [&str; 8] = [
     "working",
 ];
 const SOURCES: [&str; 3] = ["direct", "reported", "inferred"];
-const MAX_AMOUNT: i64 = 1_000_000_000;
 const MAX_TEXT: usize = 10_000;
 
 /// Extra run-row columns (tuple fields 13 and 14), appended to every
@@ -268,6 +268,7 @@ pub async fn extend_snapshot(
     if !states.is_empty() {
         snapshot["subsystems"] = json!(states);
     }
+    crate::society_effects::extend_snapshot(conn, run_id, snapshot).await?;
     let rows: Vec<(String, bool, i32)> = sqlx::query_as(
         "SELECT agent_id, active, since_tick FROM run_agent_status WHERE run_id=$1 ORDER BY agent_id",
     )
@@ -306,6 +307,7 @@ pub async fn restore_fork(
             save_state(conn, fork_id, name, state).await?;
         }
     }
+    crate::society_effects::restore_fork(conn, fork_id, snapshot).await?;
     for item in snapshot
         .get("agent_status")
         .and_then(Value::as_array)
@@ -398,6 +400,7 @@ async fn build_context(
     states: &BTreeMap<String, Value>,
     agents: Vec<AgentView>,
     events: Vec<Value>,
+    society: SocietyView,
 ) -> Status<Context> {
     let world = crate::load_world_state(conn, &run.0)
         .await
@@ -414,6 +417,9 @@ async fn build_context(
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect(),
         world,
+        jobs: society.jobs,
+        properties: society.properties,
+        loans: society.loans,
     })
 }
 
@@ -446,7 +452,8 @@ pub async fn handle_event(
     let state = states.get(name).ok_or_else(broken)?.clone();
     let agents = agent_views(conn, run_id).await?;
     let events = tick_events(conn, run_id, tick).await?;
-    let ctx = build_context(conn, &run, tick, name, &states, agents, events).await?;
+    let society = society_view(conn, run_id).await?;
+    let ctx = build_context(conn, &run, tick, name, &states, agents, events, society).await?;
     let event_id = event.get("id").and_then(Value::as_str).unwrap_or("");
     let visible = crate::event_visible(event, scenario);
     let text = event.get("text").and_then(Value::as_str);
@@ -486,6 +493,7 @@ pub async fn step_all(
     let declared = configs(scenario)?;
     let agents = agent_views(conn, run_id).await?;
     let events = tick_events(conn, run_id, tick).await?;
+    let society = society_view(conn, run_id).await?;
     for (name, state) in &states {
         let config = declared.get(name).ok_or_else(broken)?;
         let subsystem = subsystems::find(name).ok_or_else(broken)?;
@@ -497,6 +505,7 @@ pub async fn step_all(
             &states,
             agents.clone(),
             events.clone(),
+            society.clone(),
         )
         .await?;
         let outcome = subsystem
@@ -554,25 +563,25 @@ async fn apply_outcome(
         crate::record_derived_event(conn, run_id, tick, event).await?;
     }
     for effect in &outcome.effects {
-        apply_effect(conn, run, tick, &agent_ids, effect).await?;
+        apply_effect(conn, run, name, tick, &agent_ids, effect).await?;
     }
     Ok(())
 }
 
 // Effects -----------------------------------------------------------------
 
-fn need<'a>(effect: &'a Value, key: &str) -> Status<&'a Value> {
+pub(crate) fn need<'a>(effect: &'a Value, key: &str) -> Status<&'a Value> {
     effect.get(key).ok_or_else(broken)
 }
 
-fn need_id<'a>(effect: &'a Value, key: &str) -> Status<&'a str> {
+pub(crate) fn need_id<'a>(effect: &'a Value, key: &str) -> Status<&'a str> {
     need(effect, key)?
         .as_str()
         .filter(|value| subsystems::valid_id(value))
         .ok_or_else(broken)
 }
 
-fn need_int(effect: &Value, key: &str, min: i64, max: i64) -> Status<i64> {
+pub(crate) fn need_int(effect: &Value, key: &str, min: i64, max: i64) -> Status<i64> {
     match need(effect, key)? {
         Value::Number(number) if !number.is_f64() => number
             .as_i64()
@@ -589,7 +598,11 @@ fn need_text<'a>(effect: &'a Value, key: &str) -> Status<&'a str> {
         .ok_or_else(broken)
 }
 
-fn need_agent<'a>(effect: &'a Value, key: &str, agent_ids: &HashSet<String>) -> Status<&'a str> {
+pub(crate) fn need_agent<'a>(
+    effect: &'a Value,
+    key: &str,
+    agent_ids: &HashSet<String>,
+) -> Status<&'a str> {
     let value = need_id(effect, key)?;
     if agent_ids.contains(value) {
         Ok(value)
@@ -598,7 +611,7 @@ fn need_agent<'a>(effect: &'a Value, key: &str, agent_ids: &HashSet<String>) -> 
     }
 }
 
-fn only(effect: &Value, keys: &[&str], optional: &[&str]) -> Status<()> {
+pub(crate) fn only(effect: &Value, keys: &[&str], optional: &[&str]) -> Status<()> {
     let map = effect.as_object().ok_or_else(broken)?;
     if keys.iter().all(|key| map.contains_key(*key))
         && map
@@ -657,12 +670,19 @@ async fn owned_memory(
 async fn apply_effect(
     conn: &mut PgConnection,
     run: &RunTuple,
+    name: &str,
     tick: i32,
     agent_ids: &HashSet<String>,
     effect: &Value,
 ) -> Status<()> {
     let run_id = run.0.as_str();
+    if !effect.is_object() {
+        return Err(broken());
+    }
     let kind = effect.get("type").and_then(Value::as_str).unwrap_or("");
+    if crate::society_effects::EFFECTS.contains(&kind) {
+        return crate::society_effects::apply(conn, run_id, name, tick, agent_ids, effect).await;
+    }
     match kind {
         "perception" => {
             only(
@@ -794,16 +814,6 @@ async fn apply_effect(
             )
             .await?;
         }
-        "transfer" => {
-            only(effect, &["type", "from", "to", "amount"], &[])?;
-            let sender = need_agent(effect, "from", agent_ids)?;
-            let receiver = need_agent(effect, "to", agent_ids)?;
-            let amount = need_int(effect, "amount", 1, MAX_AMOUNT)?;
-            if sender == receiver {
-                return Err(broken());
-            }
-            crate::transfer_balance(conn, run_id, sender, receiver, amount as i32).await?;
-        }
         "belief" => {
             only(
                 effect,
@@ -831,16 +841,6 @@ async fn apply_effect(
             owned_memory(conn, run_id, evidence, agent).await?;
             if let Some(settles) = settles {
                 owned_memory(conn, run_id, settles, agent).await?;
-            }
-            if exists(
-                conn,
-                "SELECT 1 FROM beliefs WHERE run_id=$1 AND agent_id=$2 AND subject_id=$3 AND predicate=$4 AND valid_from_tick=$5",
-                &[run_id, agent, subject, predicate],
-                Some(tick),
-            )
-            .await?
-            {
-                return Err(StatusCode::CONFLICT);
             }
             crate::runtime_belief_revise(
                 conn,
@@ -880,16 +880,6 @@ async fn apply_effect(
                 return Err(broken());
             }
             owned_memory(conn, run_id, evidence, agent).await?;
-            if exists(
-                conn,
-                "SELECT 1 FROM relationships WHERE run_id=$1 AND agent_id=$2 AND target_id=$3 AND valid_from_tick=$4",
-                &[run_id, agent, target],
-                Some(tick),
-            )
-            .await?
-            {
-                return Err(StatusCode::CONFLICT);
-            }
             crate::runtime_relationship_update(
                 conn,
                 run_id,
@@ -923,16 +913,6 @@ async fn apply_effect(
                 return Err(broken());
             }
             owned_memory(conn, run_id, source, agent).await?;
-            if exists(
-                conn,
-                "SELECT 1 FROM emotion_states WHERE run_id=$1 AND agent_id=$2 AND tick=$3",
-                &[run_id, agent],
-                Some(tick),
-            )
-            .await?
-            {
-                return Err(StatusCode::CONFLICT);
-            }
             crate::runtime_emotion_appraise(
                 conn,
                 run_id,

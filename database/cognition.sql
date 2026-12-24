@@ -70,7 +70,7 @@ CREATE TABLE emotion_states (
     tick integer NOT NULL CHECK (tick > 0),
     ticks_per_day integer NOT NULL CHECK (ticks_per_day > 0),
     appraisal text NOT NULL CHECK (appraisal IN (
-        'repayment', 'default', 'betrayal', 'gift', 'insult', 'apology'
+        'repayment', 'default', 'betrayal', 'gift', 'insult', 'apology', 'grief'
     )),
     intensity double precision NOT NULL CHECK (intensity >= 0 AND intensity <= 1),
     source_memory_id text NOT NULL,

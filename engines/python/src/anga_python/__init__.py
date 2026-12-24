@@ -21,7 +21,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from . import paired, subsystem_runtime
+from . import cognition_merge, paired, subsystem_runtime
 from . import world as world_model
 from .embedding import EMBEDDING_MODEL, embed, vector_literal
 
@@ -293,7 +293,9 @@ class EmotionAppraiseRequest(Strict):
     run_id: str
     agent_id: str
     tick: int = Field(ge=1, le=MAX_I32)
-    appraisal: Literal["repayment", "default", "betrayal", "gift", "insult", "apology"]
+    appraisal: Literal[
+        "repayment", "default", "betrayal", "gift", "insult", "apology", "grief"
+    ]
     intensity: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
     source_memory_id: str
     ticks_per_day: int = Field(default=1, ge=1, le=1_000_000)
@@ -1606,6 +1608,7 @@ EMOTION_BASE = {
     "gift": (0.4, 0.15),
     "insult": (-0.45, 0.3),
     "apology": (0.2, -0.1),
+    "grief": (-0.7, 0.1),
 }
 
 
@@ -2748,6 +2751,19 @@ async def runtime_belief_revise(
     tick: int,
     settles_memory_id: str | None,
 ):
+    if await cognition_merge.belief(
+        conn,
+        run_id,
+        agent_id,
+        subject_id,
+        predicate,
+        value,
+        confidence,
+        evidence_memory_id,
+        tick,
+        settles_memory_id,
+    ):
+        return
     active = await fetch_one(
         conn,
         BELIEF_SELECT + "WHERE b.run_id=%s AND b.agent_id=%s AND b.subject_id=%s "
@@ -2766,7 +2782,7 @@ async def runtime_belief_revise(
     if settles_memory_id is not None:
         await conn.execute(
             "INSERT INTO memory_unpins (run_id, memory_id, agent_id, unpinned_tick) "
-            "VALUES (%s,%s,%s,%s)",
+            "VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING",
             (run_id, settles_memory_id, agent_id, tick),
         )
     await conn.execute(
@@ -2798,6 +2814,18 @@ async def runtime_relationship_update(
     attraction_delta: float,
     evidence_memory_id: str,
 ):
+    if await cognition_merge.relationship(
+        conn,
+        run_id,
+        agent_id,
+        target_id,
+        tick,
+        delta,
+        affection_delta,
+        attraction_delta,
+        evidence_memory_id,
+    ):
+        return
     active = await fetch_relationship_at(conn, run_id, agent_id, target_id, tick)
     previous_trust = float(active[1]) if active is not None else 0.0
     previous_affection = float(active[2]) if active is not None else 0.0
@@ -2842,6 +2870,10 @@ async def runtime_emotion_appraise(
     source_memory_id: str,
     ticks_per_day: int,
 ):
+    if await cognition_merge.emotion(
+        conn, run_id, agent_id, tick, appraisal, intensity, source_memory_id
+    ):
+        return
     previous = await fetch_emotion_previous(conn, run_id, agent_id, tick)
     if previous is not None:
         elapsed_days = (tick - previous[0]) / float(ticks_per_day)
@@ -3017,6 +3049,8 @@ async def process_runtime_event(
         loan = loans.get(event["loan_id"])
         if loan is None:
             raise HTTPException(422)
+        if await subsystem_runtime.loan_closed(conn, run_id, event["loan_id"]):
+            return dialogues
         lender = loan["from"]
         borrower = loan["to"]
         for agent_id in visible:
@@ -3080,6 +3114,8 @@ async def process_runtime_event(
         loan = loans.get(event["loan_id"])
         if loan is None:
             raise HTTPException(422)
+        if await subsystem_runtime.loan_closed(conn, run_id, event["loan_id"]):
+            return dialogues
         lender = loan["from"]
         borrower = loan["to"]
         amount = int(event["amount"])

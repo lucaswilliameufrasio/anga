@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 
+pub mod probe;
 pub mod rng;
 
 /// Registers subsystem modules: one line per subsystem, sorted by name. The
@@ -63,7 +64,8 @@ pub struct AgentView {
 
 /// Read-only facts for one hook call. `events` are the payloads already
 /// recorded at this tick, `others` the states of the other enabled
-/// subsystems and `world` the world state (without clock), if any.
+/// subsystems and `world` the world state (without clock), if any. `jobs`,
+/// `properties` and `loans` (open loans only) are JSON objects sorted by ID.
 #[allow(dead_code)]
 #[derive(Clone, Debug)]
 pub struct Context {
@@ -74,6 +76,9 @@ pub struct Context {
     pub events: Vec<Value>,
     pub others: BTreeMap<String, Value>,
     pub world: Option<Value>,
+    pub jobs: Vec<Value>,
+    pub properties: Vec<Value>,
+    pub loans: Vec<Value>,
 }
 
 impl Context {
@@ -139,11 +144,19 @@ pub trait Subsystem {
     }
 }
 
+/// Environment flag that makes the test-only `probe` subsystem resolvable
+/// (set by the local integration harness). It is never in [`REGISTRY`].
+pub const TEST_ENV: &str = "ANGA_TEST_SUBSYSTEMS";
+
 pub fn find(name: &str) -> Option<&'static (dyn Subsystem + Sync)> {
-    REGISTRY
+    let found = REGISTRY
         .iter()
         .copied()
-        .find(|subsystem| subsystem.name() == name)
+        .find(|subsystem| subsystem.name() == name);
+    if found.is_none() && name == "probe" && std::env::var(TEST_ENV).as_deref() == Ok("1") {
+        return Some(&probe::Probe);
+    }
+    found
 }
 
 /// Split `"<subsystem>.<kind>"`; `None` for core (non-namespaced) kinds.
@@ -241,7 +254,19 @@ pub fn context_from_json(value: &Value) -> SubsystemResult<Context> {
             .map(|map| map.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
             .unwrap_or_default(),
         world: value.get("world").filter(|world| !world.is_null()).cloned(),
+        jobs: array_of(value, "jobs"),
+        properties: array_of(value, "properties"),
+        loans: array_of(value, "loans"),
     })
+}
+
+#[cfg(test)]
+fn array_of(value: &Value, key: &str) -> Vec<Value> {
+    value
+        .get(key)
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
