@@ -2,9 +2,9 @@
   "format": "anga-experiment-result",
   "version": 1,
   "experiment": "baseline",
-  "manifest_sha256": "ec90f80f325fa1892dccd1ef5b7accaab73b7801a7af0ea877ba32d6adeddba6",
+  "manifest_sha256": "13273e98c1bb91adc83a59917e00f4a0b82c4c565bae3e9dc13b0f159857a142",
   "commit": {
-    "sha": "00a473ce879bd265cd78bd58207ed7815e726d28",
+    "sha": "406e6a7fb463e09e9e8b42f77eedc4289b93a021",
     "dirty": false
   },
   "environment": {
@@ -35,9 +35,17 @@
       "escrow-relay.json": "35a31525f3c88df9280aed338874e6a433028b1b457ae396fe3a6f46c7f32132",
       "evening-school.json": "cac05051c9ab27fae45ca50f3d4b69c86a3ff96fc37cb3e6e03b31c8007f8db8",
       "forgotten-debt.json": "c9b6ffaf9709384345a8cf8c1348915024cda2067d2395b979757e879550f497",
+      "harbor-fever.json": "f3f11608a89657e961bf50f7198fccfba9966336f3f680752a03330ba4fa2d6f",
+      "harbor-vote.json": "89bb352320410724887b25f2114c90e23fdc09500c06a1a597ffa6f37cb07459",
       "harbor-works.json": "70b829ec957ac50564c3704d37b6663da32fa620c6bc3949cd95b043e49f0d19",
+      "lantern-tide.json": "0a45fc63e3f6a99f2d639f55589c5898e3863f67b9978b0cfc6afdb35b4cc88c",
+      "missed-payments.json": "327559db188a1bf4f084c6454138e854ebd3a1e168aef71e0b81f35f9f44160e",
+      "net-rumor.json": "94be196594ce3b065d4be06ac9a542e7bfcd34f00034a8fb29b7f88e88140c04",
       "quay-days.json": "971722fe19a0920b769557c27c345abe8dfb7d675b95431f03a84e9157540e85",
-      "subsystem-probe.json": "14b024f1e1edc640bac54c14e6b9a2ca627879079a2a89da70345bbd97666eb5"
+      "storm-season.json": "8b93ba36b2cb733779e10c547e0484fc5a053f26881103474eb2e2d2f99f5d02",
+      "subsystem-probe.json": "14b024f1e1edc640bac54c14e6b9a2ca627879079a2a89da70345bbd97666eb5",
+      "tide-house.json": "ad1666af312b85cac651913178cad334c6aa69946d2ae5a4f399a2d50c13ef6f",
+      "town-year.json": "ae74ac6b40601ec2bc195e18e06b0f4a2698bbfc6a4339f2a9e38c21e67afda1"
     }
   },
   "runs": [
@@ -294,6 +302,174 @@
       "expected_match": true
     },
     {
+      "id": "harbor-fever/rest",
+      "run_id": "exp-harbor-fever-rest",
+      "scenario": "harbor-fever",
+      "branch": "rest",
+      "ticks": 24,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "dd83a1df6c7958c90524ecad75799ae03f9e7d974417b6a2e03303e6714b3bdb",
+          "trajectory_sha256": "f9c794469ebf50e7c3f408fa1e6bde3012082a1f91afed1c7445260d9d811610"
+        },
+        "rust": {
+          "final_digest": "dd83a1df6c7958c90524ecad75799ae03f9e7d974417b6a2e03303e6714b3bdb",
+          "trajectory_sha256": "f9c794469ebf50e7c3f408fa1e6bde3012082a1f91afed1c7445260d9d811610"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "harbor-fever/rest/restart",
+      "run_id": "exp-harbor-fever-rest-restart",
+      "scenario": "harbor-fever",
+      "branch": "rest",
+      "ticks": 24,
+      "restart_at": 12,
+      "engines": {
+        "python": {
+          "final_digest": "dd83a1df6c7958c90524ecad75799ae03f9e7d974417b6a2e03303e6714b3bdb",
+          "trajectory_sha256": "f9c794469ebf50e7c3f408fa1e6bde3012082a1f91afed1c7445260d9d811610"
+        },
+        "rust": {
+          "final_digest": "dd83a1df6c7958c90524ecad75799ae03f9e7d974417b6a2e03303e6714b3bdb",
+          "trajectory_sha256": "f9c794469ebf50e7c3f408fa1e6bde3012082a1f91afed1c7445260d9d811610"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "harbor-fever/work",
+      "run_id": "exp-harbor-fever-work",
+      "scenario": "harbor-fever",
+      "branch": "work",
+      "ticks": 24,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "a76be26314b657172b1f080d0647cce6a008130667e37327bd88fe4c1035cf47",
+          "trajectory_sha256": "a2f6da330ddf6ab4ffe5412c16a46c947827cd32ad9c7c540c0adb700e3d51a3"
+        },
+        "rust": {
+          "final_digest": "a76be26314b657172b1f080d0647cce6a008130667e37327bd88fe4c1035cf47",
+          "trajectory_sha256": "a2f6da330ddf6ab4ffe5412c16a46c947827cd32ad9c7c540c0adb700e3d51a3"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "harbor-fever/work/restart",
+      "run_id": "exp-harbor-fever-work-restart",
+      "scenario": "harbor-fever",
+      "branch": "work",
+      "ticks": 24,
+      "restart_at": 12,
+      "engines": {
+        "python": {
+          "final_digest": "a76be26314b657172b1f080d0647cce6a008130667e37327bd88fe4c1035cf47",
+          "trajectory_sha256": "a2f6da330ddf6ab4ffe5412c16a46c947827cd32ad9c7c540c0adb700e3d51a3"
+        },
+        "rust": {
+          "final_digest": "a76be26314b657172b1f080d0647cce6a008130667e37327bd88fe4c1035cf47",
+          "trajectory_sha256": "a2f6da330ddf6ab4ffe5412c16a46c947827cd32ad9c7c540c0adb700e3d51a3"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "harbor-vote/market-talk",
+      "run_id": "exp-harbor-vote-market-talk",
+      "scenario": "harbor-vote",
+      "branch": "market-talk",
+      "ticks": 20,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "3cf35fd07a35e66961a082b47e78a1d19c521f36885b3308111cb1cbc4dee916",
+          "trajectory_sha256": "298c64eb405cdae3b340c9d0f11315e492d8ca1ae76678157f5e4b0d7fc3ccad"
+        },
+        "rust": {
+          "final_digest": "3cf35fd07a35e66961a082b47e78a1d19c521f36885b3308111cb1cbc4dee916",
+          "trajectory_sha256": "298c64eb405cdae3b340c9d0f11315e492d8ca1ae76678157f5e4b0d7fc3ccad"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "harbor-vote/market-talk/restart",
+      "run_id": "exp-harbor-vote-market-talk-restart",
+      "scenario": "harbor-vote",
+      "branch": "market-talk",
+      "ticks": 20,
+      "restart_at": 10,
+      "engines": {
+        "python": {
+          "final_digest": "3cf35fd07a35e66961a082b47e78a1d19c521f36885b3308111cb1cbc4dee916",
+          "trajectory_sha256": "298c64eb405cdae3b340c9d0f11315e492d8ca1ae76678157f5e4b0d7fc3ccad"
+        },
+        "rust": {
+          "final_digest": "3cf35fd07a35e66961a082b47e78a1d19c521f36885b3308111cb1cbc4dee916",
+          "trajectory_sha256": "298c64eb405cdae3b340c9d0f11315e492d8ca1ae76678157f5e4b0d7fc3ccad"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "harbor-vote/pier-rally",
+      "run_id": "exp-harbor-vote-pier-rally",
+      "scenario": "harbor-vote",
+      "branch": "pier-rally",
+      "ticks": 20,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "7c5b571903914575d18eeecf3f462c7e0d268164a10257a3d0544e0126842a79",
+          "trajectory_sha256": "70091e019478f90b412e2cfe61098a8f2a4627ef825cc12b62f5293f381d0acd"
+        },
+        "rust": {
+          "final_digest": "7c5b571903914575d18eeecf3f462c7e0d268164a10257a3d0544e0126842a79",
+          "trajectory_sha256": "70091e019478f90b412e2cfe61098a8f2a4627ef825cc12b62f5293f381d0acd"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "harbor-vote/pier-rally/restart",
+      "run_id": "exp-harbor-vote-pier-rally-restart",
+      "scenario": "harbor-vote",
+      "branch": "pier-rally",
+      "ticks": 20,
+      "restart_at": 10,
+      "engines": {
+        "python": {
+          "final_digest": "7c5b571903914575d18eeecf3f462c7e0d268164a10257a3d0544e0126842a79",
+          "trajectory_sha256": "70091e019478f90b412e2cfe61098a8f2a4627ef825cc12b62f5293f381d0acd"
+        },
+        "rust": {
+          "final_digest": "7c5b571903914575d18eeecf3f462c7e0d268164a10257a3d0544e0126842a79",
+          "trajectory_sha256": "70091e019478f90b412e2cfe61098a8f2a4627ef825cc12b62f5293f381d0acd"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
       "id": "harbor-works/layoff",
       "run_id": "exp-harbor-works-layoff",
       "scenario": "harbor-works",
@@ -371,6 +547,258 @@
         "rust": {
           "final_digest": "c1c16e7c867ce880cf1eeb3281da9fa4d0508f1549a5d6829582d74045a79cae",
           "trajectory_sha256": "b98caa64e0b49c06bec2b412ea68347dc134358d31a2e3dee798f5c9fa6383a7"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "lantern-tide/kept-apart",
+      "run_id": "exp-lantern-tide-kept-apart",
+      "scenario": "lantern-tide",
+      "branch": "kept-apart",
+      "ticks": 20,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "e5f54ef148ebdbe1f6b4f9aa08b4bb85aefc11ce8050736f514b6c7b9af90257",
+          "trajectory_sha256": "540be9879905c6756b988c8db2fc6077affba64b47f597c6a5ee5a45b3f9c912"
+        },
+        "rust": {
+          "final_digest": "e5f54ef148ebdbe1f6b4f9aa08b4bb85aefc11ce8050736f514b6c7b9af90257",
+          "trajectory_sha256": "540be9879905c6756b988c8db2fc6077affba64b47f597c6a5ee5a45b3f9c912"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "lantern-tide/kept-apart/restart",
+      "run_id": "exp-lantern-tide-kept-apart-restart",
+      "scenario": "lantern-tide",
+      "branch": "kept-apart",
+      "ticks": 20,
+      "restart_at": 10,
+      "engines": {
+        "python": {
+          "final_digest": "e5f54ef148ebdbe1f6b4f9aa08b4bb85aefc11ce8050736f514b6c7b9af90257",
+          "trajectory_sha256": "540be9879905c6756b988c8db2fc6077affba64b47f597c6a5ee5a45b3f9c912"
+        },
+        "rust": {
+          "final_digest": "e5f54ef148ebdbe1f6b4f9aa08b4bb85aefc11ce8050736f514b6c7b9af90257",
+          "trajectory_sha256": "540be9879905c6756b988c8db2fc6077affba64b47f597c6a5ee5a45b3f9c912"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "lantern-tide/open-walks",
+      "run_id": "exp-lantern-tide-open-walks",
+      "scenario": "lantern-tide",
+      "branch": "open-walks",
+      "ticks": 20,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "f171a7c0d45e665477e094c8182cf1fc1bc2ff969dc1ce6628f4407683a014c1",
+          "trajectory_sha256": "6867f7656f13f110622fdc80e0c49033da0b336111f82207b2ebe32002d16c87"
+        },
+        "rust": {
+          "final_digest": "f171a7c0d45e665477e094c8182cf1fc1bc2ff969dc1ce6628f4407683a014c1",
+          "trajectory_sha256": "6867f7656f13f110622fdc80e0c49033da0b336111f82207b2ebe32002d16c87"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "lantern-tide/open-walks/restart",
+      "run_id": "exp-lantern-tide-open-walks-restart",
+      "scenario": "lantern-tide",
+      "branch": "open-walks",
+      "ticks": 20,
+      "restart_at": 10,
+      "engines": {
+        "python": {
+          "final_digest": "f171a7c0d45e665477e094c8182cf1fc1bc2ff969dc1ce6628f4407683a014c1",
+          "trajectory_sha256": "6867f7656f13f110622fdc80e0c49033da0b336111f82207b2ebe32002d16c87"
+        },
+        "rust": {
+          "final_digest": "f171a7c0d45e665477e094c8182cf1fc1bc2ff969dc1ce6628f4407683a014c1",
+          "trajectory_sha256": "6867f7656f13f110622fdc80e0c49033da0b336111f82207b2ebe32002d16c87"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "missed-payments/relief",
+      "run_id": "exp-missed-payments-relief",
+      "scenario": "missed-payments",
+      "branch": "relief",
+      "ticks": 6,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "8c5fdb4f809de4444f571a8df1e87eafc90060fb27aa8d65e035b33b7eb8d8a0",
+          "trajectory_sha256": "8b0940faf05dad6d3f485eedbbab36cd74d18be687ba159ccbae7effecfd9614"
+        },
+        "rust": {
+          "final_digest": "8c5fdb4f809de4444f571a8df1e87eafc90060fb27aa8d65e035b33b7eb8d8a0",
+          "trajectory_sha256": "8b0940faf05dad6d3f485eedbbab36cd74d18be687ba159ccbae7effecfd9614"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "missed-payments/relief/restart",
+      "run_id": "exp-missed-payments-relief-restart",
+      "scenario": "missed-payments",
+      "branch": "relief",
+      "ticks": 6,
+      "restart_at": 3,
+      "engines": {
+        "python": {
+          "final_digest": "8c5fdb4f809de4444f571a8df1e87eafc90060fb27aa8d65e035b33b7eb8d8a0",
+          "trajectory_sha256": "8b0940faf05dad6d3f485eedbbab36cd74d18be687ba159ccbae7effecfd9614"
+        },
+        "rust": {
+          "final_digest": "8c5fdb4f809de4444f571a8df1e87eafc90060fb27aa8d65e035b33b7eb8d8a0",
+          "trajectory_sha256": "8b0940faf05dad6d3f485eedbbab36cd74d18be687ba159ccbae7effecfd9614"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "missed-payments/short",
+      "run_id": "exp-missed-payments-short",
+      "scenario": "missed-payments",
+      "branch": "short",
+      "ticks": 6,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "885b2db10aed3a7189e9db572ea778d2e0993b13e4bf341b74a050c79dc97e16",
+          "trajectory_sha256": "808f95ecac3da29624f1540e3ecb2be815ec6208b7e6376b0fccdbb29a35ea7e"
+        },
+        "rust": {
+          "final_digest": "885b2db10aed3a7189e9db572ea778d2e0993b13e4bf341b74a050c79dc97e16",
+          "trajectory_sha256": "808f95ecac3da29624f1540e3ecb2be815ec6208b7e6376b0fccdbb29a35ea7e"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "missed-payments/short/restart",
+      "run_id": "exp-missed-payments-short-restart",
+      "scenario": "missed-payments",
+      "branch": "short",
+      "ticks": 6,
+      "restart_at": 3,
+      "engines": {
+        "python": {
+          "final_digest": "885b2db10aed3a7189e9db572ea778d2e0993b13e4bf341b74a050c79dc97e16",
+          "trajectory_sha256": "808f95ecac3da29624f1540e3ecb2be815ec6208b7e6376b0fccdbb29a35ea7e"
+        },
+        "rust": {
+          "final_digest": "885b2db10aed3a7189e9db572ea778d2e0993b13e4bf341b74a050c79dc97e16",
+          "trajectory_sha256": "808f95ecac3da29624f1540e3ecb2be815ec6208b7e6376b0fccdbb29a35ea7e"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "net-rumor/corrected",
+      "run_id": "exp-net-rumor-corrected",
+      "scenario": "net-rumor",
+      "branch": "corrected",
+      "ticks": 16,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "73573e70d588f2747d207f6186b4ef5d8f7662ec33804701910f2f9c0d4ed87e",
+          "trajectory_sha256": "d8bb8a88c69abe2071674b3d715e7ee20d4450ced1b8d26d834ebd8513389aa9"
+        },
+        "rust": {
+          "final_digest": "73573e70d588f2747d207f6186b4ef5d8f7662ec33804701910f2f9c0d4ed87e",
+          "trajectory_sha256": "d8bb8a88c69abe2071674b3d715e7ee20d4450ced1b8d26d834ebd8513389aa9"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "net-rumor/corrected/restart",
+      "run_id": "exp-net-rumor-corrected-restart",
+      "scenario": "net-rumor",
+      "branch": "corrected",
+      "ticks": 16,
+      "restart_at": 8,
+      "engines": {
+        "python": {
+          "final_digest": "73573e70d588f2747d207f6186b4ef5d8f7662ec33804701910f2f9c0d4ed87e",
+          "trajectory_sha256": "d8bb8a88c69abe2071674b3d715e7ee20d4450ced1b8d26d834ebd8513389aa9"
+        },
+        "rust": {
+          "final_digest": "73573e70d588f2747d207f6186b4ef5d8f7662ec33804701910f2f9c0d4ed87e",
+          "trajectory_sha256": "d8bb8a88c69abe2071674b3d715e7ee20d4450ced1b8d26d834ebd8513389aa9"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "net-rumor/unchecked",
+      "run_id": "exp-net-rumor-unchecked",
+      "scenario": "net-rumor",
+      "branch": "unchecked",
+      "ticks": 16,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "153843adeaeb5d92777e65119d4570c12697bb6b64fbd5750729ff30661c1338",
+          "trajectory_sha256": "948971a5645472d52059ff6ace00cfeb1b07d80758af41b2e6cb4b4958f4d661"
+        },
+        "rust": {
+          "final_digest": "153843adeaeb5d92777e65119d4570c12697bb6b64fbd5750729ff30661c1338",
+          "trajectory_sha256": "948971a5645472d52059ff6ace00cfeb1b07d80758af41b2e6cb4b4958f4d661"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "net-rumor/unchecked/restart",
+      "run_id": "exp-net-rumor-unchecked-restart",
+      "scenario": "net-rumor",
+      "branch": "unchecked",
+      "ticks": 16,
+      "restart_at": 8,
+      "engines": {
+        "python": {
+          "final_digest": "153843adeaeb5d92777e65119d4570c12697bb6b64fbd5750729ff30661c1338",
+          "trajectory_sha256": "948971a5645472d52059ff6ace00cfeb1b07d80758af41b2e6cb4b4958f4d661"
+        },
+        "rust": {
+          "final_digest": "153843adeaeb5d92777e65119d4570c12697bb6b64fbd5750729ff30661c1338",
+          "trajectory_sha256": "948971a5645472d52059ff6ace00cfeb1b07d80758af41b2e6cb4b4958f4d661"
         }
       },
       "parity": true,
@@ -460,6 +888,258 @@
       "parity": true,
       "first_divergent_tick": null,
       "expected_match": true
+    },
+    {
+      "id": "storm-season/alone",
+      "run_id": "exp-storm-season-alone",
+      "scenario": "storm-season",
+      "branch": "alone",
+      "ticks": 24,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "a7749c2f8912db237cf527e685bf0aace65741b77a1dd23e82746c7409af400b",
+          "trajectory_sha256": "ada706c3bc985afdf09bafcc387be741d2c2c09799aa150e30cc1637db7875fb"
+        },
+        "rust": {
+          "final_digest": "a7749c2f8912db237cf527e685bf0aace65741b77a1dd23e82746c7409af400b",
+          "trajectory_sha256": "ada706c3bc985afdf09bafcc387be741d2c2c09799aa150e30cc1637db7875fb"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "storm-season/alone/restart",
+      "run_id": "exp-storm-season-alone-restart",
+      "scenario": "storm-season",
+      "branch": "alone",
+      "ticks": 24,
+      "restart_at": 12,
+      "engines": {
+        "python": {
+          "final_digest": "a7749c2f8912db237cf527e685bf0aace65741b77a1dd23e82746c7409af400b",
+          "trajectory_sha256": "ada706c3bc985afdf09bafcc387be741d2c2c09799aa150e30cc1637db7875fb"
+        },
+        "rust": {
+          "final_digest": "a7749c2f8912db237cf527e685bf0aace65741b77a1dd23e82746c7409af400b",
+          "trajectory_sha256": "ada706c3bc985afdf09bafcc387be741d2c2c09799aa150e30cc1637db7875fb"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "storm-season/neighbours",
+      "run_id": "exp-storm-season-neighbours",
+      "scenario": "storm-season",
+      "branch": "neighbours",
+      "ticks": 24,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "c873039a5c09b1993417bc1dfc62cb5e14c8522f1b438532da6ec1e179e74551",
+          "trajectory_sha256": "84372a2007e475776ad56cb9ba50b8c46ac2506f2aef5b9263990c0b500e4f81"
+        },
+        "rust": {
+          "final_digest": "c873039a5c09b1993417bc1dfc62cb5e14c8522f1b438532da6ec1e179e74551",
+          "trajectory_sha256": "84372a2007e475776ad56cb9ba50b8c46ac2506f2aef5b9263990c0b500e4f81"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "storm-season/neighbours/restart",
+      "run_id": "exp-storm-season-neighbours-restart",
+      "scenario": "storm-season",
+      "branch": "neighbours",
+      "ticks": 24,
+      "restart_at": 12,
+      "engines": {
+        "python": {
+          "final_digest": "c873039a5c09b1993417bc1dfc62cb5e14c8522f1b438532da6ec1e179e74551",
+          "trajectory_sha256": "84372a2007e475776ad56cb9ba50b8c46ac2506f2aef5b9263990c0b500e4f81"
+        },
+        "rust": {
+          "final_digest": "c873039a5c09b1993417bc1dfc62cb5e14c8522f1b438532da6ec1e179e74551",
+          "trajectory_sha256": "84372a2007e475776ad56cb9ba50b8c46ac2506f2aef5b9263990c0b500e4f81"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "tide-house/single",
+      "run_id": "exp-tide-house-single",
+      "scenario": "tide-house",
+      "branch": "single",
+      "ticks": 24,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "4ec799195d1a8af724860f0a2c250889c5a6ac5d6e6d1da4640c8b9fbc080629",
+          "trajectory_sha256": "6de3399ae5676d7c2d93009b6e6915134100c2c9c61da2e2c0c59f79b9676fd7"
+        },
+        "rust": {
+          "final_digest": "4ec799195d1a8af724860f0a2c250889c5a6ac5d6e6d1da4640c8b9fbc080629",
+          "trajectory_sha256": "6de3399ae5676d7c2d93009b6e6915134100c2c9c61da2e2c0c59f79b9676fd7"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "tide-house/single/restart",
+      "run_id": "exp-tide-house-single-restart",
+      "scenario": "tide-house",
+      "branch": "single",
+      "ticks": 24,
+      "restart_at": 12,
+      "engines": {
+        "python": {
+          "final_digest": "4ec799195d1a8af724860f0a2c250889c5a6ac5d6e6d1da4640c8b9fbc080629",
+          "trajectory_sha256": "6de3399ae5676d7c2d93009b6e6915134100c2c9c61da2e2c0c59f79b9676fd7"
+        },
+        "rust": {
+          "final_digest": "4ec799195d1a8af724860f0a2c250889c5a6ac5d6e6d1da4640c8b9fbc080629",
+          "trajectory_sha256": "6de3399ae5676d7c2d93009b6e6915134100c2c9c61da2e2c0c59f79b9676fd7"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "tide-house/wedding",
+      "run_id": "exp-tide-house-wedding",
+      "scenario": "tide-house",
+      "branch": "wedding",
+      "ticks": 24,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "493d745a6aac6591669c8cb773dbb3f8acf16a6e03ab9e4ecb5553ac26960d30",
+          "trajectory_sha256": "9928b31c43b34edb4c01967a825681bf620055ca5ed991a02973c0f70291f66d"
+        },
+        "rust": {
+          "final_digest": "493d745a6aac6591669c8cb773dbb3f8acf16a6e03ab9e4ecb5553ac26960d30",
+          "trajectory_sha256": "9928b31c43b34edb4c01967a825681bf620055ca5ed991a02973c0f70291f66d"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "tide-house/wedding/restart",
+      "run_id": "exp-tide-house-wedding-restart",
+      "scenario": "tide-house",
+      "branch": "wedding",
+      "ticks": 24,
+      "restart_at": 12,
+      "engines": {
+        "python": {
+          "final_digest": "493d745a6aac6591669c8cb773dbb3f8acf16a6e03ab9e4ecb5553ac26960d30",
+          "trajectory_sha256": "9928b31c43b34edb4c01967a825681bf620055ca5ed991a02973c0f70291f66d"
+        },
+        "rust": {
+          "final_digest": "493d745a6aac6591669c8cb773dbb3f8acf16a6e03ab9e4ecb5553ac26960d30",
+          "trajectory_sha256": "9928b31c43b34edb4c01967a825681bf620055ca5ed991a02973c0f70291f66d"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "town-year/neighbours",
+      "run_id": "exp-town-year-neighbours",
+      "scenario": "town-year",
+      "branch": "neighbours",
+      "ticks": 24,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "fd38db7574535ec2bb55441a7908a71526fb3640506d1c06ab3111fb48b274ed",
+          "trajectory_sha256": "850ac9524c81ddc6118013f7fc101b0bc8014d3ca53a2f0e6aa1cb424e7e0572"
+        },
+        "rust": {
+          "final_digest": "fd38db7574535ec2bb55441a7908a71526fb3640506d1c06ab3111fb48b274ed",
+          "trajectory_sha256": "850ac9524c81ddc6118013f7fc101b0bc8014d3ca53a2f0e6aa1cb424e7e0572"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "town-year/neighbours/restart",
+      "run_id": "exp-town-year-neighbours-restart",
+      "scenario": "town-year",
+      "branch": "neighbours",
+      "ticks": 24,
+      "restart_at": 12,
+      "engines": {
+        "python": {
+          "final_digest": "fd38db7574535ec2bb55441a7908a71526fb3640506d1c06ab3111fb48b274ed",
+          "trajectory_sha256": "850ac9524c81ddc6118013f7fc101b0bc8014d3ca53a2f0e6aa1cb424e7e0572"
+        },
+        "rust": {
+          "final_digest": "fd38db7574535ec2bb55441a7908a71526fb3640506d1c06ab3111fb48b274ed",
+          "trajectory_sha256": "850ac9524c81ddc6118013f7fc101b0bc8014d3ca53a2f0e6aa1cb424e7e0572"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "town-year/strangers",
+      "run_id": "exp-town-year-strangers",
+      "scenario": "town-year",
+      "branch": "strangers",
+      "ticks": 24,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "18cc383acb64ef63bf586c3f17a1bf5730f3855f0b1e419fdf015d2f887aca3a",
+          "trajectory_sha256": "d91b84a49c9672f71c89129bdf70ac9c23913b0e3c25138f269fcc97c14e52cd"
+        },
+        "rust": {
+          "final_digest": "18cc383acb64ef63bf586c3f17a1bf5730f3855f0b1e419fdf015d2f887aca3a",
+          "trajectory_sha256": "d91b84a49c9672f71c89129bdf70ac9c23913b0e3c25138f269fcc97c14e52cd"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "town-year/strangers/restart",
+      "run_id": "exp-town-year-strangers-restart",
+      "scenario": "town-year",
+      "branch": "strangers",
+      "ticks": 24,
+      "restart_at": 12,
+      "engines": {
+        "python": {
+          "final_digest": "18cc383acb64ef63bf586c3f17a1bf5730f3855f0b1e419fdf015d2f887aca3a",
+          "trajectory_sha256": "d91b84a49c9672f71c89129bdf70ac9c23913b0e3c25138f269fcc97c14e52cd"
+        },
+        "rust": {
+          "final_digest": "18cc383acb64ef63bf586c3f17a1bf5730f3855f0b1e419fdf015d2f887aca3a",
+          "trajectory_sha256": "d91b84a49c9672f71c89129bdf70ac9c23913b0e3c25138f269fcc97c14e52cd"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
     }
   ],
   "restart_equivalence": [
@@ -488,11 +1168,51 @@
       "equal": true
     },
     {
+      "id": "harbor-fever/rest/restart",
+      "equal": true
+    },
+    {
+      "id": "harbor-fever/work/restart",
+      "equal": true
+    },
+    {
+      "id": "harbor-vote/market-talk/restart",
+      "equal": true
+    },
+    {
+      "id": "harbor-vote/pier-rally/restart",
+      "equal": true
+    },
+    {
       "id": "harbor-works/layoff/restart",
       "equal": true
     },
     {
       "id": "harbor-works/steady/restart",
+      "equal": true
+    },
+    {
+      "id": "lantern-tide/kept-apart/restart",
+      "equal": true
+    },
+    {
+      "id": "lantern-tide/open-walks/restart",
+      "equal": true
+    },
+    {
+      "id": "missed-payments/relief/restart",
+      "equal": true
+    },
+    {
+      "id": "missed-payments/short/restart",
+      "equal": true
+    },
+    {
+      "id": "net-rumor/corrected/restart",
+      "equal": true
+    },
+    {
+      "id": "net-rumor/unchecked/restart",
       "equal": true
     },
     {
@@ -502,14 +1222,38 @@
     {
       "id": "quay-days/ordinary/restart",
       "equal": true
+    },
+    {
+      "id": "storm-season/alone/restart",
+      "equal": true
+    },
+    {
+      "id": "storm-season/neighbours/restart",
+      "equal": true
+    },
+    {
+      "id": "tide-house/single/restart",
+      "equal": true
+    },
+    {
+      "id": "tide-house/wedding/restart",
+      "equal": true
+    },
+    {
+      "id": "town-year/neighbours/restart",
+      "equal": true
+    },
+    {
+      "id": "town-year/strangers/restart",
+      "equal": true
     }
   ],
   "uncovered": [],
   "summary": {
-    "runs": 20,
-    "parity": 20,
-    "expected": 20,
-    "restart_equivalent": 10,
+    "runs": 52,
+    "parity": 52,
+    "expected": 52,
+    "restart_equivalent": 26,
     "passed": true
   }
 }
