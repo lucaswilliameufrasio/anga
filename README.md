@@ -118,9 +118,9 @@ jq '.request' packages/contracts/example.json | curl -sS --json @- http://127.0.
   contract ([docs/contract.md](docs/contract.md)). Each has its own
   PostgreSQL 19 + pgvector store; the schema lives in `database/` and both
   engines initialize it with `init-db`.
-- **Scenarios:** JSON files in `packages/scenarios/` (Forgotten Debt, Escrow
-  Relay, Harbor Works, Quay Days). Ticks run atomically, write a checkpoint
-  with a canonical SHA-256 digest and append to an ordered stream.
+- **Scenarios:** JSON files in `packages/scenarios/` (such as Forgotten
+  Debt, Harbor Works, Quay Days and Town Year). Ticks run atomically, write a
+  checkpoint with a canonical SHA-256 digest and append to an ordered stream.
 - **Web:** `apps/web` is SvelteKit + TypeScript + PixiJS with the "Costa
   clara" design ([docs/design-system.md](docs/design-system.md)). Its Node
   server proxies engine HTTP and WebSocket on the same origin, so the browser
