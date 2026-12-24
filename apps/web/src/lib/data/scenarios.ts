@@ -98,6 +98,47 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
 			{ id: 'davi', name: 'Davi', roleKey: 'roleDaviLearner', avatar: '/avatars/davi.svg' },
 			{ id: 'lia', name: 'Lia', roleKey: 'roleLiaNewcomer', avatar: '/avatars/lia.svg' }
 		]
+	},
+	'harbor-fever': {
+		id: 'harbor-fever',
+		nameKey: 'scenarioHarborFever',
+		spatial: false,
+		seed: 23,
+		lastTick: 24,
+		branches: ['rest', 'work'],
+		defaultBranch: 'rest',
+		responderAgentId: 'ines',
+		subsystems: ['health'],
+		agents: [
+			{ id: 'tomas', name: 'Tomás', roleKey: 'roleTomasSailor', avatar: '/avatars/tomas.svg' },
+			{ id: 'bia', name: 'Bia', roleKey: 'roleBiaNets', avatar: '/avatars/bia.svg' },
+			{ id: 'caua', name: 'Cauã', roleKey: 'roleCauaBoat', avatar: '/avatars/caua.svg' },
+			{ id: 'lara', name: 'Lara', roleKey: 'roleLaraDeckhand', avatar: '/avatars/lara.svg' },
+			{ id: 'ines', name: 'Inês', roleKey: 'roleInesHealer', avatar: '/avatars/ines.svg' }
+		]
+	},
+	'storm-season': {
+		id: 'storm-season',
+		nameKey: 'scenarioStormSeason',
+		spatial: false,
+		seed: 173,
+		lastTick: 24,
+		branches: ['alone', 'neighbours'],
+		defaultBranch: 'alone',
+		responderAgentId: 'vito',
+		subsystems: ['disasters'],
+		agents: [
+			{ id: 'rui', name: 'Rui', roleKey: 'roleRuiFisher', avatar: '/avatars/rui.svg' },
+			{ id: 'ceci', name: 'Ceci', roleKey: 'roleCeciDeckhand', avatar: '/avatars/ceci.svg' },
+			{ id: 'naza', name: 'Naza', roleKey: 'roleNazaShop', avatar: '/avatars/naza.svg' },
+			{
+				id: 'joao',
+				name: 'João',
+				roleKey: 'roleJoaoCarpenter',
+				avatar: '/avatars/joao-carpenter.svg'
+			},
+			{ id: 'vito', name: 'Vito', roleKey: 'roleVitoLookout', avatar: '/avatars/vito.svg' }
+		]
 	}
 };
 
