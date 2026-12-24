@@ -4,8 +4,8 @@
   "experiment": "baseline",
   "manifest_sha256": "ec90f80f325fa1892dccd1ef5b7accaab73b7801a7af0ea877ba32d6adeddba6",
   "commit": {
-    "sha": "87010073aaef909cb79a772196a679dbb0fa3e48",
-    "dirty": true
+    "sha": "00a473ce879bd265cd78bd58207ed7815e726d28",
+    "dirty": false
   },
   "environment": {
     "platform": "Linux-x86_64",

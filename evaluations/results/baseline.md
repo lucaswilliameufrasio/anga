@@ -1,6 +1,6 @@
 # Experiment `baseline`
 
-- Commit: `87010073aaef909cb79a772196a679dbb0fa3e48` (working tree had uncommitted changes)
+- Commit: `00a473ce879bd265cd78bd58207ed7815e726d28`
 - Manifest SHA-256: `ec90f80f325fa1892dccd1ef5b7accaab73b7801a7af0ea877ba32d6adeddba6`
 - Verdict: **PASS** — 20/20 runs with Python = Rust parity, 20/20 matching the expected digests
 - Platform `Linux-x86_64`, Python `3.14.10`, `rustc 1.100.0 (0ef1bc386 2026-11-09)`, Docker server `29.4.1`
