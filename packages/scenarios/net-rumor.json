@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "id": "net-rumor",
+  "seed": 33,
+  "ticks_per_day": 4,
+  "last_tick": 16,
+  "agents": [
+    {
+      "id": "bruno",
+      "balance": 300,
+      "persona": "Net mender who borrowed Rosa's nets and brought them back at dawn."
+    },
+    {
+      "id": "noemi",
+      "balance": 400,
+      "persona": "Teacher who saw Bruno return the nets on her way to the schoolroom."
+    },
+    {
+      "id": "cora",
+      "balance": 400,
+      "persona": "Ferry pilot who likes a good story more than a true one."
+    },
+    {
+      "id": "rosa",
+      "balance": 400,
+      "persona": "Fisher who owns the nets and hears the talk at the ferry."
+    },
+    {
+      "id": "davi",
+      "balance": 500,
+      "persona": "Cook who hears everything over the kitchen counter."
+    },
+    {
+      "id": "ada",
+      "balance": 600,
+      "persona": "Fish trader who decides whom she buys from."
+    }
+  ],
+  "subsystems": {
+    "reputation": {
+      "claims": [
+        { "predicate": "nets", "value": "returned", "impact": 100 },
+        { "predicate": "nets", "value": "stole", "impact": -400 },
+        { "predicate": "nets", "value": "sold", "impact": -500 }
+      ],
+      "credibility": [
+        { "agent": "noemi", "value": 850 },
+        { "agent": "cora", "value": 600 }
+      ],
+      "contacts": [
+        { "agent": "cora", "target": "rosa" },
+        { "agent": "rosa", "target": "davi" },
+        { "agent": "davi", "target": "ada" },
+        { "agent": "ada", "target": "noemi" },
+        { "agent": "noemi", "target": "rosa" },
+        { "agent": "bruno", "target": "davi" }
+      ],
+      "base_credibility": 700,
+      "direct_confidence": 900,
+      "gossip_every": 2,
+      "gossip_chance": 700,
+      "distortion": 500,
+      "believe_threshold": 250,
+      "hop_decay": 100,
+      "penalty": 200
+    }
+  },
+  "events": [
+    {
+      "tick": 1,
+      "id": "nets_back",
+      "kind": "reputation.witness",
+      "witnesses": ["noemi"],
+      "subject": "bruno",
+      "predicate": "nets",
+      "value": "returned",
+      "text": "At dawn Noemi sees Bruno hang Rosa's nets back on her rack.",
+      "visible_to": ["bruno", "noemi"]
+    },
+    {
+      "tick": 2,
+      "id": "cora_tale",
+      "kind": "reputation.tell",
+      "speaker": "cora",
+      "listeners": ["rosa"],
+      "subject": "bruno",
+      "predicate": "nets",
+      "value": "stole",
+      "distorted_value": "sold",
+      "text": "On the ferry Cora tells Rosa that Bruno stole her nets.",
+      "visible_to": ["cora", "rosa"]
+    }
+  ],
+  "branches": {
+    "corrected": [
+      {
+        "tick": 5,
+        "id": "noemi_sets_straight",
+        "kind": "reputation.tell",
+        "speaker": "noemi",
+        "listeners": ["rosa", "davi"],
+        "subject": "bruno",
+        "predicate": "nets",
+        "value": "returned",
+        "text": "Noemi tells Rosa and Davi she saw Bruno bring the nets back.",
+        "visible_to": ["davi", "noemi", "rosa"]
+      },
+      {
+        "tick": 9,
+        "id": "noemi_tells_ada",
+        "kind": "reputation.tell",
+        "speaker": "noemi",
+        "listeners": ["ada"],
+        "subject": "bruno",
+        "predicate": "nets",
+        "value": "returned",
+        "text": "Noemi tells Ada at the market what she saw.",
+        "visible_to": ["ada", "noemi"]
+      }
+    ],
+    "unchecked": [
+      {
+        "tick": 5,
+        "id": "cora_tale_2",
+        "kind": "reputation.tell",
+        "speaker": "cora",
+        "listeners": ["davi", "ada"],
+        "subject": "bruno",
+        "predicate": "nets",
+        "value": "stole",
+        "distorted_value": "sold",
+        "text": "Cora repeats the story to Davi and Ada at the kitchen door.",
+        "visible_to": ["ada", "cora", "davi"]
+      }
+    ]
+  }
+}

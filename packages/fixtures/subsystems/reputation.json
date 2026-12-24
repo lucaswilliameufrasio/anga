@@ -1,0 +1,3519 @@
+{
+  "subsystem": "reputation",
+  "description": "Shared reputation fixture: witnesses form direct beliefs, lies and retellings spread with provenance, credibility and hop decay, hearsay never overwrites a direct belief, witnesses correct hearsay and gossip distorts.",
+  "scenario": {
+    "agents": [
+      "ada",
+      "bruno",
+      "cora",
+      "davi",
+      "noemi",
+      "rosa"
+    ],
+    "ticks_per_day": 4,
+    "seed": 33,
+    "last_tick": 16
+  },
+  "config": {
+    "claims": [
+      {
+        "predicate": "nets",
+        "value": "returned",
+        "impact": 100
+      },
+      {
+        "predicate": "nets",
+        "value": "stole",
+        "impact": -400
+      },
+      {
+        "predicate": "nets",
+        "value": "sold",
+        "impact": -500
+      }
+    ],
+    "credibility": [
+      {
+        "agent": "noemi",
+        "value": 850
+      },
+      {
+        "agent": "cora",
+        "value": 600
+      }
+    ],
+    "contacts": [
+      {
+        "agent": "cora",
+        "target": "rosa"
+      },
+      {
+        "agent": "rosa",
+        "target": "davi"
+      },
+      {
+        "agent": "davi",
+        "target": "ada"
+      },
+      {
+        "agent": "ada",
+        "target": "noemi"
+      },
+      {
+        "agent": "noemi",
+        "target": "rosa"
+      },
+      {
+        "agent": "bruno",
+        "target": "davi"
+      }
+    ],
+    "base_credibility": 700,
+    "direct_confidence": 900,
+    "gossip_every": 2,
+    "gossip_chance": 700,
+    "distortion": 500,
+    "believe_threshold": 250,
+    "hop_decay": 100,
+    "penalty": 200
+  },
+  "config_cases": [
+    {
+      "name": "scenario config",
+      "valid": true
+    },
+    {
+      "name": "claims only",
+      "replace": {
+        "claims": [
+          {
+            "predicate": "nets",
+            "value": "stole",
+            "impact": -400
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "missing claims",
+      "remove": [
+        [
+          "claims"
+        ]
+      ],
+      "valid": false
+    },
+    {
+      "name": "empty claims",
+      "set": [
+        {
+          "path": [
+            "claims"
+          ],
+          "value": []
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "duplicate claim",
+      "set": [
+        {
+          "path": [
+            "claims",
+            1
+          ],
+          "value": {
+            "predicate": "nets",
+            "value": "returned",
+            "impact": 0
+          }
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "impact out of range",
+      "set": [
+        {
+          "path": [
+            "claims",
+            0,
+            "impact"
+          ],
+          "value": 501
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "claim value with space",
+      "set": [
+        {
+          "path": [
+            "claims",
+            0,
+            "value"
+          ],
+          "value": "gave back"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "unknown credibility agent",
+      "set": [
+        {
+          "path": [
+            "credibility",
+            0,
+            "agent"
+          ],
+          "value": "ghost"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "duplicate credibility",
+      "set": [
+        {
+          "path": [
+            "credibility",
+            1,
+            "agent"
+          ],
+          "value": "noemi"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "self contact",
+      "set": [
+        {
+          "path": [
+            "contacts",
+            0,
+            "target"
+          ],
+          "value": "cora"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "reversed duplicate contact",
+      "set": [
+        {
+          "path": [
+            "contacts",
+            1
+          ],
+          "value": {
+            "agent": "rosa",
+            "target": "cora"
+          }
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "gossip every zero",
+      "set": [
+        {
+          "path": [
+            "gossip_every"
+          ],
+          "value": 0
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "direct confidence zero",
+      "set": [
+        {
+          "path": [
+            "direct_confidence"
+          ],
+          "value": 0
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "unknown key",
+      "set": [
+        {
+          "path": [
+            "truth"
+          ],
+          "value": true
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "not an object",
+      "replace": "rumor",
+      "valid": false
+    }
+  ],
+  "event_cases": [
+    {
+      "name": "witness",
+      "event": {
+        "tick": 1,
+        "id": "w",
+        "kind": "reputation.witness",
+        "witnesses": [
+          "noemi"
+        ],
+        "subject": "bruno",
+        "predicate": "nets",
+        "value": "returned"
+      },
+      "valid": true
+    },
+    {
+      "name": "witness unknown claim",
+      "event": {
+        "tick": 1,
+        "id": "w",
+        "kind": "reputation.witness",
+        "witnesses": [
+          "noemi"
+        ],
+        "subject": "bruno",
+        "predicate": "nets",
+        "value": "burned"
+      },
+      "valid": false
+    },
+    {
+      "name": "witness unseen",
+      "event": {
+        "tick": 1,
+        "id": "w",
+        "kind": "reputation.witness",
+        "witnesses": [
+          "noemi"
+        ],
+        "subject": "bruno",
+        "predicate": "nets",
+        "value": "returned",
+        "visible_to": [
+          "bruno"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "witness unknown subject",
+      "event": {
+        "tick": 1,
+        "id": "w",
+        "kind": "reputation.witness",
+        "witnesses": [
+          "noemi"
+        ],
+        "subject": "ghost",
+        "predicate": "nets",
+        "value": "returned"
+      },
+      "valid": false
+    },
+    {
+      "name": "tell with distortion",
+      "event": {
+        "kind": "reputation.tell",
+        "subject": "bruno",
+        "predicate": "nets",
+        "tick": 2,
+        "id": "t",
+        "speaker": "cora",
+        "listeners": [
+          "rosa"
+        ],
+        "value": "stole",
+        "distorted_value": "sold"
+      },
+      "valid": true
+    },
+    {
+      "name": "tell distortion equals value",
+      "event": {
+        "kind": "reputation.tell",
+        "subject": "bruno",
+        "predicate": "nets",
+        "tick": 2,
+        "id": "t",
+        "speaker": "cora",
+        "listeners": [
+          "rosa"
+        ],
+        "value": "stole",
+        "distorted_value": "stole"
+      },
+      "valid": false
+    },
+    {
+      "name": "tell distortion unknown",
+      "event": {
+        "kind": "reputation.tell",
+        "subject": "bruno",
+        "predicate": "nets",
+        "tick": 2,
+        "id": "t",
+        "speaker": "cora",
+        "listeners": [
+          "rosa"
+        ],
+        "value": "stole",
+        "distorted_value": "burned"
+      },
+      "valid": false
+    },
+    {
+      "name": "tell to self",
+      "event": {
+        "kind": "reputation.tell",
+        "subject": "bruno",
+        "predicate": "nets",
+        "tick": 2,
+        "id": "t",
+        "speaker": "cora",
+        "listeners": [
+          "cora"
+        ],
+        "value": "stole"
+      },
+      "valid": false
+    },
+    {
+      "name": "tell without listeners",
+      "event": {
+        "kind": "reputation.tell",
+        "subject": "bruno",
+        "predicate": "nets",
+        "tick": 2,
+        "id": "t",
+        "speaker": "cora",
+        "listeners": [],
+        "value": "stole"
+      },
+      "valid": false
+    },
+    {
+      "name": "tell listener unseen",
+      "event": {
+        "kind": "reputation.tell",
+        "subject": "bruno",
+        "predicate": "nets",
+        "tick": 2,
+        "id": "t",
+        "speaker": "cora",
+        "listeners": [
+          "rosa"
+        ],
+        "value": "stole",
+        "visible_to": [
+          "cora"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "tell missing value",
+      "event": {
+        "tick": 2,
+        "id": "t",
+        "kind": "reputation.tell",
+        "speaker": "cora",
+        "listeners": [
+          "rosa"
+        ],
+        "subject": "bruno",
+        "predicate": "nets"
+      },
+      "valid": false
+    },
+    {
+      "name": "unknown kind",
+      "event": {
+        "kind": "reputation.slander",
+        "subject": "bruno",
+        "predicate": "nets",
+        "tick": 2,
+        "id": "t",
+        "speaker": "cora",
+        "listeners": [
+          "rosa"
+        ],
+        "value": "stole"
+      },
+      "valid": false
+    }
+  ],
+  "traces": [
+    {
+      "name": "witness forms a direct belief",
+      "state": null,
+      "ctx": {
+        "tick": 1,
+        "ticks_per_day": 4,
+        "seed": 33,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 300,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 1,
+        "id": "nets_back",
+        "kind": "reputation.witness",
+        "witnesses": [
+          "noemi",
+          "ada"
+        ],
+        "subject": "bruno",
+        "predicate": "nets",
+        "value": "returned",
+        "visible_to": [
+          "noemi",
+          "bruno"
+        ]
+      },
+      "expect": {
+        "state": {
+          "beliefs": [
+            {
+              "agent": "noemi",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "returned",
+              "confidence": 900,
+              "source": "direct",
+              "heard_from": null,
+              "origin": null,
+              "claim": null,
+              "hops": 0,
+              "tick": 1,
+              "told": []
+            }
+          ],
+          "credibility": [
+            {
+              "agent": "ada",
+              "value": 700
+            },
+            {
+              "agent": "bruno",
+              "value": 700
+            },
+            {
+              "agent": "cora",
+              "value": 600
+            },
+            {
+              "agent": "davi",
+              "value": 700
+            },
+            {
+              "agent": "noemi",
+              "value": 850
+            },
+            {
+              "agent": "rosa",
+              "value": 700
+            }
+          ],
+          "standing": [
+            {
+              "agent": "ada",
+              "value": 500
+            },
+            {
+              "agent": "bruno",
+              "value": 518
+            },
+            {
+              "agent": "cora",
+              "value": 500
+            },
+            {
+              "agent": "davi",
+              "value": 500
+            },
+            {
+              "agent": "noemi",
+              "value": 500
+            },
+            {
+              "agent": "rosa",
+              "value": 500
+            }
+          ],
+          "claims": [],
+          "lies": 0,
+          "corrections": 0,
+          "dismissals": 0
+        },
+        "events": [
+          {
+            "id": "nets_back_seen",
+            "kind": "reputation.witnessed",
+            "tick": 1,
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "returned",
+            "witnesses": [
+              "noemi"
+            ],
+            "visible_to": [
+              "noemi"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "noemi",
+            "memory_id": "nets_back_noemi",
+            "kind": "episodic",
+            "text": "I saw for myself that bruno nets returned.",
+            "source": "direct",
+            "evidence": [
+              "nets_back"
+            ],
+            "importance": 700,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "belief",
+            "agent": "noemi",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "returned",
+            "confidence": 900,
+            "evidence_memory_id": "nets_back_noemi"
+          },
+          {
+            "type": "relationship",
+            "agent": "noemi",
+            "target": "bruno",
+            "trust": 90,
+            "affection": 45,
+            "attraction": 0,
+            "evidence_memory_id": "nets_back_noemi"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a lie is adopted and dismissed by a witness",
+      "state": {
+        "beliefs": [
+          {
+            "agent": "noemi",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "returned",
+            "confidence": 900,
+            "source": "direct",
+            "heard_from": null,
+            "origin": null,
+            "claim": null,
+            "hops": 0,
+            "tick": 1,
+            "told": []
+          },
+          {
+            "agent": "rosa",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "confidence": 540,
+            "source": "reported",
+            "heard_from": "cora",
+            "origin": "cora",
+            "claim": "cora_tale",
+            "hops": 1,
+            "tick": 2,
+            "told": []
+          }
+        ],
+        "credibility": [
+          {
+            "agent": "ada",
+            "value": 700
+          },
+          {
+            "agent": "bruno",
+            "value": 700
+          },
+          {
+            "agent": "cora",
+            "value": 600
+          },
+          {
+            "agent": "davi",
+            "value": 700
+          },
+          {
+            "agent": "noemi",
+            "value": 850
+          },
+          {
+            "agent": "rosa",
+            "value": 700
+          }
+        ],
+        "standing": [
+          {
+            "agent": "ada",
+            "value": 500
+          },
+          {
+            "agent": "bruno",
+            "value": 500
+          },
+          {
+            "agent": "cora",
+            "value": 500
+          },
+          {
+            "agent": "davi",
+            "value": 500
+          },
+          {
+            "agent": "noemi",
+            "value": 500
+          },
+          {
+            "agent": "rosa",
+            "value": 500
+          }
+        ],
+        "claims": [
+          {
+            "id": "cora_tale",
+            "tick": 2,
+            "speaker": "cora",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "distorted": "sold",
+            "lie": true
+          }
+        ],
+        "lies": 1,
+        "corrections": 0,
+        "dismissals": 0
+      },
+      "ctx": {
+        "tick": 3,
+        "ticks_per_day": 4,
+        "seed": 33,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 300,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "kind": "reputation.tell",
+        "subject": "bruno",
+        "predicate": "nets",
+        "tick": 3,
+        "id": "cora_again",
+        "speaker": "cora",
+        "listeners": [
+          "noemi",
+          "davi",
+          "bruno"
+        ],
+        "value": "stole"
+      },
+      "expect": {
+        "state": {
+          "beliefs": [
+            {
+              "agent": "davi",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "confidence": 540,
+              "source": "reported",
+              "heard_from": "cora",
+              "origin": "cora",
+              "claim": "cora_again",
+              "hops": 1,
+              "tick": 3,
+              "told": []
+            },
+            {
+              "agent": "noemi",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "returned",
+              "confidence": 900,
+              "source": "direct",
+              "heard_from": null,
+              "origin": null,
+              "claim": null,
+              "hops": 0,
+              "tick": 1,
+              "told": []
+            },
+            {
+              "agent": "rosa",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "confidence": 540,
+              "source": "reported",
+              "heard_from": "cora",
+              "origin": "cora",
+              "claim": "cora_tale",
+              "hops": 1,
+              "tick": 2,
+              "told": []
+            }
+          ],
+          "credibility": [
+            {
+              "agent": "ada",
+              "value": 700
+            },
+            {
+              "agent": "bruno",
+              "value": 700
+            },
+            {
+              "agent": "cora",
+              "value": 400
+            },
+            {
+              "agent": "davi",
+              "value": 700
+            },
+            {
+              "agent": "noemi",
+              "value": 850
+            },
+            {
+              "agent": "rosa",
+              "value": 700
+            }
+          ],
+          "standing": [
+            {
+              "agent": "ada",
+              "value": 500
+            },
+            {
+              "agent": "bruno",
+              "value": 431
+            },
+            {
+              "agent": "cora",
+              "value": 500
+            },
+            {
+              "agent": "davi",
+              "value": 500
+            },
+            {
+              "agent": "noemi",
+              "value": 500
+            },
+            {
+              "agent": "rosa",
+              "value": 500
+            }
+          ],
+          "claims": [
+            {
+              "id": "cora_tale",
+              "tick": 2,
+              "speaker": "cora",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "distorted": "sold",
+              "lie": true
+            },
+            {
+              "id": "cora_again",
+              "tick": 3,
+              "speaker": "cora",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "distorted": null,
+              "lie": true
+            }
+          ],
+          "lies": 2,
+          "corrections": 0,
+          "dismissals": 1
+        },
+        "events": [
+          {
+            "id": "cora_again_heard",
+            "kind": "reputation.heard",
+            "tick": 3,
+            "claim": "cora_again",
+            "speaker": "cora",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "lie": true,
+            "outcomes": [
+              {
+                "agent": "bruno",
+                "outcome": "denied",
+                "confidence": 0
+              },
+              {
+                "agent": "davi",
+                "outcome": "adopted",
+                "confidence": 540
+              },
+              {
+                "agent": "noemi",
+                "outcome": "dismissed",
+                "confidence": 0
+              }
+            ],
+            "visible_to": [
+              "bruno",
+              "cora",
+              "davi",
+              "noemi"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "cora",
+            "memory_id": "cora_again_cora",
+            "kind": "social",
+            "text": "I told bruno, davi, noemi that bruno nets stole, though I never saw it.",
+            "source": "direct",
+            "evidence": [
+              "cora_again"
+            ],
+            "importance": 400,
+            "affect": 500,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "bruno",
+            "memory_id": "cora_again_bruno",
+            "kind": "social",
+            "text": "cora told me that bruno nets stole; I know what I did.",
+            "source": "reported",
+            "evidence": [
+              "cora_again"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "bruno",
+            "target": "cora",
+            "trust": -100,
+            "affection": 0,
+            "attraction": 0,
+            "evidence_memory_id": "cora_again_bruno"
+          },
+          {
+            "type": "emotion",
+            "agent": "bruno",
+            "appraisal": "insult",
+            "intensity": 800,
+            "source_memory_id": "cora_again_bruno"
+          },
+          {
+            "type": "memory",
+            "agent": "davi",
+            "memory_id": "cora_again_davi",
+            "kind": "social",
+            "text": "cora told me that bruno nets stole; I believe it.",
+            "source": "reported",
+            "evidence": [
+              "cora_again"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "belief",
+            "agent": "davi",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "confidence": 540,
+            "evidence_memory_id": "cora_again_davi"
+          },
+          {
+            "type": "relationship",
+            "agent": "davi",
+            "target": "bruno",
+            "trust": -216,
+            "affection": -108,
+            "attraction": 0,
+            "evidence_memory_id": "cora_again_davi"
+          },
+          {
+            "type": "memory",
+            "agent": "noemi",
+            "memory_id": "cora_again_noemi",
+            "kind": "social",
+            "text": "cora told me that bruno nets stole, but I saw otherwise.",
+            "source": "reported",
+            "evidence": [
+              "cora_again"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "noemi",
+            "target": "cora",
+            "trust": -100,
+            "affection": 0,
+            "attraction": 0,
+            "evidence_memory_id": "cora_again_noemi"
+          }
+        ]
+      }
+    },
+    {
+      "name": "witness correction replaces hearsay",
+      "state": {
+        "beliefs": [
+          {
+            "agent": "davi",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "confidence": 340,
+            "source": "reported",
+            "heard_from": "rosa",
+            "origin": "cora",
+            "claim": "cora_tale",
+            "hops": 2,
+            "tick": 2,
+            "told": []
+          },
+          {
+            "agent": "noemi",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "returned",
+            "confidence": 900,
+            "source": "direct",
+            "heard_from": null,
+            "origin": null,
+            "claim": null,
+            "hops": 0,
+            "tick": 1,
+            "told": []
+          },
+          {
+            "agent": "rosa",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "confidence": 540,
+            "source": "reported",
+            "heard_from": "cora",
+            "origin": "cora",
+            "claim": "cora_tale",
+            "hops": 1,
+            "tick": 2,
+            "told": []
+          }
+        ],
+        "credibility": [
+          {
+            "agent": "ada",
+            "value": 700
+          },
+          {
+            "agent": "bruno",
+            "value": 700
+          },
+          {
+            "agent": "cora",
+            "value": 600
+          },
+          {
+            "agent": "davi",
+            "value": 700
+          },
+          {
+            "agent": "noemi",
+            "value": 850
+          },
+          {
+            "agent": "rosa",
+            "value": 700
+          }
+        ],
+        "standing": [
+          {
+            "agent": "ada",
+            "value": 500
+          },
+          {
+            "agent": "bruno",
+            "value": 500
+          },
+          {
+            "agent": "cora",
+            "value": 500
+          },
+          {
+            "agent": "davi",
+            "value": 500
+          },
+          {
+            "agent": "noemi",
+            "value": 500
+          },
+          {
+            "agent": "rosa",
+            "value": 500
+          }
+        ],
+        "claims": [
+          {
+            "id": "cora_tale",
+            "tick": 2,
+            "speaker": "cora",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "distorted": "sold",
+            "lie": true
+          }
+        ],
+        "lies": 1,
+        "corrections": 0,
+        "dismissals": 0
+      },
+      "ctx": {
+        "tick": 5,
+        "ticks_per_day": 4,
+        "seed": 33,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 300,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "kind": "reputation.tell",
+        "subject": "bruno",
+        "predicate": "nets",
+        "tick": 5,
+        "id": "noemi_sets_straight",
+        "speaker": "noemi",
+        "listeners": [
+          "rosa",
+          "davi"
+        ],
+        "value": "returned"
+      },
+      "expect": {
+        "state": {
+          "beliefs": [
+            {
+              "agent": "davi",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "returned",
+              "confidence": 765,
+              "source": "reported",
+              "heard_from": "noemi",
+              "origin": "noemi",
+              "claim": "noemi_sets_straight",
+              "hops": 1,
+              "tick": 5,
+              "told": []
+            },
+            {
+              "agent": "noemi",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "returned",
+              "confidence": 900,
+              "source": "direct",
+              "heard_from": null,
+              "origin": null,
+              "claim": null,
+              "hops": 0,
+              "tick": 1,
+              "told": [
+                "davi",
+                "rosa"
+              ]
+            },
+            {
+              "agent": "rosa",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "returned",
+              "confidence": 765,
+              "source": "reported",
+              "heard_from": "noemi",
+              "origin": "noemi",
+              "claim": "noemi_sets_straight",
+              "hops": 1,
+              "tick": 5,
+              "told": []
+            }
+          ],
+          "credibility": [
+            {
+              "agent": "ada",
+              "value": 700
+            },
+            {
+              "agent": "bruno",
+              "value": 700
+            },
+            {
+              "agent": "cora",
+              "value": 200
+            },
+            {
+              "agent": "davi",
+              "value": 700
+            },
+            {
+              "agent": "noemi",
+              "value": 850
+            },
+            {
+              "agent": "rosa",
+              "value": 700
+            }
+          ],
+          "standing": [
+            {
+              "agent": "ada",
+              "value": 500
+            },
+            {
+              "agent": "bruno",
+              "value": 548
+            },
+            {
+              "agent": "cora",
+              "value": 500
+            },
+            {
+              "agent": "davi",
+              "value": 500
+            },
+            {
+              "agent": "noemi",
+              "value": 500
+            },
+            {
+              "agent": "rosa",
+              "value": 500
+            }
+          ],
+          "claims": [
+            {
+              "id": "cora_tale",
+              "tick": 2,
+              "speaker": "cora",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "distorted": "sold",
+              "lie": true
+            },
+            {
+              "id": "noemi_sets_straight",
+              "tick": 5,
+              "speaker": "noemi",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "returned",
+              "distorted": null,
+              "lie": false
+            }
+          ],
+          "lies": 1,
+          "corrections": 2,
+          "dismissals": 0
+        },
+        "events": [
+          {
+            "id": "noemi_sets_straight_heard",
+            "kind": "reputation.heard",
+            "tick": 5,
+            "claim": "noemi_sets_straight",
+            "speaker": "noemi",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "returned",
+            "lie": false,
+            "outcomes": [
+              {
+                "agent": "davi",
+                "outcome": "corrected",
+                "confidence": 765
+              },
+              {
+                "agent": "rosa",
+                "outcome": "corrected",
+                "confidence": 765
+              }
+            ],
+            "visible_to": [
+              "davi",
+              "noemi",
+              "rosa"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "noemi",
+            "memory_id": "noemi_sets_straight_noemi",
+            "kind": "social",
+            "text": "I told davi, rosa that bruno nets returned.",
+            "source": "direct",
+            "evidence": [
+              "noemi_sets_straight"
+            ],
+            "importance": 400,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "davi",
+            "memory_id": "noemi_sets_straight_davi",
+            "kind": "social",
+            "text": "noemi, who saw it, told me that bruno nets returned; I was misled.",
+            "source": "reported",
+            "evidence": [
+              "noemi_sets_straight"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "belief",
+            "agent": "davi",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "returned",
+            "confidence": 765,
+            "evidence_memory_id": "noemi_sets_straight_davi"
+          },
+          {
+            "type": "relationship",
+            "agent": "davi",
+            "target": "bruno",
+            "trust": 212,
+            "affection": 106,
+            "attraction": 0,
+            "evidence_memory_id": "noemi_sets_straight_davi"
+          },
+          {
+            "type": "relationship",
+            "agent": "davi",
+            "target": "rosa",
+            "trust": -60,
+            "affection": 0,
+            "attraction": 0,
+            "evidence_memory_id": "noemi_sets_straight_davi"
+          },
+          {
+            "type": "memory",
+            "agent": "rosa",
+            "memory_id": "noemi_sets_straight_rosa",
+            "kind": "social",
+            "text": "noemi, who saw it, told me that bruno nets returned; I was misled.",
+            "source": "reported",
+            "evidence": [
+              "noemi_sets_straight"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "belief",
+            "agent": "rosa",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "returned",
+            "confidence": 765,
+            "evidence_memory_id": "noemi_sets_straight_rosa"
+          },
+          {
+            "type": "relationship",
+            "agent": "rosa",
+            "target": "bruno",
+            "trust": 292,
+            "affection": 146,
+            "attraction": 0,
+            "evidence_memory_id": "noemi_sets_straight_rosa"
+          },
+          {
+            "type": "relationship",
+            "agent": "rosa",
+            "target": "cora",
+            "trust": -60,
+            "affection": 0,
+            "attraction": 0,
+            "evidence_memory_id": "noemi_sets_straight_rosa"
+          }
+        ]
+      }
+    },
+    {
+      "name": "retelling decays and doubts",
+      "state": {
+        "beliefs": [
+          {
+            "agent": "noemi",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "returned",
+            "confidence": 900,
+            "source": "direct",
+            "heard_from": null,
+            "origin": null,
+            "claim": null,
+            "hops": 0,
+            "tick": 1,
+            "told": []
+          },
+          {
+            "agent": "rosa",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "confidence": 540,
+            "source": "reported",
+            "heard_from": "cora",
+            "origin": "cora",
+            "claim": "cora_tale",
+            "hops": 1,
+            "tick": 2,
+            "told": []
+          }
+        ],
+        "credibility": [
+          {
+            "agent": "ada",
+            "value": 700
+          },
+          {
+            "agent": "bruno",
+            "value": 700
+          },
+          {
+            "agent": "cora",
+            "value": 600
+          },
+          {
+            "agent": "davi",
+            "value": 700
+          },
+          {
+            "agent": "noemi",
+            "value": 850
+          },
+          {
+            "agent": "rosa",
+            "value": 700
+          }
+        ],
+        "standing": [
+          {
+            "agent": "ada",
+            "value": 500
+          },
+          {
+            "agent": "bruno",
+            "value": 500
+          },
+          {
+            "agent": "cora",
+            "value": 500
+          },
+          {
+            "agent": "davi",
+            "value": 500
+          },
+          {
+            "agent": "noemi",
+            "value": 500
+          },
+          {
+            "agent": "rosa",
+            "value": 500
+          }
+        ],
+        "claims": [
+          {
+            "id": "cora_tale",
+            "tick": 2,
+            "speaker": "cora",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "distorted": "sold",
+            "lie": true
+          }
+        ],
+        "lies": 1,
+        "corrections": 0,
+        "dismissals": 0
+      },
+      "ctx": {
+        "tick": 5,
+        "ticks_per_day": 4,
+        "seed": 33,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 300,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "kind": "reputation.tell",
+        "subject": "bruno",
+        "predicate": "nets",
+        "tick": 5,
+        "id": "rosa_retells",
+        "speaker": "rosa",
+        "listeners": [
+          "ada",
+          "davi"
+        ],
+        "value": "stole"
+      },
+      "expect": {
+        "state": {
+          "beliefs": [
+            {
+              "agent": "ada",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "confidence": 340,
+              "source": "reported",
+              "heard_from": "rosa",
+              "origin": "cora",
+              "claim": "cora_tale",
+              "hops": 2,
+              "tick": 5,
+              "told": []
+            },
+            {
+              "agent": "davi",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "confidence": 340,
+              "source": "reported",
+              "heard_from": "rosa",
+              "origin": "cora",
+              "claim": "cora_tale",
+              "hops": 2,
+              "tick": 5,
+              "told": []
+            },
+            {
+              "agent": "noemi",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "returned",
+              "confidence": 900,
+              "source": "direct",
+              "heard_from": null,
+              "origin": null,
+              "claim": null,
+              "hops": 0,
+              "tick": 1,
+              "told": []
+            },
+            {
+              "agent": "rosa",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "confidence": 540,
+              "source": "reported",
+              "heard_from": "cora",
+              "origin": "cora",
+              "claim": "cora_tale",
+              "hops": 1,
+              "tick": 2,
+              "told": [
+                "ada",
+                "davi"
+              ]
+            }
+          ],
+          "credibility": [
+            {
+              "agent": "ada",
+              "value": 700
+            },
+            {
+              "agent": "bruno",
+              "value": 700
+            },
+            {
+              "agent": "cora",
+              "value": 600
+            },
+            {
+              "agent": "davi",
+              "value": 700
+            },
+            {
+              "agent": "noemi",
+              "value": 850
+            },
+            {
+              "agent": "rosa",
+              "value": 700
+            }
+          ],
+          "standing": [
+            {
+              "agent": "ada",
+              "value": 500
+            },
+            {
+              "agent": "bruno",
+              "value": 420
+            },
+            {
+              "agent": "cora",
+              "value": 500
+            },
+            {
+              "agent": "davi",
+              "value": 500
+            },
+            {
+              "agent": "noemi",
+              "value": 500
+            },
+            {
+              "agent": "rosa",
+              "value": 500
+            }
+          ],
+          "claims": [
+            {
+              "id": "cora_tale",
+              "tick": 2,
+              "speaker": "cora",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "distorted": "sold",
+              "lie": true
+            },
+            {
+              "id": "rosa_retells",
+              "tick": 5,
+              "speaker": "rosa",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "distorted": null,
+              "lie": false
+            }
+          ],
+          "lies": 1,
+          "corrections": 0,
+          "dismissals": 0
+        },
+        "events": [
+          {
+            "id": "rosa_retells_heard",
+            "kind": "reputation.heard",
+            "tick": 5,
+            "claim": "rosa_retells",
+            "speaker": "rosa",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "lie": false,
+            "outcomes": [
+              {
+                "agent": "ada",
+                "outcome": "adopted",
+                "confidence": 340
+              },
+              {
+                "agent": "davi",
+                "outcome": "adopted",
+                "confidence": 340
+              }
+            ],
+            "visible_to": [
+              "ada",
+              "davi",
+              "rosa"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "rosa",
+            "memory_id": "rosa_retells_rosa",
+            "kind": "social",
+            "text": "I told ada, davi that bruno nets stole.",
+            "source": "direct",
+            "evidence": [
+              "rosa_retells"
+            ],
+            "importance": 400,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "ada",
+            "memory_id": "rosa_retells_ada",
+            "kind": "social",
+            "text": "rosa told me that bruno nets stole; I believe it.",
+            "source": "reported",
+            "evidence": [
+              "rosa_retells"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "belief",
+            "agent": "ada",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "confidence": 340,
+            "evidence_memory_id": "rosa_retells_ada"
+          },
+          {
+            "type": "relationship",
+            "agent": "ada",
+            "target": "bruno",
+            "trust": -136,
+            "affection": -68,
+            "attraction": 0,
+            "evidence_memory_id": "rosa_retells_ada"
+          },
+          {
+            "type": "memory",
+            "agent": "davi",
+            "memory_id": "rosa_retells_davi",
+            "kind": "social",
+            "text": "rosa told me that bruno nets stole; I believe it.",
+            "source": "reported",
+            "evidence": [
+              "rosa_retells"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "belief",
+            "agent": "davi",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "confidence": 340,
+            "evidence_memory_id": "rosa_retells_davi"
+          },
+          {
+            "type": "relationship",
+            "agent": "davi",
+            "target": "bruno",
+            "trust": -136,
+            "affection": -68,
+            "attraction": 0,
+            "evidence_memory_id": "rosa_retells_davi"
+          }
+        ]
+      }
+    },
+    {
+      "name": "witnessing exposes the teller",
+      "state": {
+        "beliefs": [
+          {
+            "agent": "noemi",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "returned",
+            "confidence": 900,
+            "source": "direct",
+            "heard_from": null,
+            "origin": null,
+            "claim": null,
+            "hops": 0,
+            "tick": 1,
+            "told": []
+          },
+          {
+            "agent": "rosa",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "confidence": 540,
+            "source": "reported",
+            "heard_from": "cora",
+            "origin": "cora",
+            "claim": "cora_tale",
+            "hops": 1,
+            "tick": 2,
+            "told": []
+          }
+        ],
+        "credibility": [
+          {
+            "agent": "ada",
+            "value": 700
+          },
+          {
+            "agent": "bruno",
+            "value": 700
+          },
+          {
+            "agent": "cora",
+            "value": 600
+          },
+          {
+            "agent": "davi",
+            "value": 700
+          },
+          {
+            "agent": "noemi",
+            "value": 850
+          },
+          {
+            "agent": "rosa",
+            "value": 700
+          }
+        ],
+        "standing": [
+          {
+            "agent": "ada",
+            "value": 500
+          },
+          {
+            "agent": "bruno",
+            "value": 500
+          },
+          {
+            "agent": "cora",
+            "value": 500
+          },
+          {
+            "agent": "davi",
+            "value": 500
+          },
+          {
+            "agent": "noemi",
+            "value": 500
+          },
+          {
+            "agent": "rosa",
+            "value": 500
+          }
+        ],
+        "claims": [
+          {
+            "id": "cora_tale",
+            "tick": 2,
+            "speaker": "cora",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "distorted": "sold",
+            "lie": true
+          }
+        ],
+        "lies": 1,
+        "corrections": 0,
+        "dismissals": 0
+      },
+      "ctx": {
+        "tick": 6,
+        "ticks_per_day": 4,
+        "seed": 33,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 300,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 6,
+        "id": "rosa_sees",
+        "kind": "reputation.witness",
+        "witnesses": [
+          "rosa"
+        ],
+        "subject": "bruno",
+        "predicate": "nets",
+        "value": "returned"
+      },
+      "expect": {
+        "state": {
+          "beliefs": [
+            {
+              "agent": "noemi",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "returned",
+              "confidence": 900,
+              "source": "direct",
+              "heard_from": null,
+              "origin": null,
+              "claim": null,
+              "hops": 0,
+              "tick": 1,
+              "told": []
+            },
+            {
+              "agent": "rosa",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "returned",
+              "confidence": 900,
+              "source": "direct",
+              "heard_from": null,
+              "origin": null,
+              "claim": null,
+              "hops": 0,
+              "tick": 6,
+              "told": []
+            }
+          ],
+          "credibility": [
+            {
+              "agent": "ada",
+              "value": 700
+            },
+            {
+              "agent": "bruno",
+              "value": 700
+            },
+            {
+              "agent": "cora",
+              "value": 400
+            },
+            {
+              "agent": "davi",
+              "value": 700
+            },
+            {
+              "agent": "noemi",
+              "value": 850
+            },
+            {
+              "agent": "rosa",
+              "value": 700
+            }
+          ],
+          "standing": [
+            {
+              "agent": "ada",
+              "value": 500
+            },
+            {
+              "agent": "bruno",
+              "value": 536
+            },
+            {
+              "agent": "cora",
+              "value": 500
+            },
+            {
+              "agent": "davi",
+              "value": 500
+            },
+            {
+              "agent": "noemi",
+              "value": 500
+            },
+            {
+              "agent": "rosa",
+              "value": 500
+            }
+          ],
+          "claims": [
+            {
+              "id": "cora_tale",
+              "tick": 2,
+              "speaker": "cora",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "distorted": "sold",
+              "lie": true
+            }
+          ],
+          "lies": 1,
+          "corrections": 1,
+          "dismissals": 0
+        },
+        "events": [
+          {
+            "id": "rosa_sees_seen",
+            "kind": "reputation.witnessed",
+            "tick": 6,
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "returned",
+            "witnesses": [
+              "rosa"
+            ],
+            "visible_to": [
+              "rosa"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "rosa",
+            "memory_id": "rosa_sees_rosa",
+            "kind": "episodic",
+            "text": "I saw for myself that bruno nets returned.",
+            "source": "direct",
+            "evidence": [
+              "rosa_sees"
+            ],
+            "importance": 700,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "belief",
+            "agent": "rosa",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "returned",
+            "confidence": 900,
+            "evidence_memory_id": "rosa_sees_rosa"
+          },
+          {
+            "type": "relationship",
+            "agent": "rosa",
+            "target": "bruno",
+            "trust": 306,
+            "affection": 153,
+            "attraction": 0,
+            "evidence_memory_id": "rosa_sees_rosa"
+          },
+          {
+            "type": "relationship",
+            "agent": "rosa",
+            "target": "cora",
+            "trust": -60,
+            "affection": 0,
+            "attraction": 0,
+            "evidence_memory_id": "rosa_sees_rosa"
+          }
+        ]
+      }
+    },
+    {
+      "name": "inactive speaker says nothing",
+      "state": {
+        "beliefs": [
+          {
+            "agent": "noemi",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "returned",
+            "confidence": 900,
+            "source": "direct",
+            "heard_from": null,
+            "origin": null,
+            "claim": null,
+            "hops": 0,
+            "tick": 1,
+            "told": []
+          },
+          {
+            "agent": "rosa",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "confidence": 540,
+            "source": "reported",
+            "heard_from": "cora",
+            "origin": "cora",
+            "claim": "cora_tale",
+            "hops": 1,
+            "tick": 2,
+            "told": []
+          }
+        ],
+        "credibility": [
+          {
+            "agent": "ada",
+            "value": 700
+          },
+          {
+            "agent": "bruno",
+            "value": 700
+          },
+          {
+            "agent": "cora",
+            "value": 600
+          },
+          {
+            "agent": "davi",
+            "value": 700
+          },
+          {
+            "agent": "noemi",
+            "value": 850
+          },
+          {
+            "agent": "rosa",
+            "value": 700
+          }
+        ],
+        "standing": [
+          {
+            "agent": "ada",
+            "value": 500
+          },
+          {
+            "agent": "bruno",
+            "value": 500
+          },
+          {
+            "agent": "cora",
+            "value": 500
+          },
+          {
+            "agent": "davi",
+            "value": 500
+          },
+          {
+            "agent": "noemi",
+            "value": 500
+          },
+          {
+            "agent": "rosa",
+            "value": 500
+          }
+        ],
+        "claims": [
+          {
+            "id": "cora_tale",
+            "tick": 2,
+            "speaker": "cora",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "distorted": "sold",
+            "lie": true
+          }
+        ],
+        "lies": 1,
+        "corrections": 0,
+        "dismissals": 0
+      },
+      "ctx": {
+        "tick": 3,
+        "ticks_per_day": 4,
+        "seed": 33,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 300,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 400,
+            "active": false
+          },
+          {
+            "agent_id": "davi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "kind": "reputation.tell",
+        "subject": "bruno",
+        "predicate": "nets",
+        "tick": 3,
+        "id": "cora_again",
+        "speaker": "cora",
+        "listeners": [
+          "davi"
+        ],
+        "value": "stole"
+      },
+      "expect": {
+        "state": {
+          "beliefs": [
+            {
+              "agent": "noemi",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "returned",
+              "confidence": 900,
+              "source": "direct",
+              "heard_from": null,
+              "origin": null,
+              "claim": null,
+              "hops": 0,
+              "tick": 1,
+              "told": []
+            },
+            {
+              "agent": "rosa",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "confidence": 540,
+              "source": "reported",
+              "heard_from": "cora",
+              "origin": "cora",
+              "claim": "cora_tale",
+              "hops": 1,
+              "tick": 2,
+              "told": []
+            }
+          ],
+          "credibility": [
+            {
+              "agent": "ada",
+              "value": 700
+            },
+            {
+              "agent": "bruno",
+              "value": 700
+            },
+            {
+              "agent": "cora",
+              "value": 600
+            },
+            {
+              "agent": "davi",
+              "value": 700
+            },
+            {
+              "agent": "noemi",
+              "value": 850
+            },
+            {
+              "agent": "rosa",
+              "value": 700
+            }
+          ],
+          "standing": [
+            {
+              "agent": "ada",
+              "value": 500
+            },
+            {
+              "agent": "bruno",
+              "value": 474
+            },
+            {
+              "agent": "cora",
+              "value": 500
+            },
+            {
+              "agent": "davi",
+              "value": 500
+            },
+            {
+              "agent": "noemi",
+              "value": 500
+            },
+            {
+              "agent": "rosa",
+              "value": 500
+            }
+          ],
+          "claims": [
+            {
+              "id": "cora_tale",
+              "tick": 2,
+              "speaker": "cora",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "distorted": "sold",
+              "lie": true
+            }
+          ],
+          "lies": 1,
+          "corrections": 0,
+          "dismissals": 0
+        },
+        "events": [],
+        "effects": []
+      }
+    },
+    {
+      "name": "gossip spreads with distortion",
+      "state": {
+        "beliefs": [
+          {
+            "agent": "davi",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "confidence": 340,
+            "source": "reported",
+            "heard_from": "rosa",
+            "origin": "cora",
+            "claim": "cora_tale",
+            "hops": 2,
+            "tick": 2,
+            "told": []
+          },
+          {
+            "agent": "noemi",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "returned",
+            "confidence": 900,
+            "source": "direct",
+            "heard_from": null,
+            "origin": null,
+            "claim": null,
+            "hops": 0,
+            "tick": 1,
+            "told": []
+          },
+          {
+            "agent": "rosa",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "confidence": 540,
+            "source": "reported",
+            "heard_from": "cora",
+            "origin": "cora",
+            "claim": "cora_tale",
+            "hops": 1,
+            "tick": 2,
+            "told": []
+          }
+        ],
+        "credibility": [
+          {
+            "agent": "ada",
+            "value": 700
+          },
+          {
+            "agent": "bruno",
+            "value": 700
+          },
+          {
+            "agent": "cora",
+            "value": 600
+          },
+          {
+            "agent": "davi",
+            "value": 700
+          },
+          {
+            "agent": "noemi",
+            "value": 850
+          },
+          {
+            "agent": "rosa",
+            "value": 700
+          }
+        ],
+        "standing": [
+          {
+            "agent": "ada",
+            "value": 500
+          },
+          {
+            "agent": "bruno",
+            "value": 500
+          },
+          {
+            "agent": "cora",
+            "value": 500
+          },
+          {
+            "agent": "davi",
+            "value": 500
+          },
+          {
+            "agent": "noemi",
+            "value": 500
+          },
+          {
+            "agent": "rosa",
+            "value": 500
+          }
+        ],
+        "claims": [
+          {
+            "id": "cora_tale",
+            "tick": 2,
+            "speaker": "cora",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "distorted": "sold",
+            "lie": true
+          }
+        ],
+        "lies": 1,
+        "corrections": 0,
+        "dismissals": 0
+      },
+      "ctx": {
+        "tick": 4,
+        "ticks_per_day": 4,
+        "seed": 33,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 300,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "beliefs": [
+            {
+              "agent": "davi",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "confidence": 340,
+              "source": "reported",
+              "heard_from": "rosa",
+              "origin": "cora",
+              "claim": "cora_tale",
+              "hops": 2,
+              "tick": 2,
+              "told": [
+                "ada"
+              ]
+            },
+            {
+              "agent": "noemi",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "returned",
+              "confidence": 900,
+              "source": "direct",
+              "heard_from": null,
+              "origin": null,
+              "claim": null,
+              "hops": 0,
+              "tick": 1,
+              "told": []
+            },
+            {
+              "agent": "rosa",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "confidence": 540,
+              "source": "reported",
+              "heard_from": "cora",
+              "origin": "cora",
+              "claim": "cora_tale",
+              "hops": 1,
+              "tick": 2,
+              "told": []
+            }
+          ],
+          "credibility": [
+            {
+              "agent": "ada",
+              "value": 700
+            },
+            {
+              "agent": "bruno",
+              "value": 700
+            },
+            {
+              "agent": "cora",
+              "value": 600
+            },
+            {
+              "agent": "davi",
+              "value": 700
+            },
+            {
+              "agent": "noemi",
+              "value": 850
+            },
+            {
+              "agent": "rosa",
+              "value": 700
+            }
+          ],
+          "standing": [
+            {
+              "agent": "ada",
+              "value": 500
+            },
+            {
+              "agent": "bruno",
+              "value": 447
+            },
+            {
+              "agent": "cora",
+              "value": 500
+            },
+            {
+              "agent": "davi",
+              "value": 500
+            },
+            {
+              "agent": "noemi",
+              "value": 500
+            },
+            {
+              "agent": "rosa",
+              "value": 500
+            }
+          ],
+          "claims": [
+            {
+              "id": "cora_tale",
+              "tick": 2,
+              "speaker": "cora",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "distorted": "sold",
+              "lie": true
+            }
+          ],
+          "lies": 1,
+          "corrections": 0,
+          "dismissals": 0
+        },
+        "events": [
+          {
+            "id": "reputation_gossip_4_0",
+            "kind": "reputation.gossip",
+            "tick": 4,
+            "speaker": "davi",
+            "listener": "ada",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "distorted": false,
+            "claim": "cora_tale",
+            "outcome": "doubted",
+            "confidence": 0,
+            "visible_to": [
+              "ada",
+              "davi"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "perception",
+            "agent": "ada",
+            "event_id": "reputation_gossip_4_0",
+            "source": "reported",
+            "speaker": "davi",
+            "text": "davi told me that bruno nets stole."
+          },
+          {
+            "type": "memory",
+            "agent": "ada",
+            "memory_id": "reputation_gossip_4_0_ada",
+            "kind": "social",
+            "text": "davi told me that bruno nets stole; I do not believe it.",
+            "source": "reported",
+            "evidence": [
+              "reputation_gossip_4_0"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "gossip with seed 33 at tick 6",
+      "state": {
+        "beliefs": [
+          {
+            "agent": "davi",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "confidence": 340,
+            "source": "reported",
+            "heard_from": "rosa",
+            "origin": "cora",
+            "claim": "cora_tale",
+            "hops": 2,
+            "tick": 2,
+            "told": []
+          },
+          {
+            "agent": "noemi",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "returned",
+            "confidence": 900,
+            "source": "direct",
+            "heard_from": null,
+            "origin": null,
+            "claim": null,
+            "hops": 0,
+            "tick": 1,
+            "told": []
+          },
+          {
+            "agent": "rosa",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "confidence": 540,
+            "source": "reported",
+            "heard_from": "cora",
+            "origin": "cora",
+            "claim": "cora_tale",
+            "hops": 1,
+            "tick": 2,
+            "told": []
+          }
+        ],
+        "credibility": [
+          {
+            "agent": "ada",
+            "value": 700
+          },
+          {
+            "agent": "bruno",
+            "value": 700
+          },
+          {
+            "agent": "cora",
+            "value": 600
+          },
+          {
+            "agent": "davi",
+            "value": 700
+          },
+          {
+            "agent": "noemi",
+            "value": 850
+          },
+          {
+            "agent": "rosa",
+            "value": 700
+          }
+        ],
+        "standing": [
+          {
+            "agent": "ada",
+            "value": 500
+          },
+          {
+            "agent": "bruno",
+            "value": 500
+          },
+          {
+            "agent": "cora",
+            "value": 500
+          },
+          {
+            "agent": "davi",
+            "value": 500
+          },
+          {
+            "agent": "noemi",
+            "value": 500
+          },
+          {
+            "agent": "rosa",
+            "value": 500
+          }
+        ],
+        "claims": [
+          {
+            "id": "cora_tale",
+            "tick": 2,
+            "speaker": "cora",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "distorted": "sold",
+            "lie": true
+          }
+        ],
+        "lies": 1,
+        "corrections": 0,
+        "dismissals": 0
+      },
+      "ctx": {
+        "tick": 6,
+        "ticks_per_day": 4,
+        "seed": 33,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 300,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "beliefs": [
+            {
+              "agent": "davi",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "confidence": 340,
+              "source": "reported",
+              "heard_from": "rosa",
+              "origin": "cora",
+              "claim": "cora_tale",
+              "hops": 2,
+              "tick": 2,
+              "told": [
+                "ada",
+                "bruno"
+              ]
+            },
+            {
+              "agent": "noemi",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "returned",
+              "confidence": 900,
+              "source": "direct",
+              "heard_from": null,
+              "origin": null,
+              "claim": null,
+              "hops": 0,
+              "tick": 1,
+              "told": []
+            },
+            {
+              "agent": "rosa",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "confidence": 540,
+              "source": "reported",
+              "heard_from": "cora",
+              "origin": "cora",
+              "claim": "cora_tale",
+              "hops": 1,
+              "tick": 2,
+              "told": [
+                "noemi"
+              ]
+            }
+          ],
+          "credibility": [
+            {
+              "agent": "ada",
+              "value": 700
+            },
+            {
+              "agent": "bruno",
+              "value": 700
+            },
+            {
+              "agent": "cora",
+              "value": 600
+            },
+            {
+              "agent": "davi",
+              "value": 700
+            },
+            {
+              "agent": "noemi",
+              "value": 850
+            },
+            {
+              "agent": "rosa",
+              "value": 500
+            }
+          ],
+          "standing": [
+            {
+              "agent": "ada",
+              "value": 500
+            },
+            {
+              "agent": "bruno",
+              "value": 447
+            },
+            {
+              "agent": "cora",
+              "value": 500
+            },
+            {
+              "agent": "davi",
+              "value": 500
+            },
+            {
+              "agent": "noemi",
+              "value": 500
+            },
+            {
+              "agent": "rosa",
+              "value": 500
+            }
+          ],
+          "claims": [
+            {
+              "id": "cora_tale",
+              "tick": 2,
+              "speaker": "cora",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "distorted": "sold",
+              "lie": true
+            }
+          ],
+          "lies": 1,
+          "corrections": 0,
+          "dismissals": 1
+        },
+        "events": [
+          {
+            "id": "reputation_gossip_6_0",
+            "kind": "reputation.gossip",
+            "tick": 6,
+            "speaker": "davi",
+            "listener": "ada",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "sold",
+            "distorted": true,
+            "claim": "cora_tale",
+            "outcome": "doubted",
+            "confidence": 0,
+            "visible_to": [
+              "ada",
+              "davi"
+            ]
+          },
+          {
+            "id": "reputation_gossip_6_1",
+            "kind": "reputation.gossip",
+            "tick": 6,
+            "speaker": "davi",
+            "listener": "bruno",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "sold",
+            "distorted": true,
+            "claim": "cora_tale",
+            "outcome": "denied",
+            "confidence": 0,
+            "visible_to": [
+              "bruno",
+              "davi"
+            ]
+          },
+          {
+            "id": "reputation_gossip_6_2",
+            "kind": "reputation.gossip",
+            "tick": 6,
+            "speaker": "rosa",
+            "listener": "noemi",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "sold",
+            "distorted": true,
+            "claim": "cora_tale",
+            "outcome": "dismissed",
+            "confidence": 0,
+            "visible_to": [
+              "noemi",
+              "rosa"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "perception",
+            "agent": "ada",
+            "event_id": "reputation_gossip_6_0",
+            "source": "reported",
+            "speaker": "davi",
+            "text": "davi told me that bruno nets sold."
+          },
+          {
+            "type": "memory",
+            "agent": "ada",
+            "memory_id": "reputation_gossip_6_0_ada",
+            "kind": "social",
+            "text": "davi told me that bruno nets sold; I do not believe it.",
+            "source": "reported",
+            "evidence": [
+              "reputation_gossip_6_0"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "perception",
+            "agent": "bruno",
+            "event_id": "reputation_gossip_6_1",
+            "source": "reported",
+            "speaker": "davi",
+            "text": "davi told me that bruno nets sold."
+          },
+          {
+            "type": "memory",
+            "agent": "bruno",
+            "memory_id": "reputation_gossip_6_1_bruno",
+            "kind": "social",
+            "text": "davi told me that bruno nets sold; I know what I did.",
+            "source": "reported",
+            "evidence": [
+              "reputation_gossip_6_1"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "bruno",
+            "target": "davi",
+            "trust": -100,
+            "affection": 0,
+            "attraction": 0,
+            "evidence_memory_id": "reputation_gossip_6_1_bruno"
+          },
+          {
+            "type": "emotion",
+            "agent": "bruno",
+            "appraisal": "insult",
+            "intensity": 1000,
+            "source_memory_id": "reputation_gossip_6_1_bruno"
+          },
+          {
+            "type": "perception",
+            "agent": "noemi",
+            "event_id": "reputation_gossip_6_2",
+            "source": "reported",
+            "speaker": "rosa",
+            "text": "rosa told me that bruno nets sold."
+          },
+          {
+            "type": "memory",
+            "agent": "noemi",
+            "memory_id": "reputation_gossip_6_2_noemi",
+            "kind": "social",
+            "text": "rosa told me that bruno nets sold, but I saw otherwise.",
+            "source": "reported",
+            "evidence": [
+              "reputation_gossip_6_2"
+            ],
+            "importance": 500,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "noemi",
+            "target": "rosa",
+            "trust": -100,
+            "affection": 0,
+            "attraction": 0,
+            "evidence_memory_id": "reputation_gossip_6_2_noemi"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no gossip off-cycle",
+      "state": {
+        "beliefs": [
+          {
+            "agent": "davi",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "confidence": 340,
+            "source": "reported",
+            "heard_from": "rosa",
+            "origin": "cora",
+            "claim": "cora_tale",
+            "hops": 2,
+            "tick": 2,
+            "told": []
+          },
+          {
+            "agent": "noemi",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "returned",
+            "confidence": 900,
+            "source": "direct",
+            "heard_from": null,
+            "origin": null,
+            "claim": null,
+            "hops": 0,
+            "tick": 1,
+            "told": []
+          },
+          {
+            "agent": "rosa",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "confidence": 540,
+            "source": "reported",
+            "heard_from": "cora",
+            "origin": "cora",
+            "claim": "cora_tale",
+            "hops": 1,
+            "tick": 2,
+            "told": []
+          }
+        ],
+        "credibility": [
+          {
+            "agent": "ada",
+            "value": 700
+          },
+          {
+            "agent": "bruno",
+            "value": 700
+          },
+          {
+            "agent": "cora",
+            "value": 600
+          },
+          {
+            "agent": "davi",
+            "value": 700
+          },
+          {
+            "agent": "noemi",
+            "value": 850
+          },
+          {
+            "agent": "rosa",
+            "value": 700
+          }
+        ],
+        "standing": [
+          {
+            "agent": "ada",
+            "value": 500
+          },
+          {
+            "agent": "bruno",
+            "value": 500
+          },
+          {
+            "agent": "cora",
+            "value": 500
+          },
+          {
+            "agent": "davi",
+            "value": 500
+          },
+          {
+            "agent": "noemi",
+            "value": 500
+          },
+          {
+            "agent": "rosa",
+            "value": 500
+          }
+        ],
+        "claims": [
+          {
+            "id": "cora_tale",
+            "tick": 2,
+            "speaker": "cora",
+            "subject": "bruno",
+            "predicate": "nets",
+            "value": "stole",
+            "distorted": "sold",
+            "lie": true
+          }
+        ],
+        "lies": 1,
+        "corrections": 0,
+        "dismissals": 0
+      },
+      "ctx": {
+        "tick": 5,
+        "ticks_per_day": 4,
+        "seed": 33,
+        "agents": [
+          {
+            "agent_id": "ada",
+            "balance": 600,
+            "active": true
+          },
+          {
+            "agent_id": "bruno",
+            "balance": 300,
+            "active": true
+          },
+          {
+            "agent_id": "cora",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 500,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 400,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 400,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "beliefs": [
+            {
+              "agent": "davi",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "confidence": 340,
+              "source": "reported",
+              "heard_from": "rosa",
+              "origin": "cora",
+              "claim": "cora_tale",
+              "hops": 2,
+              "tick": 2,
+              "told": []
+            },
+            {
+              "agent": "noemi",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "returned",
+              "confidence": 900,
+              "source": "direct",
+              "heard_from": null,
+              "origin": null,
+              "claim": null,
+              "hops": 0,
+              "tick": 1,
+              "told": []
+            },
+            {
+              "agent": "rosa",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "confidence": 540,
+              "source": "reported",
+              "heard_from": "cora",
+              "origin": "cora",
+              "claim": "cora_tale",
+              "hops": 1,
+              "tick": 2,
+              "told": []
+            }
+          ],
+          "credibility": [
+            {
+              "agent": "ada",
+              "value": 700
+            },
+            {
+              "agent": "bruno",
+              "value": 700
+            },
+            {
+              "agent": "cora",
+              "value": 600
+            },
+            {
+              "agent": "davi",
+              "value": 700
+            },
+            {
+              "agent": "noemi",
+              "value": 850
+            },
+            {
+              "agent": "rosa",
+              "value": 700
+            }
+          ],
+          "standing": [
+            {
+              "agent": "ada",
+              "value": 500
+            },
+            {
+              "agent": "bruno",
+              "value": 500
+            },
+            {
+              "agent": "cora",
+              "value": 500
+            },
+            {
+              "agent": "davi",
+              "value": 500
+            },
+            {
+              "agent": "noemi",
+              "value": 500
+            },
+            {
+              "agent": "rosa",
+              "value": 500
+            }
+          ],
+          "claims": [
+            {
+              "id": "cora_tale",
+              "tick": 2,
+              "speaker": "cora",
+              "subject": "bruno",
+              "predicate": "nets",
+              "value": "stole",
+              "distorted": "sold",
+              "lie": true
+            }
+          ],
+          "lies": 1,
+          "corrections": 0,
+          "dismissals": 0
+        },
+        "events": [],
+        "effects": []
+      }
+    }
+  ],
+  "normalized": {
+    "claims": [
+      {
+        "predicate": "nets",
+        "value": "returned",
+        "impact": 100
+      },
+      {
+        "predicate": "nets",
+        "value": "sold",
+        "impact": -500
+      },
+      {
+        "predicate": "nets",
+        "value": "stole",
+        "impact": -400
+      }
+    ],
+    "credibility": [
+      {
+        "agent": "cora",
+        "value": 600
+      },
+      {
+        "agent": "noemi",
+        "value": 850
+      }
+    ],
+    "contacts": [
+      {
+        "agent": "ada",
+        "target": "davi"
+      },
+      {
+        "agent": "ada",
+        "target": "noemi"
+      },
+      {
+        "agent": "bruno",
+        "target": "davi"
+      },
+      {
+        "agent": "cora",
+        "target": "rosa"
+      },
+      {
+        "agent": "davi",
+        "target": "rosa"
+      },
+      {
+        "agent": "noemi",
+        "target": "rosa"
+      }
+    ],
+    "base_credibility": 700,
+    "direct_confidence": 900,
+    "gossip_every": 2,
+    "gossip_chance": 700,
+    "distortion": 500,
+    "believe_threshold": 250,
+    "hop_decay": 100,
+    "penalty": 200
+  }
+}
