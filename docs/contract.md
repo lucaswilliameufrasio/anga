@@ -327,6 +327,18 @@ gatherings, adoption by exposure, tolerance, lapses). Details in
 [society-reputation.md](society-reputation.md) and
 [society-culture.md](society-culture.md).
 
+- Missed payments ([composition.md](composition.md#missed-automatic-payments)):
+  in a scenario that declares subsystems, an automatic `rent` or `wage` the
+  payer cannot afford is recorded as a `payment_missed` event (`payment`,
+  `property_id` or `job_id`, `from`, `to`, `amount`, `available`) with
+  perceptions and memories for both parties, instead of a `409`. Nothing
+  moves and no debt is created. Scenarios without subsystems still `409`.
+- Subsystems `health` ([society-health.md](society-health.md); kinds
+  `health.infect|rest|care`, derived `health.exposed|ill|recovered|absence|cared|transfer`)
+  and `disasters` ([society-disasters.md](society-disasters.md); kinds
+  `disasters.strike|aid`, derived `disasters.warning|struck|transfer`), with
+  scenarios `harbor-fever` and `storm-season`.
+
 ### Phase 7: model providers, structured responses and cassettes
 
 Exact context schema, prompts, provider config, budgets/retries, schema

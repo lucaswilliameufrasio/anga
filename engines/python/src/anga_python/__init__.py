@@ -21,7 +21,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from . import cognition_merge, paired, subsystem_runtime
+from . import cognition_merge, missed_payments, paired, subsystem_runtime
 from . import world as world_model
 from .embedding import EMBEDDING_MODEL, embed, vector_literal
 
@@ -3577,6 +3577,8 @@ async def process_runtime_event(
                 tick,
                 False,
             )
+    elif kind == missed_payments.KIND:
+        await missed_payments.remember(conn, run_id, event, visible)
     elif kind == "price":
         good_id = str(event["good_id"])
         price = int(event["price"])
@@ -3843,10 +3845,12 @@ async def process_tick(
             conn, run_id, scenario, all_events, initial_trust, tick, event
         )
     for event in await scheduled_rent_events(conn, run_id, tick):
+        event = await missed_payments.screen(conn, run_id, scenario, event)
         await apply_tick_event(
             conn, run_id, scenario, all_events, initial_trust, tick, event
         )
     for event in await scheduled_wage_events(conn, run_id, tick):
+        event = await missed_payments.screen(conn, run_id, scenario, event)
         await apply_tick_event(
             conn, run_id, scenario, all_events, initial_trust, tick, event
         )

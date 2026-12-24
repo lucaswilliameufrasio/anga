@@ -305,6 +305,9 @@ logic in new files; shared files get one line each.
 10. **Verify**: `make backend-check` (fixtures, parity, restart), `make
     web-check`, and `flock /tmp/opencode/anga-ports.lock make web-e2e`.
 
+Other subsystems: [`health`](society-health.md) (`harbor-fever`) and
+[`disasters`](society-disasters.md) (`storm-season`).
+
 ## Reference: `education`
 
 Config: `topics` (1..16 unique IDs, required), `skills` (`agent`, `topic`,

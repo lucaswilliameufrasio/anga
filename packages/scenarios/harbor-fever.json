@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "id": "harbor-fever",
+  "seed": 23,
+  "ticks_per_day": 4,
+  "last_tick": 24,
+  "description": "Tomás comes back from a cargo ship with a fever. In the rest branch he stays home while sick, losing part of his wages; in the work branch he keeps going to the boat and the fever spreads through the house, the crew and the market.",
+  "agents": [
+    { "id": "tomas", "balance": 200, "persona": "Sailor back from a cargo ship, deckhand on Cauã's boat." },
+    { "id": "bia", "balance": 150, "persona": "Tomás's sister, mends nets and sells at the market." },
+    { "id": "caua", "balance": 400, "persona": "Owner of the fishing boat; employs Tomás and Lara." },
+    { "id": "lara", "balance": 120, "persona": "Deckhand on Cauã's boat who shops at the market." },
+    { "id": "ines", "balance": 250, "persona": "Healer who visits the sick for a small fee." }
+  ],
+  "jobs": [
+    { "id": "boat_tomas", "employer": "caua", "employee": "tomas", "wage": 20, "pay_every": 4, "start_tick": 1 },
+    { "id": "boat_lara", "employer": "caua", "employee": "lara", "wage": 20, "pay_every": 4, "start_tick": 1 }
+  ],
+  "subsystems": {
+    "health": {
+      "places": [
+        { "id": "tomas_house", "members": ["tomas", "bia"] },
+        { "id": "boat", "members": ["caua", "lara", "tomas"] },
+        { "id": "market", "members": ["bia", "lara", "ines"] }
+      ],
+      "incubation": 2,
+      "duration": 6,
+      "contagion": 180,
+      "immunity": 0,
+      "rest_bonus": 1,
+      "care_bonus": 2,
+      "care_risk": 150,
+      "sick_pay": 500
+    }
+  },
+  "events": [
+    {
+      "tick": 2,
+      "id": "tomas_returns",
+      "kind": "health.infect",
+      "agent": "tomas",
+      "severity": 2,
+      "text": "Tomás comes back from the cargo ship with a sore throat.",
+      "visible_to": ["tomas"]
+    },
+    {
+      "tick": 6,
+      "id": "ines_visits_tomas",
+      "kind": "health.care",
+      "caregiver": "ines",
+      "patient": "tomas",
+      "fee": 10,
+      "text": "Inês brings herbs and broth to Tomás.",
+      "visible_to": ["ines", "tomas"]
+    },
+    {
+      "tick": 8,
+      "id": "ines_returns_to_tomas",
+      "kind": "health.care",
+      "caregiver": "ines",
+      "patient": "tomas",
+      "fee": 10,
+      "text": "Inês checks on Tomás again.",
+      "visible_to": ["ines", "tomas"]
+    }
+  ],
+  "branches": {
+    "rest": [
+      {
+        "tick": 5,
+        "id": "tomas_rests",
+        "kind": "health.rest",
+        "agent": "tomas",
+        "until": 12,
+        "text": "Tomás stays home from the boat until he is well.",
+        "visible_to": ["bia", "tomas"]
+      }
+    ],
+    "work": []
+  }
+}

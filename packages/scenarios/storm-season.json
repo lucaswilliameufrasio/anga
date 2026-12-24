@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "id": "storm-season",
+  "seed": 173,
+  "ticks_per_day": 4,
+  "last_tick": 24,
+  "description": "A storm the lookout Vito foresees and a flood nobody expects hit the shore. Rui pays his repairs to the carpenter and, from tick 13 on, can no longer pay Ceci's wages (missed payments); in the neighbours branch Vito and João help Rui and the wages keep flowing.",
+  "agents": [
+    { "id": "rui", "balance": 100, "persona": "Fisher who lives in a hut on the shore and employs Ceci." },
+    { "id": "ceci", "balance": 12, "persona": "Deckhand on Rui's boat who rents a room from Naza." },
+    { "id": "naza", "balance": 300, "persona": "Shopkeeper with a shop on the shore and a room for rent." },
+    { "id": "joao", "balance": 100, "persona": "Carpenter who repairs what storms break." },
+    { "id": "vito", "balance": 200, "persona": "Lookout who keeps the chapel on the hill and reads the sky." }
+  ],
+  "properties": [
+    { "id": "rui_hut", "title": "Cabana do Rui", "owner": "rui" },
+    { "id": "naza_shop", "title": "Venda da Naza", "owner": "naza" },
+    {
+      "id": "naza_room",
+      "title": "Quarto da Naza",
+      "owner": "naza",
+      "tenant": "ceci",
+      "rent": 10,
+      "rent_every": 4,
+      "rent_started_tick": 1
+    },
+    { "id": "chapel", "title": "Capela do morro", "owner": "vito" }
+  ],
+  "jobs": [
+    { "id": "rui_boat", "employer": "rui", "employee": "ceci", "wage": 15, "pay_every": 4, "start_tick": 1 }
+  ],
+  "subsystems": {
+    "disasters": {
+      "builder": "joao",
+      "hazards": [
+        { "kind": "storm", "chance": 90, "cost": 30, "warning": 2 },
+        { "kind": "flood", "chance": 40, "cost": 40, "zones": ["shore"] },
+        { "kind": "fire", "chance": 25, "cost": 50, "zones": ["shore", "village"] }
+      ],
+      "sites": [
+        { "property_id": "rui_hut", "zone": "shore" },
+        { "property_id": "naza_shop", "zone": "shore" },
+        { "property_id": "naza_room", "zone": "village" }
+      ],
+      "lookout": "vito",
+      "warn_to": ["ceci", "naza", "rui"],
+      "shelter": "chapel",
+      "aid_amount": 10,
+      "aid_min_balance": 150,
+      "repair_per_tick": 50
+    }
+  },
+  "events": [
+    {
+      "tick": 2,
+      "id": "season_notice",
+      "kind": "message",
+      "speaker": "vito",
+      "text": "Storm season has started: I will ring the chapel bell when I see one coming.",
+      "importance": 0.6,
+      "affect": 0.2
+    }
+  ],
+  "branches": {
+    "alone": [],
+    "neighbours": [
+      {
+        "tick": 9,
+        "id": "vito_helps_rui",
+        "kind": "disasters.aid",
+        "from": "vito",
+        "to": "rui",
+        "amount": 40,
+        "text": "Vito brings Rui money collected at the chapel.",
+        "visible_to": ["rui", "vito"]
+      },
+      {
+        "tick": 9,
+        "id": "joao_helps_rui",
+        "kind": "disasters.aid",
+        "from": "joao",
+        "to": "rui",
+        "amount": 30,
+        "text": "João returns part of what Rui paid for the repairs.",
+        "visible_to": ["joao", "rui"]
+      }
+    ]
+  }
+}

@@ -8,8 +8,11 @@ engine has the matching line in ``engines/rust/src/subsystems/mod.rs``.
 NAMES = (
     "civics",
     "culture",
+    "disasters",
+    "education",
     "education",
     "family",
+    "health",
     "reputation",
     "residency",
 )
