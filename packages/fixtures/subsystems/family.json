@@ -1,0 +1,6111 @@
+{
+  "subsystem": "family",
+  "description": "Shared family fixture: partnership, separation, births of pre-declared residents, aging and natural death, estates (debts with up_to, cancelled claims, vacated and inherited property, heirs) and shared household expenses with shortfalls.",
+  "scenario": {
+    "agents": [
+      "benedita",
+      "davi",
+      "iara",
+      "noemi",
+      "rosa",
+      "tomas"
+    ],
+    "ticks_per_day": 4,
+    "seed": 13,
+    "last_tick": 24
+  },
+  "config": {
+    "partners": [
+      {
+        "a": "davi",
+        "b": "rosa"
+      }
+    ],
+    "kin": [
+      {
+        "parent": "benedita",
+        "child": "rosa"
+      }
+    ],
+    "ages": [
+      {
+        "agent": "benedita",
+        "age": 76
+      },
+      {
+        "agent": "davi",
+        "age": 36
+      },
+      {
+        "agent": "noemi",
+        "age": 50
+      },
+      {
+        "agent": "rosa",
+        "age": 34
+      },
+      {
+        "agent": "tomas",
+        "age": 68
+      }
+    ],
+    "households": [
+      {
+        "id": "casa_benedita",
+        "members": [
+          "benedita"
+        ],
+        "payee": "noemi",
+        "expense": 4,
+        "per_member": 2,
+        "every": 4
+      },
+      {
+        "id": "casa_rosa",
+        "members": [
+          "davi",
+          "rosa"
+        ],
+        "payee": "noemi",
+        "expense": 6,
+        "per_member": 3,
+        "every": 4
+      },
+      {
+        "id": "quarto_tomas",
+        "members": [
+          "tomas"
+        ],
+        "payee": "noemi",
+        "expense": 6,
+        "per_member": 2,
+        "every": 4
+      }
+    ],
+    "year_ticks": 4,
+    "adult_age": 16,
+    "frail_age": 78,
+    "mortality": 150
+  },
+  "normalized": {
+    "partners": [
+      {
+        "a": "davi",
+        "b": "rosa"
+      }
+    ],
+    "kin": [
+      {
+        "parent": "benedita",
+        "child": "rosa"
+      }
+    ],
+    "ages": [
+      {
+        "agent": "benedita",
+        "age": 76
+      },
+      {
+        "agent": "davi",
+        "age": 36
+      },
+      {
+        "agent": "noemi",
+        "age": 50
+      },
+      {
+        "agent": "rosa",
+        "age": 34
+      },
+      {
+        "agent": "tomas",
+        "age": 68
+      }
+    ],
+    "households": [
+      {
+        "id": "casa_benedita",
+        "members": [
+          "benedita"
+        ],
+        "payee": "noemi",
+        "expense": 4,
+        "per_member": 2,
+        "every": 4
+      },
+      {
+        "id": "casa_rosa",
+        "members": [
+          "davi",
+          "rosa"
+        ],
+        "payee": "noemi",
+        "expense": 6,
+        "per_member": 3,
+        "every": 4
+      },
+      {
+        "id": "quarto_tomas",
+        "members": [
+          "tomas"
+        ],
+        "payee": "noemi",
+        "expense": 6,
+        "per_member": 2,
+        "every": 4
+      }
+    ],
+    "year_ticks": 4,
+    "adult_age": 16,
+    "frail_age": 78,
+    "mortality": 150
+  },
+  "config_cases": [
+    {
+      "name": "tide house config",
+      "valid": true
+    },
+    {
+      "name": "empty config",
+      "replace": {},
+      "valid": true
+    },
+    {
+      "name": "not an object",
+      "replace": [],
+      "valid": false
+    },
+    {
+      "name": "unknown key",
+      "set": [
+        {
+          "path": [
+            "dowry"
+          ],
+          "value": 1
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "partner twice",
+      "set": [
+        {
+          "path": [
+            "partners"
+          ],
+          "value": [
+            {
+              "a": "davi",
+              "b": "rosa"
+            },
+            {
+              "a": "rosa",
+              "b": "tomas"
+            }
+          ]
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "partner self",
+      "set": [
+        {
+          "path": [
+            "partners",
+            0
+          ],
+          "value": {
+            "a": "rosa",
+            "b": "rosa"
+          }
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "partner extra key",
+      "set": [
+        {
+          "path": [
+            "partners",
+            0,
+            "since"
+          ],
+          "value": 3
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "kin self",
+      "set": [
+        {
+          "path": [
+            "kin",
+            0
+          ],
+          "value": {
+            "parent": "rosa",
+            "child": "rosa"
+          }
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "kin duplicate",
+      "set": [
+        {
+          "path": [
+            "kin"
+          ],
+          "value": [
+            {
+              "parent": "benedita",
+              "child": "rosa"
+            },
+            {
+              "parent": "benedita",
+              "child": "rosa"
+            }
+          ]
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "kin unknown",
+      "set": [
+        {
+          "path": [
+            "kin",
+            0,
+            "child"
+          ],
+          "value": "ghost"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "age too high",
+      "set": [
+        {
+          "path": [
+            "ages",
+            0,
+            "age"
+          ],
+          "value": 151
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "age float",
+      "set": [
+        {
+          "path": [
+            "ages",
+            0,
+            "age"
+          ],
+          "value": 7.5
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "age duplicate",
+      "set": [
+        {
+          "path": [
+            "ages",
+            1,
+            "agent"
+          ],
+          "value": "benedita"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "household duplicate id",
+      "set": [
+        {
+          "path": [
+            "households",
+            1,
+            "id"
+          ],
+          "value": "casa_benedita"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "household payee member",
+      "set": [
+        {
+          "path": [
+            "households",
+            0,
+            "payee"
+          ],
+          "value": "benedita"
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "household shared member",
+      "set": [
+        {
+          "path": [
+            "households",
+            1,
+            "members"
+          ],
+          "value": [
+            "benedita",
+            "rosa"
+          ]
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "household empty",
+      "set": [
+        {
+          "path": [
+            "households",
+            0,
+            "members"
+          ],
+          "value": []
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "household every zero",
+      "set": [
+        {
+          "path": [
+            "households",
+            0,
+            "every"
+          ],
+          "value": 0
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "household negative expense",
+      "set": [
+        {
+          "path": [
+            "households",
+            0,
+            "expense"
+          ],
+          "value": -1
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "household defaults",
+      "remove": [
+        [
+          "households",
+          0,
+          "expense"
+        ],
+        [
+          "households",
+          0,
+          "per_member"
+        ],
+        [
+          "households",
+          0,
+          "every"
+        ]
+      ],
+      "valid": true
+    },
+    {
+      "name": "mortality above 1000",
+      "set": [
+        {
+          "path": [
+            "mortality"
+          ],
+          "value": 1001
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "year ticks zero",
+      "set": [
+        {
+          "path": [
+            "year_ticks"
+          ],
+          "value": 0
+        }
+      ],
+      "valid": false
+    },
+    {
+      "name": "bool adult age",
+      "set": [
+        {
+          "path": [
+            "adult_age"
+          ],
+          "value": true
+        }
+      ],
+      "valid": false
+    }
+  ],
+  "event_cases": [
+    {
+      "name": "partner",
+      "event": {
+        "tick": 6,
+        "id": "p",
+        "kind": "family.partner",
+        "a": "benedita",
+        "b": "tomas"
+      },
+      "valid": true
+    },
+    {
+      "name": "partner with household",
+      "event": {
+        "tick": 6,
+        "id": "p",
+        "kind": "family.partner",
+        "a": "benedita",
+        "b": "tomas",
+        "household": "casa_benedita"
+      },
+      "valid": true
+    },
+    {
+      "name": "partner unknown household",
+      "event": {
+        "tick": 6,
+        "id": "p",
+        "kind": "family.partner",
+        "a": "benedita",
+        "b": "tomas",
+        "household": "casa_x"
+      },
+      "valid": false
+    },
+    {
+      "name": "partner payee joins own household",
+      "event": {
+        "tick": 6,
+        "id": "p",
+        "kind": "family.partner",
+        "a": "noemi",
+        "b": "tomas",
+        "household": "casa_rosa"
+      },
+      "valid": false
+    },
+    {
+      "name": "partner self",
+      "event": {
+        "tick": 6,
+        "id": "p",
+        "kind": "family.partner",
+        "a": "tomas",
+        "b": "tomas"
+      },
+      "valid": false
+    },
+    {
+      "name": "partner unknown",
+      "event": {
+        "tick": 6,
+        "id": "p",
+        "kind": "family.partner",
+        "a": "ghost",
+        "b": "tomas"
+      },
+      "valid": false
+    },
+    {
+      "name": "partner hidden from partner",
+      "event": {
+        "tick": 6,
+        "id": "p",
+        "kind": "family.partner",
+        "a": "benedita",
+        "b": "tomas",
+        "visible_to": [
+          "benedita"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "separate",
+      "event": {
+        "tick": 6,
+        "id": "s",
+        "kind": "family.separate",
+        "a": "davi",
+        "b": "rosa"
+      },
+      "valid": true
+    },
+    {
+      "name": "separate with household",
+      "event": {
+        "tick": 6,
+        "id": "s",
+        "kind": "family.separate",
+        "a": "davi",
+        "b": "rosa",
+        "household": "casa_rosa"
+      },
+      "valid": false
+    },
+    {
+      "name": "birth",
+      "event": {
+        "tick": 10,
+        "id": "b",
+        "kind": "family.birth",
+        "child": "iara",
+        "parents": [
+          "rosa",
+          "davi"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "birth one parent",
+      "event": {
+        "tick": 10,
+        "id": "b",
+        "kind": "family.birth",
+        "child": "iara",
+        "parents": [
+          "rosa"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "birth three parents",
+      "event": {
+        "tick": 10,
+        "id": "b",
+        "kind": "family.birth",
+        "child": "iara",
+        "parents": [
+          "rosa",
+          "davi",
+          "tomas"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "birth self parent",
+      "event": {
+        "tick": 10,
+        "id": "b",
+        "kind": "family.birth",
+        "child": "iara",
+        "parents": [
+          "iara"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "birth duplicate parents",
+      "event": {
+        "tick": 10,
+        "id": "b",
+        "kind": "family.birth",
+        "child": "iara",
+        "parents": [
+          "rosa",
+          "rosa"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "birth no parents",
+      "event": {
+        "tick": 10,
+        "id": "b",
+        "kind": "family.birth",
+        "child": "iara",
+        "parents": []
+      },
+      "valid": false
+    },
+    {
+      "name": "birth unknown child",
+      "event": {
+        "tick": 10,
+        "id": "b",
+        "kind": "family.birth",
+        "child": "ghost",
+        "parents": [
+          "rosa"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "birth into payee household",
+      "event": {
+        "tick": 10,
+        "id": "b",
+        "kind": "family.birth",
+        "child": "noemi",
+        "parents": [
+          "rosa"
+        ],
+        "household": "casa_rosa"
+      },
+      "valid": false
+    },
+    {
+      "name": "birth household not a string",
+      "event": {
+        "tick": 10,
+        "id": "b",
+        "kind": "family.birth",
+        "child": "iara",
+        "parents": [
+          "rosa"
+        ],
+        "household": 3
+      },
+      "valid": false
+    },
+    {
+      "name": "birth hidden from parent",
+      "event": {
+        "tick": 10,
+        "id": "b",
+        "kind": "family.birth",
+        "child": "iara",
+        "parents": [
+          "rosa"
+        ],
+        "visible_to": [
+          "davi"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "death",
+      "event": {
+        "tick": 15,
+        "id": "d",
+        "kind": "family.death",
+        "agent": "benedita"
+      },
+      "valid": true
+    },
+    {
+      "name": "death unknown",
+      "event": {
+        "tick": 15,
+        "id": "d",
+        "kind": "family.death",
+        "agent": "ghost"
+      },
+      "valid": false
+    },
+    {
+      "name": "death id too long",
+      "event": {
+        "tick": 15,
+        "id": "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "kind": "family.death",
+        "agent": "benedita"
+      },
+      "valid": false
+    },
+    {
+      "name": "unknown kind",
+      "event": {
+        "tick": 15,
+        "id": "d",
+        "kind": "family.divorce",
+        "agent": "benedita"
+      },
+      "valid": false
+    }
+  ],
+  "traces": [
+    {
+      "name": "wedding joins household and remembers",
+      "state": null,
+      "ctx": {
+        "tick": 6,
+        "ticks_per_day": 4,
+        "seed": 13,
+        "agents": [
+          {
+            "agent_id": "benedita",
+            "balance": 354,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 150,
+            "active": true
+          },
+          {
+            "agent_id": "iara",
+            "balance": 0,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 120,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 6,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 6,
+        "id": "wedding",
+        "kind": "family.partner",
+        "a": "tomas",
+        "b": "benedita",
+        "household": "casa_benedita"
+      },
+      "expect": {
+        "state": {
+          "people": [
+            {
+              "agent": "benedita",
+              "age": 76,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "davi",
+              "age": 36,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "noemi",
+              "age": 50,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "rosa",
+              "age": 34,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "tomas",
+              "age": 68,
+              "born_tick": null,
+              "died_tick": null
+            }
+          ],
+          "partners": [
+            {
+              "a": "benedita",
+              "b": "tomas",
+              "since": 6
+            },
+            {
+              "a": "davi",
+              "b": "rosa",
+              "since": 0
+            }
+          ],
+          "kin": [
+            {
+              "parent": "benedita",
+              "child": "rosa"
+            }
+          ],
+          "households": [
+            {
+              "id": "casa_benedita",
+              "members": [
+                "benedita",
+                "tomas"
+              ],
+              "paid": 0,
+              "shortfall": 0
+            },
+            {
+              "id": "casa_rosa",
+              "members": [
+                "davi",
+                "rosa"
+              ],
+              "paid": 0,
+              "shortfall": 0
+            },
+            {
+              "id": "quarto_tomas",
+              "members": [],
+              "paid": 0,
+              "shortfall": 0
+            }
+          ],
+          "births": 0,
+          "deaths": 0,
+          "estates": []
+        },
+        "events": [],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "benedita",
+            "memory_id": "wedding_benedita",
+            "kind": "social",
+            "text": "I became partners with tomas.",
+            "source": "direct",
+            "evidence": [
+              "wedding"
+            ],
+            "importance": 800,
+            "affect": 800,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "benedita",
+            "target": "tomas",
+            "trust": 100,
+            "affection": 300,
+            "attraction": 200,
+            "evidence_memory_id": "wedding_benedita"
+          },
+          {
+            "type": "belief",
+            "agent": "benedita",
+            "subject": "benedita",
+            "predicate": "partner",
+            "value": "tomas",
+            "confidence": 1000,
+            "evidence_memory_id": "wedding_benedita"
+          },
+          {
+            "type": "memory",
+            "agent": "tomas",
+            "memory_id": "wedding_tomas",
+            "kind": "social",
+            "text": "I became partners with benedita.",
+            "source": "direct",
+            "evidence": [
+              "wedding"
+            ],
+            "importance": 800,
+            "affect": 800,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "tomas",
+            "target": "benedita",
+            "trust": 100,
+            "affection": 300,
+            "attraction": 200,
+            "evidence_memory_id": "wedding_tomas"
+          },
+          {
+            "type": "belief",
+            "agent": "tomas",
+            "subject": "tomas",
+            "predicate": "partner",
+            "value": "benedita",
+            "confidence": 1000,
+            "evidence_memory_id": "wedding_tomas"
+          },
+          {
+            "type": "memory",
+            "agent": "davi",
+            "memory_id": "wedding_davi",
+            "kind": "social",
+            "text": "benedita and tomas became partners.",
+            "source": "direct",
+            "evidence": [
+              "wedding"
+            ],
+            "importance": 300,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "noemi",
+            "memory_id": "wedding_noemi",
+            "kind": "social",
+            "text": "benedita and tomas became partners.",
+            "source": "direct",
+            "evidence": [
+              "wedding"
+            ],
+            "importance": 300,
+            "affect": 200,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "rosa",
+            "memory_id": "wedding_rosa",
+            "kind": "social",
+            "text": "benedita and tomas became partners.",
+            "source": "direct",
+            "evidence": [
+              "wedding"
+            ],
+            "importance": 300,
+            "affect": 200,
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "wedding with limited witnesses",
+      "state": null,
+      "ctx": {
+        "tick": 6,
+        "ticks_per_day": 4,
+        "seed": 13,
+        "agents": [
+          {
+            "agent_id": "benedita",
+            "balance": 354,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 150,
+            "active": true
+          },
+          {
+            "agent_id": "iara",
+            "balance": 0,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 120,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 6,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 6,
+        "id": "wedding",
+        "kind": "family.partner",
+        "a": "benedita",
+        "b": "tomas",
+        "visible_to": [
+          "benedita",
+          "noemi",
+          "tomas"
+        ]
+      },
+      "expect": {
+        "state": {
+          "people": [
+            {
+              "agent": "benedita",
+              "age": 76,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "davi",
+              "age": 36,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "noemi",
+              "age": 50,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "rosa",
+              "age": 34,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "tomas",
+              "age": 68,
+              "born_tick": null,
+              "died_tick": null
+            }
+          ],
+          "partners": [
+            {
+              "a": "benedita",
+              "b": "tomas",
+              "since": 6
+            },
+            {
+              "a": "davi",
+              "b": "rosa",
+              "since": 0
+            }
+          ],
+          "kin": [
+            {
+              "parent": "benedita",
+              "child": "rosa"
+            }
+          ],
+          "households": [
+            {
+              "id": "casa_benedita",
+              "members": [
+                "benedita"
+              ],
+              "paid": 0,
+              "shortfall": 0
+            },
+            {
+              "id": "casa_rosa",
+              "members": [
+                "davi",
+                "rosa"
+              ],
+              "paid": 0,
+              "shortfall": 0
+            },
+            {
+              "id": "quarto_tomas",
+              "members": [
+                "tomas"
+              ],
+              "paid": 0,
+              "shortfall": 0
+            }
+          ],
+          "births": 0,
+          "deaths": 0,
+          "estates": []
+        },
+        "events": [],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "benedita",
+            "memory_id": "wedding_benedita",
+            "kind": "social",
+            "text": "I became partners with tomas.",
+            "source": "direct",
+            "evidence": [
+              "wedding"
+            ],
+            "importance": 800,
+            "affect": 800,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "benedita",
+            "target": "tomas",
+            "trust": 100,
+            "affection": 300,
+            "attraction": 200,
+            "evidence_memory_id": "wedding_benedita"
+          },
+          {
+            "type": "belief",
+            "agent": "benedita",
+            "subject": "benedita",
+            "predicate": "partner",
+            "value": "tomas",
+            "confidence": 1000,
+            "evidence_memory_id": "wedding_benedita"
+          },
+          {
+            "type": "memory",
+            "agent": "tomas",
+            "memory_id": "wedding_tomas",
+            "kind": "social",
+            "text": "I became partners with benedita.",
+            "source": "direct",
+            "evidence": [
+              "wedding"
+            ],
+            "importance": 800,
+            "affect": 800,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "tomas",
+            "target": "benedita",
+            "trust": 100,
+            "affection": 300,
+            "attraction": 200,
+            "evidence_memory_id": "wedding_tomas"
+          },
+          {
+            "type": "belief",
+            "agent": "tomas",
+            "subject": "tomas",
+            "predicate": "partner",
+            "value": "benedita",
+            "confidence": 1000,
+            "evidence_memory_id": "wedding_tomas"
+          },
+          {
+            "type": "memory",
+            "agent": "noemi",
+            "memory_id": "wedding_noemi",
+            "kind": "social",
+            "text": "benedita and tomas became partners.",
+            "source": "direct",
+            "evidence": [
+              "wedding"
+            ],
+            "importance": 300,
+            "affect": 200,
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "partner already partnered fails",
+      "state": null,
+      "ctx": {
+        "tick": 6,
+        "ticks_per_day": 4,
+        "seed": 13,
+        "agents": [
+          {
+            "agent_id": "benedita",
+            "balance": 354,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 150,
+            "active": true
+          },
+          {
+            "agent_id": "iara",
+            "balance": 0,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 120,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 6,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 6,
+        "id": "p",
+        "kind": "family.partner",
+        "a": "rosa",
+        "b": "tomas"
+      },
+      "error": true
+    },
+    {
+      "name": "partner inactive fails",
+      "state": null,
+      "ctx": {
+        "tick": 6,
+        "ticks_per_day": 4,
+        "seed": 13,
+        "agents": [
+          {
+            "agent_id": "benedita",
+            "balance": 354,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 150,
+            "active": true
+          },
+          {
+            "agent_id": "iara",
+            "balance": 0,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 120,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 6,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 6,
+        "id": "p",
+        "kind": "family.partner",
+        "a": "iara",
+        "b": "tomas"
+      },
+      "error": true
+    },
+    {
+      "name": "separate",
+      "state": {
+        "people": [
+          {
+            "agent": "benedita",
+            "age": 79,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "davi",
+            "age": 39,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "iara",
+            "age": 0,
+            "born_tick": 10,
+            "died_tick": null
+          },
+          {
+            "agent": "noemi",
+            "age": 53,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "rosa",
+            "age": 37,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "tomas",
+            "age": 71,
+            "born_tick": null,
+            "died_tick": null
+          }
+        ],
+        "partners": [
+          {
+            "a": "benedita",
+            "b": "tomas",
+            "since": 6
+          },
+          {
+            "a": "davi",
+            "b": "rosa",
+            "since": 0
+          }
+        ],
+        "kin": [
+          {
+            "parent": "benedita",
+            "child": "rosa"
+          },
+          {
+            "parent": "davi",
+            "child": "iara"
+          },
+          {
+            "parent": "rosa",
+            "child": "iara"
+          }
+        ],
+        "households": [
+          {
+            "id": "casa_benedita",
+            "members": [
+              "benedita",
+              "tomas"
+            ],
+            "paid": 14,
+            "shortfall": 0
+          },
+          {
+            "id": "casa_rosa",
+            "members": [
+              "davi",
+              "iara",
+              "rosa"
+            ],
+            "paid": 39,
+            "shortfall": 0
+          },
+          {
+            "id": "quarto_tomas",
+            "members": [],
+            "paid": 8,
+            "shortfall": 0
+          }
+        ],
+        "births": 1,
+        "deaths": 0,
+        "estates": []
+      },
+      "ctx": {
+        "tick": 14,
+        "ticks_per_day": 4,
+        "seed": 13,
+        "agents": [
+          {
+            "agent_id": "benedita",
+            "balance": 354,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 150,
+            "active": true
+          },
+          {
+            "agent_id": "iara",
+            "balance": 0,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 120,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 6,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 14,
+        "id": "split",
+        "kind": "family.separate",
+        "a": "tomas",
+        "b": "benedita",
+        "visible_to": [
+          "benedita",
+          "tomas"
+        ]
+      },
+      "expect": {
+        "state": {
+          "people": [
+            {
+              "agent": "benedita",
+              "age": 79,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "davi",
+              "age": 39,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "iara",
+              "age": 0,
+              "born_tick": 10,
+              "died_tick": null
+            },
+            {
+              "agent": "noemi",
+              "age": 53,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "rosa",
+              "age": 37,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "tomas",
+              "age": 71,
+              "born_tick": null,
+              "died_tick": null
+            }
+          ],
+          "partners": [
+            {
+              "a": "davi",
+              "b": "rosa",
+              "since": 0
+            }
+          ],
+          "kin": [
+            {
+              "parent": "benedita",
+              "child": "rosa"
+            },
+            {
+              "parent": "davi",
+              "child": "iara"
+            },
+            {
+              "parent": "rosa",
+              "child": "iara"
+            }
+          ],
+          "households": [
+            {
+              "id": "casa_benedita",
+              "members": [
+                "benedita",
+                "tomas"
+              ],
+              "paid": 14,
+              "shortfall": 0
+            },
+            {
+              "id": "casa_rosa",
+              "members": [
+                "davi",
+                "iara",
+                "rosa"
+              ],
+              "paid": 39,
+              "shortfall": 0
+            },
+            {
+              "id": "quarto_tomas",
+              "members": [],
+              "paid": 8,
+              "shortfall": 0
+            }
+          ],
+          "births": 1,
+          "deaths": 0,
+          "estates": []
+        },
+        "events": [],
+        "effects": [
+          {
+            "type": "memory",
+            "agent": "benedita",
+            "memory_id": "split_benedita",
+            "kind": "social",
+            "text": "tomas and I are no longer partners.",
+            "source": "direct",
+            "evidence": [
+              "split"
+            ],
+            "importance": 700,
+            "affect": 700,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "benedita",
+            "target": "tomas",
+            "trust": -100,
+            "affection": -300,
+            "attraction": -200,
+            "evidence_memory_id": "split_benedita"
+          },
+          {
+            "type": "belief",
+            "agent": "benedita",
+            "subject": "benedita",
+            "predicate": "partner",
+            "value": "none",
+            "confidence": 1000,
+            "evidence_memory_id": "split_benedita"
+          },
+          {
+            "type": "memory",
+            "agent": "tomas",
+            "memory_id": "split_tomas",
+            "kind": "social",
+            "text": "benedita and I are no longer partners.",
+            "source": "direct",
+            "evidence": [
+              "split"
+            ],
+            "importance": 700,
+            "affect": 700,
+            "pinned": false
+          },
+          {
+            "type": "relationship",
+            "agent": "tomas",
+            "target": "benedita",
+            "trust": -100,
+            "affection": -300,
+            "attraction": -200,
+            "evidence_memory_id": "split_tomas"
+          },
+          {
+            "type": "belief",
+            "agent": "tomas",
+            "subject": "tomas",
+            "predicate": "partner",
+            "value": "none",
+            "confidence": 1000,
+            "evidence_memory_id": "split_tomas"
+          }
+        ]
+      }
+    },
+    {
+      "name": "separate not partners fails",
+      "state": null,
+      "ctx": {
+        "tick": 6,
+        "ticks_per_day": 4,
+        "seed": 13,
+        "agents": [
+          {
+            "agent_id": "benedita",
+            "balance": 354,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 150,
+            "active": true
+          },
+          {
+            "agent_id": "iara",
+            "balance": 0,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 120,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 6,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 6,
+        "id": "split",
+        "kind": "family.separate",
+        "a": "benedita",
+        "b": "tomas"
+      },
+      "error": true
+    },
+    {
+      "name": "birth activates child",
+      "state": null,
+      "ctx": {
+        "tick": 10,
+        "ticks_per_day": 4,
+        "seed": 13,
+        "agents": [
+          {
+            "agent_id": "benedita",
+            "balance": 354,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 150,
+            "active": true
+          },
+          {
+            "agent_id": "iara",
+            "balance": 0,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 120,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 6,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 10,
+        "id": "iara_born",
+        "kind": "family.birth",
+        "child": "iara",
+        "parents": [
+          "rosa",
+          "davi"
+        ]
+      },
+      "expect": {
+        "state": {
+          "people": [
+            {
+              "agent": "benedita",
+              "age": 76,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "davi",
+              "age": 36,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "iara",
+              "age": 0,
+              "born_tick": 10,
+              "died_tick": null
+            },
+            {
+              "agent": "noemi",
+              "age": 50,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "rosa",
+              "age": 34,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "tomas",
+              "age": 68,
+              "born_tick": null,
+              "died_tick": null
+            }
+          ],
+          "partners": [
+            {
+              "a": "davi",
+              "b": "rosa",
+              "since": 0
+            }
+          ],
+          "kin": [
+            {
+              "parent": "benedita",
+              "child": "rosa"
+            },
+            {
+              "parent": "davi",
+              "child": "iara"
+            },
+            {
+              "parent": "rosa",
+              "child": "iara"
+            }
+          ],
+          "households": [
+            {
+              "id": "casa_benedita",
+              "members": [
+                "benedita"
+              ],
+              "paid": 0,
+              "shortfall": 0
+            },
+            {
+              "id": "casa_rosa",
+              "members": [
+                "davi",
+                "iara",
+                "rosa"
+              ],
+              "paid": 0,
+              "shortfall": 0
+            },
+            {
+              "id": "quarto_tomas",
+              "members": [
+                "tomas"
+              ],
+              "paid": 0,
+              "shortfall": 0
+            }
+          ],
+          "births": 1,
+          "deaths": 0,
+          "estates": []
+        },
+        "events": [],
+        "effects": [
+          {
+            "type": "activity",
+            "agent": "iara",
+            "active": true
+          },
+          {
+            "type": "memory",
+            "agent": "davi",
+            "memory_id": "iara_born_davi",
+            "kind": "emotional",
+            "text": "My child iara was born.",
+            "source": "direct",
+            "evidence": [
+              "iara_born"
+            ],
+            "importance": 900,
+            "affect": 900,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "davi",
+            "appraisal": "gift",
+            "intensity": 700,
+            "source_memory_id": "iara_born_davi"
+          },
+          {
+            "type": "relationship",
+            "agent": "davi",
+            "target": "iara",
+            "trust": 200,
+            "affection": 500,
+            "attraction": 0,
+            "evidence_memory_id": "iara_born_davi"
+          },
+          {
+            "type": "belief",
+            "agent": "davi",
+            "subject": "iara",
+            "predicate": "child_of",
+            "value": "davi",
+            "confidence": 1000,
+            "evidence_memory_id": "iara_born_davi"
+          },
+          {
+            "type": "memory",
+            "agent": "rosa",
+            "memory_id": "iara_born_rosa",
+            "kind": "emotional",
+            "text": "My child iara was born.",
+            "source": "direct",
+            "evidence": [
+              "iara_born"
+            ],
+            "importance": 900,
+            "affect": 900,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "rosa",
+            "appraisal": "gift",
+            "intensity": 700,
+            "source_memory_id": "iara_born_rosa"
+          },
+          {
+            "type": "relationship",
+            "agent": "rosa",
+            "target": "iara",
+            "trust": 200,
+            "affection": 500,
+            "attraction": 0,
+            "evidence_memory_id": "iara_born_rosa"
+          },
+          {
+            "type": "belief",
+            "agent": "rosa",
+            "subject": "iara",
+            "predicate": "child_of",
+            "value": "rosa",
+            "confidence": 1000,
+            "evidence_memory_id": "iara_born_rosa"
+          },
+          {
+            "type": "memory",
+            "agent": "benedita",
+            "memory_id": "iara_born_benedita",
+            "kind": "social",
+            "text": "iara was born to davi and rosa.",
+            "source": "direct",
+            "evidence": [
+              "iara_born"
+            ],
+            "importance": 300,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "noemi",
+            "memory_id": "iara_born_noemi",
+            "kind": "social",
+            "text": "iara was born to davi and rosa.",
+            "source": "direct",
+            "evidence": [
+              "iara_born"
+            ],
+            "importance": 300,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "tomas",
+            "memory_id": "iara_born_tomas",
+            "kind": "social",
+            "text": "iara was born to davi and rosa.",
+            "source": "direct",
+            "evidence": [
+              "iara_born"
+            ],
+            "importance": 300,
+            "affect": 300,
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "birth into explicit household",
+      "state": null,
+      "ctx": {
+        "tick": 10,
+        "ticks_per_day": 4,
+        "seed": 13,
+        "agents": [
+          {
+            "agent_id": "benedita",
+            "balance": 354,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 150,
+            "active": true
+          },
+          {
+            "agent_id": "iara",
+            "balance": 0,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 120,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 6,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 10,
+        "id": "iara_born",
+        "kind": "family.birth",
+        "child": "iara",
+        "parents": [
+          "rosa"
+        ],
+        "household": "casa_benedita",
+        "visible_to": [
+          "rosa"
+        ]
+      },
+      "expect": {
+        "state": {
+          "people": [
+            {
+              "agent": "benedita",
+              "age": 76,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "davi",
+              "age": 36,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "iara",
+              "age": 0,
+              "born_tick": 10,
+              "died_tick": null
+            },
+            {
+              "agent": "noemi",
+              "age": 50,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "rosa",
+              "age": 34,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "tomas",
+              "age": 68,
+              "born_tick": null,
+              "died_tick": null
+            }
+          ],
+          "partners": [
+            {
+              "a": "davi",
+              "b": "rosa",
+              "since": 0
+            }
+          ],
+          "kin": [
+            {
+              "parent": "benedita",
+              "child": "rosa"
+            },
+            {
+              "parent": "rosa",
+              "child": "iara"
+            }
+          ],
+          "households": [
+            {
+              "id": "casa_benedita",
+              "members": [
+                "benedita",
+                "iara"
+              ],
+              "paid": 0,
+              "shortfall": 0
+            },
+            {
+              "id": "casa_rosa",
+              "members": [
+                "davi",
+                "rosa"
+              ],
+              "paid": 0,
+              "shortfall": 0
+            },
+            {
+              "id": "quarto_tomas",
+              "members": [
+                "tomas"
+              ],
+              "paid": 0,
+              "shortfall": 0
+            }
+          ],
+          "births": 1,
+          "deaths": 0,
+          "estates": []
+        },
+        "events": [],
+        "effects": [
+          {
+            "type": "activity",
+            "agent": "iara",
+            "active": true
+          },
+          {
+            "type": "memory",
+            "agent": "rosa",
+            "memory_id": "iara_born_rosa",
+            "kind": "emotional",
+            "text": "My child iara was born.",
+            "source": "direct",
+            "evidence": [
+              "iara_born"
+            ],
+            "importance": 900,
+            "affect": 900,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "rosa",
+            "appraisal": "gift",
+            "intensity": 700,
+            "source_memory_id": "iara_born_rosa"
+          },
+          {
+            "type": "relationship",
+            "agent": "rosa",
+            "target": "iara",
+            "trust": 200,
+            "affection": 500,
+            "attraction": 0,
+            "evidence_memory_id": "iara_born_rosa"
+          },
+          {
+            "type": "belief",
+            "agent": "rosa",
+            "subject": "iara",
+            "predicate": "child_of",
+            "value": "rosa",
+            "confidence": 1000,
+            "evidence_memory_id": "iara_born_rosa"
+          }
+        ]
+      }
+    },
+    {
+      "name": "birth of active resident fails",
+      "state": null,
+      "ctx": {
+        "tick": 10,
+        "ticks_per_day": 4,
+        "seed": 13,
+        "agents": [
+          {
+            "agent_id": "benedita",
+            "balance": 354,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 150,
+            "active": true
+          },
+          {
+            "agent_id": "iara",
+            "balance": 0,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 120,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 6,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 10,
+        "id": "b",
+        "kind": "family.birth",
+        "child": "tomas",
+        "parents": [
+          "rosa"
+        ]
+      },
+      "error": true
+    },
+    {
+      "name": "birth without living parent fails",
+      "state": null,
+      "ctx": {
+        "tick": 10,
+        "ticks_per_day": 4,
+        "seed": 13,
+        "agents": [
+          {
+            "agent_id": "benedita",
+            "balance": 354,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 150,
+            "active": true
+          },
+          {
+            "agent_id": "iara",
+            "balance": 0,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 120,
+            "active": false
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 6,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 10,
+        "id": "b",
+        "kind": "family.birth",
+        "child": "iara",
+        "parents": [
+          "rosa"
+        ]
+      },
+      "error": true
+    },
+    {
+      "name": "scripted death settles the estate (married)",
+      "state": {
+        "people": [
+          {
+            "agent": "benedita",
+            "age": 79,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "davi",
+            "age": 39,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "iara",
+            "age": 0,
+            "born_tick": 10,
+            "died_tick": null
+          },
+          {
+            "agent": "noemi",
+            "age": 53,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "rosa",
+            "age": 37,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "tomas",
+            "age": 71,
+            "born_tick": null,
+            "died_tick": null
+          }
+        ],
+        "partners": [
+          {
+            "a": "benedita",
+            "b": "tomas",
+            "since": 6
+          },
+          {
+            "a": "davi",
+            "b": "rosa",
+            "since": 0
+          }
+        ],
+        "kin": [
+          {
+            "parent": "benedita",
+            "child": "rosa"
+          },
+          {
+            "parent": "davi",
+            "child": "iara"
+          },
+          {
+            "parent": "rosa",
+            "child": "iara"
+          }
+        ],
+        "households": [
+          {
+            "id": "casa_benedita",
+            "members": [
+              "benedita",
+              "tomas"
+            ],
+            "paid": 14,
+            "shortfall": 0
+          },
+          {
+            "id": "casa_rosa",
+            "members": [
+              "davi",
+              "iara",
+              "rosa"
+            ],
+            "paid": 39,
+            "shortfall": 0
+          },
+          {
+            "id": "quarto_tomas",
+            "members": [],
+            "paid": 8,
+            "shortfall": 0
+          }
+        ],
+        "births": 1,
+        "deaths": 0,
+        "estates": []
+      },
+      "ctx": {
+        "tick": 15,
+        "ticks_per_day": 4,
+        "seed": 13,
+        "agents": [
+          {
+            "agent_id": "benedita",
+            "balance": 354,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 150,
+            "active": true
+          },
+          {
+            "agent_id": "iara",
+            "balance": 0,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 120,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 6,
+            "active": true
+          }
+        ],
+        "loans": [
+          {
+            "loan_id": "loan_mare",
+            "lender_id": "noemi",
+            "borrower_id": "benedita",
+            "amount": 120,
+            "due_tick": 20,
+            "lent_tick": 2,
+            "overdue": false
+          },
+          {
+            "loan_id": "loan_net",
+            "lender_id": "benedita",
+            "borrower_id": "davi",
+            "amount": 30,
+            "due_tick": 22,
+            "lent_tick": 3,
+            "overdue": false
+          }
+        ],
+        "properties": [
+          {
+            "property_id": "casa_mare",
+            "title": "Casa da maré",
+            "owner_id": "benedita",
+            "tenant_id": "rosa",
+            "rent": 10,
+            "rent_every": 4,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "shed",
+            "title": "Galpão",
+            "owner_id": "noemi",
+            "tenant_id": "benedita",
+            "rent": 0,
+            "rent_every": 4,
+            "rent_started_tick": 1
+          }
+        ],
+        "jobs": [
+          {
+            "job_id": "net_mending",
+            "employer_id": "benedita",
+            "employee_id": "davi",
+            "wage": 12,
+            "pay_every": 4,
+            "started_tick": 1,
+            "ended_tick": null,
+            "status": "active"
+          }
+        ]
+      },
+      "event": {
+        "tick": 15,
+        "id": "benedita_dies",
+        "kind": "family.death",
+        "agent": "benedita"
+      },
+      "expect": {
+        "state": {
+          "people": [
+            {
+              "agent": "benedita",
+              "age": 79,
+              "born_tick": null,
+              "died_tick": 15
+            },
+            {
+              "agent": "davi",
+              "age": 39,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "iara",
+              "age": 0,
+              "born_tick": 10,
+              "died_tick": null
+            },
+            {
+              "agent": "noemi",
+              "age": 53,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "rosa",
+              "age": 37,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "tomas",
+              "age": 71,
+              "born_tick": null,
+              "died_tick": null
+            }
+          ],
+          "partners": [
+            {
+              "a": "davi",
+              "b": "rosa",
+              "since": 0
+            }
+          ],
+          "kin": [
+            {
+              "parent": "benedita",
+              "child": "rosa"
+            },
+            {
+              "parent": "davi",
+              "child": "iara"
+            },
+            {
+              "parent": "rosa",
+              "child": "iara"
+            }
+          ],
+          "households": [
+            {
+              "id": "casa_benedita",
+              "members": [
+                "tomas"
+              ],
+              "paid": 14,
+              "shortfall": 0
+            },
+            {
+              "id": "casa_rosa",
+              "members": [
+                "davi",
+                "iara",
+                "rosa"
+              ],
+              "paid": 39,
+              "shortfall": 0
+            },
+            {
+              "id": "quarto_tomas",
+              "members": [],
+              "paid": 8,
+              "shortfall": 0
+            }
+          ],
+          "births": 1,
+          "deaths": 1,
+          "estates": [
+            {
+              "agent": "benedita",
+              "tick": 15,
+              "estate": 354,
+              "debts": [
+                {
+                  "loan_id": "loan_mare",
+                  "lender": "noemi",
+                  "paid": 120,
+                  "status": "settled"
+                }
+              ],
+              "forgiven": [
+                "loan_net"
+              ],
+              "heirs": [
+                {
+                  "agent": "tomas",
+                  "amount": 117
+                },
+                {
+                  "agent": "rosa",
+                  "amount": 117
+                }
+              ],
+              "properties": [
+                {
+                  "property_id": "casa_mare",
+                  "to": "tomas"
+                }
+              ],
+              "vacated": [
+                "shed"
+              ],
+              "unclaimed": 0
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "benedita_dies_estate",
+            "kind": "family.estate",
+            "tick": 15,
+            "agent": "benedita",
+            "estate": 354,
+            "debts": [
+              {
+                "loan_id": "loan_mare",
+                "lender": "noemi",
+                "paid": 120,
+                "status": "settled"
+              }
+            ],
+            "forgiven": [
+              "loan_net"
+            ],
+            "heirs": [
+              {
+                "agent": "tomas",
+                "amount": 117
+              },
+              {
+                "agent": "rosa",
+                "amount": 117
+              }
+            ],
+            "properties": [
+              {
+                "property_id": "casa_mare",
+                "to": "tomas"
+              }
+            ],
+            "vacated": [
+              "shed"
+            ],
+            "unclaimed": 0,
+            "visible_to": [
+              "rosa",
+              "tomas"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "transfer",
+            "from": "benedita",
+            "to": "noemi",
+            "amount": 120,
+            "up_to": true,
+            "event_id": "benedita_dies_debt_0"
+          },
+          {
+            "type": "loan_close",
+            "loan_id": "loan_mare",
+            "status": "settled"
+          },
+          {
+            "type": "loan_close",
+            "loan_id": "loan_net",
+            "status": "cancelled"
+          },
+          {
+            "type": "property_tenant",
+            "property_id": "shed",
+            "tenant": null
+          },
+          {
+            "type": "property_owner",
+            "property_id": "casa_mare",
+            "owner": "tomas"
+          },
+          {
+            "type": "transfer",
+            "from": "benedita",
+            "to": "tomas",
+            "amount": 117,
+            "up_to": true,
+            "event_id": "benedita_dies_heir_0"
+          },
+          {
+            "type": "transfer",
+            "from": "benedita",
+            "to": "rosa",
+            "amount": 117,
+            "up_to": true,
+            "event_id": "benedita_dies_heir_1"
+          },
+          {
+            "type": "activity",
+            "agent": "benedita",
+            "active": false
+          },
+          {
+            "type": "memory",
+            "agent": "davi",
+            "memory_id": "benedita_dies_davi",
+            "kind": "episodic",
+            "text": "benedita died.",
+            "source": "direct",
+            "evidence": [
+              "benedita_dies"
+            ],
+            "importance": 400,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "iara",
+            "memory_id": "benedita_dies_iara",
+            "kind": "episodic",
+            "text": "benedita died.",
+            "source": "direct",
+            "evidence": [
+              "benedita_dies"
+            ],
+            "importance": 400,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "noemi",
+            "memory_id": "benedita_dies_noemi",
+            "kind": "episodic",
+            "text": "benedita died.",
+            "source": "direct",
+            "evidence": [
+              "benedita_dies"
+            ],
+            "importance": 400,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "rosa",
+            "memory_id": "benedita_dies_rosa",
+            "kind": "emotional",
+            "text": "benedita, my parent, died. I inherit 117 units.",
+            "source": "direct",
+            "evidence": [
+              "benedita_dies"
+            ],
+            "importance": 900,
+            "affect": 900,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "rosa",
+            "appraisal": "grief",
+            "intensity": 800,
+            "source_memory_id": "benedita_dies_rosa"
+          },
+          {
+            "type": "memory",
+            "agent": "tomas",
+            "memory_id": "benedita_dies_tomas",
+            "kind": "emotional",
+            "text": "benedita, my partner, died. I inherit 117 units. I inherit casa_mare.",
+            "source": "direct",
+            "evidence": [
+              "benedita_dies"
+            ],
+            "importance": 900,
+            "affect": 900,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "tomas",
+            "appraisal": "grief",
+            "intensity": 900,
+            "source_memory_id": "benedita_dies_tomas"
+          },
+          {
+            "type": "belief",
+            "agent": "tomas",
+            "subject": "casa_mare",
+            "predicate": "owner",
+            "value": "tomas",
+            "confidence": 1000,
+            "evidence_memory_id": "benedita_dies_tomas"
+          }
+        ]
+      }
+    },
+    {
+      "name": "scripted death settles the estate (single)",
+      "state": {
+        "people": [
+          {
+            "agent": "benedita",
+            "age": 79,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "davi",
+            "age": 39,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "iara",
+            "age": 0,
+            "born_tick": 10,
+            "died_tick": null
+          },
+          {
+            "agent": "noemi",
+            "age": 53,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "rosa",
+            "age": 37,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "tomas",
+            "age": 71,
+            "born_tick": null,
+            "died_tick": null
+          }
+        ],
+        "partners": [
+          {
+            "a": "davi",
+            "b": "rosa",
+            "since": 0
+          }
+        ],
+        "kin": [
+          {
+            "parent": "benedita",
+            "child": "rosa"
+          },
+          {
+            "parent": "davi",
+            "child": "iara"
+          },
+          {
+            "parent": "rosa",
+            "child": "iara"
+          }
+        ],
+        "households": [
+          {
+            "id": "casa_benedita",
+            "members": [
+              "benedita"
+            ],
+            "paid": 14,
+            "shortfall": 0
+          },
+          {
+            "id": "casa_rosa",
+            "members": [
+              "davi",
+              "iara",
+              "rosa"
+            ],
+            "paid": 39,
+            "shortfall": 0
+          },
+          {
+            "id": "quarto_tomas",
+            "members": [
+              "tomas"
+            ],
+            "paid": 8,
+            "shortfall": 0
+          }
+        ],
+        "births": 1,
+        "deaths": 0,
+        "estates": []
+      },
+      "ctx": {
+        "tick": 15,
+        "ticks_per_day": 4,
+        "seed": 13,
+        "agents": [
+          {
+            "agent_id": "benedita",
+            "balance": 354,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 150,
+            "active": true
+          },
+          {
+            "agent_id": "iara",
+            "balance": 0,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 120,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 6,
+            "active": true
+          }
+        ],
+        "loans": [
+          {
+            "loan_id": "loan_mare",
+            "lender_id": "noemi",
+            "borrower_id": "benedita",
+            "amount": 120,
+            "due_tick": 20,
+            "lent_tick": 2,
+            "overdue": false
+          },
+          {
+            "loan_id": "loan_net",
+            "lender_id": "benedita",
+            "borrower_id": "davi",
+            "amount": 30,
+            "due_tick": 22,
+            "lent_tick": 3,
+            "overdue": false
+          }
+        ],
+        "properties": [
+          {
+            "property_id": "casa_mare",
+            "title": "Casa da maré",
+            "owner_id": "benedita",
+            "tenant_id": "rosa",
+            "rent": 10,
+            "rent_every": 4,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "shed",
+            "title": "Galpão",
+            "owner_id": "noemi",
+            "tenant_id": "benedita",
+            "rent": 0,
+            "rent_every": 4,
+            "rent_started_tick": 1
+          }
+        ],
+        "jobs": [
+          {
+            "job_id": "net_mending",
+            "employer_id": "benedita",
+            "employee_id": "davi",
+            "wage": 12,
+            "pay_every": 4,
+            "started_tick": 1,
+            "ended_tick": null,
+            "status": "active"
+          }
+        ]
+      },
+      "event": {
+        "tick": 15,
+        "id": "benedita_dies",
+        "kind": "family.death",
+        "agent": "benedita",
+        "visible_to": [
+          "benedita",
+          "rosa",
+          "noemi"
+        ]
+      },
+      "expect": {
+        "state": {
+          "people": [
+            {
+              "agent": "benedita",
+              "age": 79,
+              "born_tick": null,
+              "died_tick": 15
+            },
+            {
+              "agent": "davi",
+              "age": 39,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "iara",
+              "age": 0,
+              "born_tick": 10,
+              "died_tick": null
+            },
+            {
+              "agent": "noemi",
+              "age": 53,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "rosa",
+              "age": 37,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "tomas",
+              "age": 71,
+              "born_tick": null,
+              "died_tick": null
+            }
+          ],
+          "partners": [
+            {
+              "a": "davi",
+              "b": "rosa",
+              "since": 0
+            }
+          ],
+          "kin": [
+            {
+              "parent": "benedita",
+              "child": "rosa"
+            },
+            {
+              "parent": "davi",
+              "child": "iara"
+            },
+            {
+              "parent": "rosa",
+              "child": "iara"
+            }
+          ],
+          "households": [
+            {
+              "id": "casa_benedita",
+              "members": [],
+              "paid": 14,
+              "shortfall": 0
+            },
+            {
+              "id": "casa_rosa",
+              "members": [
+                "davi",
+                "iara",
+                "rosa"
+              ],
+              "paid": 39,
+              "shortfall": 0
+            },
+            {
+              "id": "quarto_tomas",
+              "members": [
+                "tomas"
+              ],
+              "paid": 8,
+              "shortfall": 0
+            }
+          ],
+          "births": 1,
+          "deaths": 1,
+          "estates": [
+            {
+              "agent": "benedita",
+              "tick": 15,
+              "estate": 354,
+              "debts": [
+                {
+                  "loan_id": "loan_mare",
+                  "lender": "noemi",
+                  "paid": 120,
+                  "status": "settled"
+                }
+              ],
+              "forgiven": [
+                "loan_net"
+              ],
+              "heirs": [
+                {
+                  "agent": "rosa",
+                  "amount": 234
+                }
+              ],
+              "properties": [
+                {
+                  "property_id": "casa_mare",
+                  "to": "rosa"
+                }
+              ],
+              "vacated": [
+                "shed"
+              ],
+              "unclaimed": 0
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "benedita_dies_estate",
+            "kind": "family.estate",
+            "tick": 15,
+            "agent": "benedita",
+            "estate": 354,
+            "debts": [
+              {
+                "loan_id": "loan_mare",
+                "lender": "noemi",
+                "paid": 120,
+                "status": "settled"
+              }
+            ],
+            "forgiven": [
+              "loan_net"
+            ],
+            "heirs": [
+              {
+                "agent": "rosa",
+                "amount": 234
+              }
+            ],
+            "properties": [
+              {
+                "property_id": "casa_mare",
+                "to": "rosa"
+              }
+            ],
+            "vacated": [
+              "shed"
+            ],
+            "unclaimed": 0,
+            "visible_to": [
+              "rosa"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "transfer",
+            "from": "benedita",
+            "to": "noemi",
+            "amount": 120,
+            "up_to": true,
+            "event_id": "benedita_dies_debt_0"
+          },
+          {
+            "type": "loan_close",
+            "loan_id": "loan_mare",
+            "status": "settled"
+          },
+          {
+            "type": "loan_close",
+            "loan_id": "loan_net",
+            "status": "cancelled"
+          },
+          {
+            "type": "property_tenant",
+            "property_id": "shed",
+            "tenant": null
+          },
+          {
+            "type": "property_owner",
+            "property_id": "casa_mare",
+            "owner": "rosa"
+          },
+          {
+            "type": "transfer",
+            "from": "benedita",
+            "to": "rosa",
+            "amount": 234,
+            "up_to": true,
+            "event_id": "benedita_dies_heir_0"
+          },
+          {
+            "type": "activity",
+            "agent": "benedita",
+            "active": false
+          },
+          {
+            "type": "memory",
+            "agent": "noemi",
+            "memory_id": "benedita_dies_noemi",
+            "kind": "episodic",
+            "text": "benedita died.",
+            "source": "direct",
+            "evidence": [
+              "benedita_dies"
+            ],
+            "importance": 400,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "rosa",
+            "memory_id": "benedita_dies_rosa",
+            "kind": "emotional",
+            "text": "benedita, my parent, died. I inherit 234 units. I inherit casa_mare.",
+            "source": "direct",
+            "evidence": [
+              "benedita_dies"
+            ],
+            "importance": 900,
+            "affect": 900,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "rosa",
+            "appraisal": "grief",
+            "intensity": 800,
+            "source_memory_id": "benedita_dies_rosa"
+          },
+          {
+            "type": "belief",
+            "agent": "rosa",
+            "subject": "casa_mare",
+            "predicate": "owner",
+            "value": "rosa",
+            "confidence": 1000,
+            "evidence_memory_id": "benedita_dies_rosa"
+          }
+        ]
+      }
+    },
+    {
+      "name": "death with short estate pays part and cancels",
+      "state": {
+        "people": [
+          {
+            "agent": "benedita",
+            "age": 79,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "davi",
+            "age": 39,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "iara",
+            "age": 0,
+            "born_tick": 10,
+            "died_tick": null
+          },
+          {
+            "agent": "noemi",
+            "age": 53,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "rosa",
+            "age": 37,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "tomas",
+            "age": 71,
+            "born_tick": null,
+            "died_tick": null
+          }
+        ],
+        "partners": [
+          {
+            "a": "davi",
+            "b": "rosa",
+            "since": 0
+          }
+        ],
+        "kin": [
+          {
+            "parent": "benedita",
+            "child": "rosa"
+          },
+          {
+            "parent": "davi",
+            "child": "iara"
+          },
+          {
+            "parent": "rosa",
+            "child": "iara"
+          }
+        ],
+        "households": [
+          {
+            "id": "casa_benedita",
+            "members": [
+              "benedita"
+            ],
+            "paid": 14,
+            "shortfall": 0
+          },
+          {
+            "id": "casa_rosa",
+            "members": [
+              "davi",
+              "iara",
+              "rosa"
+            ],
+            "paid": 39,
+            "shortfall": 0
+          },
+          {
+            "id": "quarto_tomas",
+            "members": [
+              "tomas"
+            ],
+            "paid": 8,
+            "shortfall": 0
+          }
+        ],
+        "births": 1,
+        "deaths": 0,
+        "estates": []
+      },
+      "ctx": {
+        "tick": 15,
+        "ticks_per_day": 4,
+        "seed": 13,
+        "agents": [
+          {
+            "agent_id": "benedita",
+            "balance": 50,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 150,
+            "active": true
+          },
+          {
+            "agent_id": "iara",
+            "balance": 0,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 120,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 6,
+            "active": true
+          }
+        ],
+        "loans": [
+          {
+            "loan_id": "loan_mare",
+            "lender_id": "noemi",
+            "borrower_id": "benedita",
+            "amount": 120,
+            "due_tick": 20,
+            "lent_tick": 2,
+            "overdue": false
+          },
+          {
+            "loan_id": "loan_net",
+            "lender_id": "benedita",
+            "borrower_id": "davi",
+            "amount": 30,
+            "due_tick": 22,
+            "lent_tick": 3,
+            "overdue": false
+          }
+        ],
+        "properties": [
+          {
+            "property_id": "casa_mare",
+            "title": "Casa da maré",
+            "owner_id": "benedita",
+            "tenant_id": "rosa",
+            "rent": 10,
+            "rent_every": 4,
+            "rent_started_tick": 1
+          },
+          {
+            "property_id": "shed",
+            "title": "Galpão",
+            "owner_id": "noemi",
+            "tenant_id": "benedita",
+            "rent": 0,
+            "rent_every": 4,
+            "rent_started_tick": 1
+          }
+        ]
+      },
+      "event": {
+        "tick": 15,
+        "id": "d",
+        "kind": "family.death",
+        "agent": "benedita"
+      },
+      "expect": {
+        "state": {
+          "people": [
+            {
+              "agent": "benedita",
+              "age": 79,
+              "born_tick": null,
+              "died_tick": 15
+            },
+            {
+              "agent": "davi",
+              "age": 39,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "iara",
+              "age": 0,
+              "born_tick": 10,
+              "died_tick": null
+            },
+            {
+              "agent": "noemi",
+              "age": 53,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "rosa",
+              "age": 37,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "tomas",
+              "age": 71,
+              "born_tick": null,
+              "died_tick": null
+            }
+          ],
+          "partners": [
+            {
+              "a": "davi",
+              "b": "rosa",
+              "since": 0
+            }
+          ],
+          "kin": [
+            {
+              "parent": "benedita",
+              "child": "rosa"
+            },
+            {
+              "parent": "davi",
+              "child": "iara"
+            },
+            {
+              "parent": "rosa",
+              "child": "iara"
+            }
+          ],
+          "households": [
+            {
+              "id": "casa_benedita",
+              "members": [],
+              "paid": 14,
+              "shortfall": 0
+            },
+            {
+              "id": "casa_rosa",
+              "members": [
+                "davi",
+                "iara",
+                "rosa"
+              ],
+              "paid": 39,
+              "shortfall": 0
+            },
+            {
+              "id": "quarto_tomas",
+              "members": [
+                "tomas"
+              ],
+              "paid": 8,
+              "shortfall": 0
+            }
+          ],
+          "births": 1,
+          "deaths": 1,
+          "estates": [
+            {
+              "agent": "benedita",
+              "tick": 15,
+              "estate": 50,
+              "debts": [
+                {
+                  "loan_id": "loan_mare",
+                  "lender": "noemi",
+                  "paid": 50,
+                  "status": "cancelled"
+                }
+              ],
+              "forgiven": [
+                "loan_net"
+              ],
+              "heirs": [
+                {
+                  "agent": "rosa",
+                  "amount": 0
+                }
+              ],
+              "properties": [
+                {
+                  "property_id": "casa_mare",
+                  "to": "rosa"
+                }
+              ],
+              "vacated": [
+                "shed"
+              ],
+              "unclaimed": 0
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "d_estate",
+            "kind": "family.estate",
+            "tick": 15,
+            "agent": "benedita",
+            "estate": 50,
+            "debts": [
+              {
+                "loan_id": "loan_mare",
+                "lender": "noemi",
+                "paid": 50,
+                "status": "cancelled"
+              }
+            ],
+            "forgiven": [
+              "loan_net"
+            ],
+            "heirs": [
+              {
+                "agent": "rosa",
+                "amount": 0
+              }
+            ],
+            "properties": [
+              {
+                "property_id": "casa_mare",
+                "to": "rosa"
+              }
+            ],
+            "vacated": [
+              "shed"
+            ],
+            "unclaimed": 0,
+            "visible_to": [
+              "rosa"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "transfer",
+            "from": "benedita",
+            "to": "noemi",
+            "amount": 50,
+            "up_to": true,
+            "event_id": "d_debt_0"
+          },
+          {
+            "type": "loan_close",
+            "loan_id": "loan_mare",
+            "status": "cancelled"
+          },
+          {
+            "type": "loan_close",
+            "loan_id": "loan_net",
+            "status": "cancelled"
+          },
+          {
+            "type": "property_tenant",
+            "property_id": "shed",
+            "tenant": null
+          },
+          {
+            "type": "property_owner",
+            "property_id": "casa_mare",
+            "owner": "rosa"
+          },
+          {
+            "type": "activity",
+            "agent": "benedita",
+            "active": false
+          },
+          {
+            "type": "memory",
+            "agent": "davi",
+            "memory_id": "d_davi",
+            "kind": "episodic",
+            "text": "benedita died.",
+            "source": "direct",
+            "evidence": [
+              "d"
+            ],
+            "importance": 400,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "iara",
+            "memory_id": "d_iara",
+            "kind": "episodic",
+            "text": "benedita died.",
+            "source": "direct",
+            "evidence": [
+              "d"
+            ],
+            "importance": 400,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "noemi",
+            "memory_id": "d_noemi",
+            "kind": "episodic",
+            "text": "benedita died.",
+            "source": "direct",
+            "evidence": [
+              "d"
+            ],
+            "importance": 400,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "rosa",
+            "memory_id": "d_rosa",
+            "kind": "emotional",
+            "text": "benedita, my parent, died. I inherit casa_mare.",
+            "source": "direct",
+            "evidence": [
+              "d"
+            ],
+            "importance": 900,
+            "affect": 900,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "rosa",
+            "appraisal": "grief",
+            "intensity": 800,
+            "source_memory_id": "d_rosa"
+          },
+          {
+            "type": "belief",
+            "agent": "rosa",
+            "subject": "casa_mare",
+            "predicate": "owner",
+            "value": "rosa",
+            "confidence": 1000,
+            "evidence_memory_id": "d_rosa"
+          },
+          {
+            "type": "memory",
+            "agent": "tomas",
+            "memory_id": "d_tomas",
+            "kind": "episodic",
+            "text": "benedita died.",
+            "source": "direct",
+            "evidence": [
+              "d"
+            ],
+            "importance": 400,
+            "affect": 300,
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "death without heirs leaves estate unclaimed",
+      "state": {
+        "people": [
+          {
+            "agent": "benedita",
+            "age": 79,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "davi",
+            "age": 39,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "iara",
+            "age": 0,
+            "born_tick": 10,
+            "died_tick": null
+          },
+          {
+            "agent": "noemi",
+            "age": 53,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "rosa",
+            "age": 37,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "tomas",
+            "age": 71,
+            "born_tick": null,
+            "died_tick": null
+          }
+        ],
+        "partners": [
+          {
+            "a": "davi",
+            "b": "rosa",
+            "since": 0
+          }
+        ],
+        "kin": [
+          {
+            "parent": "benedita",
+            "child": "rosa"
+          },
+          {
+            "parent": "davi",
+            "child": "iara"
+          },
+          {
+            "parent": "rosa",
+            "child": "iara"
+          }
+        ],
+        "households": [
+          {
+            "id": "casa_benedita",
+            "members": [
+              "benedita"
+            ],
+            "paid": 14,
+            "shortfall": 0
+          },
+          {
+            "id": "casa_rosa",
+            "members": [
+              "davi",
+              "iara",
+              "rosa"
+            ],
+            "paid": 39,
+            "shortfall": 0
+          },
+          {
+            "id": "quarto_tomas",
+            "members": [
+              "tomas"
+            ],
+            "paid": 8,
+            "shortfall": 0
+          }
+        ],
+        "births": 1,
+        "deaths": 0,
+        "estates": []
+      },
+      "ctx": {
+        "tick": 15,
+        "ticks_per_day": 4,
+        "seed": 13,
+        "agents": [
+          {
+            "agent_id": "benedita",
+            "balance": 354,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 150,
+            "active": true
+          },
+          {
+            "agent_id": "iara",
+            "balance": 0,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 120,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 6,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 15,
+        "id": "d",
+        "kind": "family.death",
+        "agent": "noemi"
+      },
+      "expect": {
+        "state": {
+          "people": [
+            {
+              "agent": "benedita",
+              "age": 79,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "davi",
+              "age": 39,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "iara",
+              "age": 0,
+              "born_tick": 10,
+              "died_tick": null
+            },
+            {
+              "agent": "noemi",
+              "age": 53,
+              "born_tick": null,
+              "died_tick": 15
+            },
+            {
+              "agent": "rosa",
+              "age": 37,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "tomas",
+              "age": 71,
+              "born_tick": null,
+              "died_tick": null
+            }
+          ],
+          "partners": [
+            {
+              "a": "davi",
+              "b": "rosa",
+              "since": 0
+            }
+          ],
+          "kin": [
+            {
+              "parent": "benedita",
+              "child": "rosa"
+            },
+            {
+              "parent": "davi",
+              "child": "iara"
+            },
+            {
+              "parent": "rosa",
+              "child": "iara"
+            }
+          ],
+          "households": [
+            {
+              "id": "casa_benedita",
+              "members": [
+                "benedita"
+              ],
+              "paid": 14,
+              "shortfall": 0
+            },
+            {
+              "id": "casa_rosa",
+              "members": [
+                "davi",
+                "iara",
+                "rosa"
+              ],
+              "paid": 39,
+              "shortfall": 0
+            },
+            {
+              "id": "quarto_tomas",
+              "members": [
+                "tomas"
+              ],
+              "paid": 8,
+              "shortfall": 0
+            }
+          ],
+          "births": 1,
+          "deaths": 1,
+          "estates": [
+            {
+              "agent": "noemi",
+              "tick": 15,
+              "estate": 450,
+              "debts": [],
+              "forgiven": [],
+              "heirs": [],
+              "properties": [],
+              "vacated": [],
+              "unclaimed": 450
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "d_estate",
+            "kind": "family.estate",
+            "tick": 15,
+            "agent": "noemi",
+            "estate": 450,
+            "debts": [],
+            "forgiven": [],
+            "heirs": [],
+            "properties": [],
+            "vacated": [],
+            "unclaimed": 450
+          }
+        ],
+        "effects": [
+          {
+            "type": "activity",
+            "agent": "noemi",
+            "active": false
+          },
+          {
+            "type": "memory",
+            "agent": "benedita",
+            "memory_id": "d_benedita",
+            "kind": "episodic",
+            "text": "noemi died.",
+            "source": "direct",
+            "evidence": [
+              "d"
+            ],
+            "importance": 400,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "davi",
+            "memory_id": "d_davi",
+            "kind": "episodic",
+            "text": "noemi died.",
+            "source": "direct",
+            "evidence": [
+              "d"
+            ],
+            "importance": 400,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "iara",
+            "memory_id": "d_iara",
+            "kind": "episodic",
+            "text": "noemi died.",
+            "source": "direct",
+            "evidence": [
+              "d"
+            ],
+            "importance": 400,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "rosa",
+            "memory_id": "d_rosa",
+            "kind": "episodic",
+            "text": "noemi died.",
+            "source": "direct",
+            "evidence": [
+              "d"
+            ],
+            "importance": 400,
+            "affect": 300,
+            "pinned": false
+          },
+          {
+            "type": "memory",
+            "agent": "tomas",
+            "memory_id": "d_tomas",
+            "kind": "episodic",
+            "text": "noemi died.",
+            "source": "direct",
+            "evidence": [
+              "d"
+            ],
+            "importance": 400,
+            "affect": 300,
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "death of inactive fails",
+      "state": {
+        "people": [
+          {
+            "agent": "benedita",
+            "age": 79,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "davi",
+            "age": 39,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "iara",
+            "age": 0,
+            "born_tick": 10,
+            "died_tick": null
+          },
+          {
+            "agent": "noemi",
+            "age": 53,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "rosa",
+            "age": 37,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "tomas",
+            "age": 71,
+            "born_tick": null,
+            "died_tick": null
+          }
+        ],
+        "partners": [
+          {
+            "a": "davi",
+            "b": "rosa",
+            "since": 0
+          }
+        ],
+        "kin": [
+          {
+            "parent": "benedita",
+            "child": "rosa"
+          },
+          {
+            "parent": "davi",
+            "child": "iara"
+          },
+          {
+            "parent": "rosa",
+            "child": "iara"
+          }
+        ],
+        "households": [
+          {
+            "id": "casa_benedita",
+            "members": [
+              "benedita"
+            ],
+            "paid": 14,
+            "shortfall": 0
+          },
+          {
+            "id": "casa_rosa",
+            "members": [
+              "davi",
+              "iara",
+              "rosa"
+            ],
+            "paid": 39,
+            "shortfall": 0
+          },
+          {
+            "id": "quarto_tomas",
+            "members": [
+              "tomas"
+            ],
+            "paid": 8,
+            "shortfall": 0
+          }
+        ],
+        "births": 1,
+        "deaths": 0,
+        "estates": []
+      },
+      "ctx": {
+        "tick": 15,
+        "ticks_per_day": 4,
+        "seed": 13,
+        "agents": [
+          {
+            "agent_id": "benedita",
+            "balance": 354,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 150,
+            "active": true
+          },
+          {
+            "agent_id": "iara",
+            "balance": 0,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 120,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 6,
+            "active": true
+          }
+        ]
+      },
+      "event": {
+        "tick": 15,
+        "id": "d",
+        "kind": "family.death",
+        "agent": "iara"
+      },
+      "error": true
+    },
+    {
+      "name": "step off-year only expenses",
+      "state": {
+        "people": [
+          {
+            "agent": "benedita",
+            "age": 79,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "davi",
+            "age": 39,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "iara",
+            "age": 0,
+            "born_tick": 10,
+            "died_tick": null
+          },
+          {
+            "agent": "noemi",
+            "age": 53,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "rosa",
+            "age": 37,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "tomas",
+            "age": 71,
+            "born_tick": null,
+            "died_tick": null
+          }
+        ],
+        "partners": [
+          {
+            "a": "benedita",
+            "b": "tomas",
+            "since": 6
+          },
+          {
+            "a": "davi",
+            "b": "rosa",
+            "since": 0
+          }
+        ],
+        "kin": [
+          {
+            "parent": "benedita",
+            "child": "rosa"
+          },
+          {
+            "parent": "davi",
+            "child": "iara"
+          },
+          {
+            "parent": "rosa",
+            "child": "iara"
+          }
+        ],
+        "households": [
+          {
+            "id": "casa_benedita",
+            "members": [
+              "benedita",
+              "tomas"
+            ],
+            "paid": 14,
+            "shortfall": 0
+          },
+          {
+            "id": "casa_rosa",
+            "members": [
+              "davi",
+              "iara",
+              "rosa"
+            ],
+            "paid": 39,
+            "shortfall": 0
+          },
+          {
+            "id": "quarto_tomas",
+            "members": [],
+            "paid": 8,
+            "shortfall": 0
+          }
+        ],
+        "births": 1,
+        "deaths": 0,
+        "estates": []
+      },
+      "ctx": {
+        "tick": 14,
+        "ticks_per_day": 4,
+        "seed": 13,
+        "agents": [
+          {
+            "agent_id": "benedita",
+            "balance": 354,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 150,
+            "active": true
+          },
+          {
+            "agent_id": "iara",
+            "balance": 0,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 120,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 6,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "people": [
+            {
+              "agent": "benedita",
+              "age": 79,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "davi",
+              "age": 39,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "iara",
+              "age": 0,
+              "born_tick": 10,
+              "died_tick": null
+            },
+            {
+              "agent": "noemi",
+              "age": 53,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "rosa",
+              "age": 37,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "tomas",
+              "age": 71,
+              "born_tick": null,
+              "died_tick": null
+            }
+          ],
+          "partners": [
+            {
+              "a": "benedita",
+              "b": "tomas",
+              "since": 6
+            },
+            {
+              "a": "davi",
+              "b": "rosa",
+              "since": 0
+            }
+          ],
+          "kin": [
+            {
+              "parent": "benedita",
+              "child": "rosa"
+            },
+            {
+              "parent": "davi",
+              "child": "iara"
+            },
+            {
+              "parent": "rosa",
+              "child": "iara"
+            }
+          ],
+          "households": [
+            {
+              "id": "casa_benedita",
+              "members": [
+                "benedita",
+                "tomas"
+              ],
+              "paid": 14,
+              "shortfall": 0
+            },
+            {
+              "id": "casa_rosa",
+              "members": [
+                "davi",
+                "iara",
+                "rosa"
+              ],
+              "paid": 39,
+              "shortfall": 0
+            },
+            {
+              "id": "quarto_tomas",
+              "members": [],
+              "paid": 8,
+              "shortfall": 0
+            }
+          ],
+          "births": 1,
+          "deaths": 0,
+          "estates": []
+        },
+        "events": [],
+        "effects": []
+      }
+    },
+    {
+      "name": "step aging without deaths",
+      "state": null,
+      "ctx": {
+        "tick": 4,
+        "ticks_per_day": 4,
+        "seed": 13,
+        "agents": [
+          {
+            "agent_id": "benedita",
+            "balance": 354,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 150,
+            "active": true
+          },
+          {
+            "agent_id": "iara",
+            "balance": 0,
+            "active": false
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 120,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 6,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "people": [
+            {
+              "agent": "benedita",
+              "age": 77,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "davi",
+              "age": 37,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "noemi",
+              "age": 51,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "rosa",
+              "age": 35,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "tomas",
+              "age": 69,
+              "born_tick": null,
+              "died_tick": null
+            }
+          ],
+          "partners": [
+            {
+              "a": "davi",
+              "b": "rosa",
+              "since": 0
+            }
+          ],
+          "kin": [
+            {
+              "parent": "benedita",
+              "child": "rosa"
+            }
+          ],
+          "households": [
+            {
+              "id": "casa_benedita",
+              "members": [
+                "benedita"
+              ],
+              "paid": 6,
+              "shortfall": 0
+            },
+            {
+              "id": "casa_rosa",
+              "members": [
+                "davi",
+                "rosa"
+              ],
+              "paid": 12,
+              "shortfall": 0
+            },
+            {
+              "id": "quarto_tomas",
+              "members": [
+                "tomas"
+              ],
+              "paid": 6,
+              "shortfall": 2
+            }
+          ],
+          "births": 0,
+          "deaths": 0,
+          "estates": []
+        },
+        "events": [
+          {
+            "id": "family_shortfall_quarto_tomas_4",
+            "kind": "family.shortfall",
+            "tick": 4,
+            "household": "quarto_tomas",
+            "cost": 8,
+            "paid": 6,
+            "shortfall": 2,
+            "visible_to": [
+              "tomas"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "transfer",
+            "from": "benedita",
+            "to": "noemi",
+            "amount": 6,
+            "up_to": true,
+            "event_id": "family_expense_casa_benedita_benedita_4"
+          },
+          {
+            "type": "transfer",
+            "from": "davi",
+            "to": "noemi",
+            "amount": 6,
+            "up_to": true,
+            "event_id": "family_expense_casa_rosa_davi_4"
+          },
+          {
+            "type": "transfer",
+            "from": "rosa",
+            "to": "noemi",
+            "amount": 6,
+            "up_to": true,
+            "event_id": "family_expense_casa_rosa_rosa_4"
+          },
+          {
+            "type": "transfer",
+            "from": "tomas",
+            "to": "noemi",
+            "amount": 6,
+            "up_to": true,
+            "event_id": "family_expense_quarto_tomas_tomas_4"
+          },
+          {
+            "type": "perception",
+            "agent": "tomas",
+            "event_id": "family_shortfall_quarto_tomas_4",
+            "source": "direct",
+            "speaker": null,
+            "text": "Household quarto_tomas could not cover 2 of 8 in expenses."
+          },
+          {
+            "type": "memory",
+            "agent": "tomas",
+            "memory_id": "family_shortfall_quarto_tomas_4_tomas",
+            "kind": "episodic",
+            "text": "Household quarto_tomas could not cover 2 of 8 in expenses.",
+            "source": "direct",
+            "evidence": [
+              "family_shortfall_quarto_tomas_4"
+            ],
+            "importance": 500,
+            "affect": 600,
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "step natural death and expenses (married)",
+      "state": {
+        "people": [
+          {
+            "agent": "benedita",
+            "age": 79,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "davi",
+            "age": 39,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "iara",
+            "age": 0,
+            "born_tick": 10,
+            "died_tick": null
+          },
+          {
+            "agent": "noemi",
+            "age": 53,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "rosa",
+            "age": 37,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "tomas",
+            "age": 71,
+            "born_tick": null,
+            "died_tick": null
+          }
+        ],
+        "partners": [
+          {
+            "a": "benedita",
+            "b": "tomas",
+            "since": 6
+          },
+          {
+            "a": "davi",
+            "b": "rosa",
+            "since": 0
+          }
+        ],
+        "kin": [
+          {
+            "parent": "benedita",
+            "child": "rosa"
+          },
+          {
+            "parent": "davi",
+            "child": "iara"
+          },
+          {
+            "parent": "rosa",
+            "child": "iara"
+          }
+        ],
+        "households": [
+          {
+            "id": "casa_benedita",
+            "members": [
+              "benedita",
+              "tomas"
+            ],
+            "paid": 14,
+            "shortfall": 0
+          },
+          {
+            "id": "casa_rosa",
+            "members": [
+              "davi",
+              "iara",
+              "rosa"
+            ],
+            "paid": 39,
+            "shortfall": 0
+          },
+          {
+            "id": "quarto_tomas",
+            "members": [],
+            "paid": 8,
+            "shortfall": 0
+          }
+        ],
+        "births": 1,
+        "deaths": 0,
+        "estates": []
+      },
+      "ctx": {
+        "tick": 16,
+        "ticks_per_day": 4,
+        "seed": 13,
+        "agents": [
+          {
+            "agent_id": "benedita",
+            "balance": 354,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 150,
+            "active": true
+          },
+          {
+            "agent_id": "iara",
+            "balance": 0,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 120,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 6,
+            "active": true
+          }
+        ],
+        "loans": [
+          {
+            "loan_id": "loan_mare",
+            "lender_id": "noemi",
+            "borrower_id": "benedita",
+            "amount": 120,
+            "due_tick": 20,
+            "lent_tick": 2,
+            "overdue": false
+          }
+        ],
+        "properties": [
+          {
+            "property_id": "casa_mare",
+            "title": "Casa da maré",
+            "owner_id": "benedita",
+            "tenant_id": "rosa",
+            "rent": 10,
+            "rent_every": 4,
+            "rent_started_tick": 1
+          }
+        ],
+        "jobs": [
+          {
+            "job_id": "net_mending",
+            "employer_id": "benedita",
+            "employee_id": "davi",
+            "wage": 12,
+            "pay_every": 4,
+            "started_tick": 1,
+            "ended_tick": null,
+            "status": "active"
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "people": [
+            {
+              "agent": "benedita",
+              "age": 80,
+              "born_tick": null,
+              "died_tick": 16
+            },
+            {
+              "agent": "davi",
+              "age": 40,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "iara",
+              "age": 1,
+              "born_tick": 10,
+              "died_tick": null
+            },
+            {
+              "agent": "noemi",
+              "age": 54,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "rosa",
+              "age": 38,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "tomas",
+              "age": 72,
+              "born_tick": null,
+              "died_tick": null
+            }
+          ],
+          "partners": [
+            {
+              "a": "davi",
+              "b": "rosa",
+              "since": 0
+            }
+          ],
+          "kin": [
+            {
+              "parent": "benedita",
+              "child": "rosa"
+            },
+            {
+              "parent": "davi",
+              "child": "iara"
+            },
+            {
+              "parent": "rosa",
+              "child": "iara"
+            }
+          ],
+          "households": [
+            {
+              "id": "casa_benedita",
+              "members": [
+                "tomas"
+              ],
+              "paid": 20,
+              "shortfall": 0
+            },
+            {
+              "id": "casa_rosa",
+              "members": [
+                "davi",
+                "iara",
+                "rosa"
+              ],
+              "paid": 54,
+              "shortfall": 0
+            },
+            {
+              "id": "quarto_tomas",
+              "members": [],
+              "paid": 8,
+              "shortfall": 0
+            }
+          ],
+          "births": 1,
+          "deaths": 1,
+          "estates": [
+            {
+              "agent": "benedita",
+              "tick": 16,
+              "estate": 354,
+              "debts": [
+                {
+                  "loan_id": "loan_mare",
+                  "lender": "noemi",
+                  "paid": 120,
+                  "status": "settled"
+                }
+              ],
+              "forgiven": [],
+              "heirs": [
+                {
+                  "agent": "tomas",
+                  "amount": 117
+                },
+                {
+                  "agent": "rosa",
+                  "amount": 117
+                }
+              ],
+              "properties": [
+                {
+                  "property_id": "casa_mare",
+                  "to": "tomas"
+                }
+              ],
+              "vacated": [],
+              "unclaimed": 0
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "family_death_benedita_16",
+            "kind": "family.death",
+            "tick": 16,
+            "agent": "benedita",
+            "age": 80,
+            "cause": "age",
+            "visible_to": [
+              "rosa",
+              "tomas"
+            ]
+          },
+          {
+            "id": "family_death_benedita_16_estate",
+            "kind": "family.estate",
+            "tick": 16,
+            "agent": "benedita",
+            "estate": 354,
+            "debts": [
+              {
+                "loan_id": "loan_mare",
+                "lender": "noemi",
+                "paid": 120,
+                "status": "settled"
+              }
+            ],
+            "forgiven": [],
+            "heirs": [
+              {
+                "agent": "tomas",
+                "amount": 117
+              },
+              {
+                "agent": "rosa",
+                "amount": 117
+              }
+            ],
+            "properties": [
+              {
+                "property_id": "casa_mare",
+                "to": "tomas"
+              }
+            ],
+            "vacated": [],
+            "unclaimed": 0,
+            "visible_to": [
+              "rosa",
+              "tomas"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "perception",
+            "agent": "rosa",
+            "event_id": "family_death_benedita_16",
+            "source": "direct",
+            "speaker": null,
+            "text": "benedita died of old age at 80."
+          },
+          {
+            "type": "perception",
+            "agent": "tomas",
+            "event_id": "family_death_benedita_16",
+            "source": "direct",
+            "speaker": null,
+            "text": "benedita died of old age at 80."
+          },
+          {
+            "type": "transfer",
+            "from": "benedita",
+            "to": "noemi",
+            "amount": 120,
+            "up_to": true,
+            "event_id": "family_death_benedita_16_debt_0"
+          },
+          {
+            "type": "loan_close",
+            "loan_id": "loan_mare",
+            "status": "settled"
+          },
+          {
+            "type": "property_owner",
+            "property_id": "casa_mare",
+            "owner": "tomas"
+          },
+          {
+            "type": "transfer",
+            "from": "benedita",
+            "to": "tomas",
+            "amount": 117,
+            "up_to": true,
+            "event_id": "family_death_benedita_16_heir_0"
+          },
+          {
+            "type": "transfer",
+            "from": "benedita",
+            "to": "rosa",
+            "amount": 117,
+            "up_to": true,
+            "event_id": "family_death_benedita_16_heir_1"
+          },
+          {
+            "type": "activity",
+            "agent": "benedita",
+            "active": false
+          },
+          {
+            "type": "memory",
+            "agent": "rosa",
+            "memory_id": "family_death_benedita_16_rosa",
+            "kind": "emotional",
+            "text": "benedita, my parent, died. I inherit 117 units.",
+            "source": "direct",
+            "evidence": [
+              "family_death_benedita_16"
+            ],
+            "importance": 900,
+            "affect": 900,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "rosa",
+            "appraisal": "grief",
+            "intensity": 800,
+            "source_memory_id": "family_death_benedita_16_rosa"
+          },
+          {
+            "type": "memory",
+            "agent": "tomas",
+            "memory_id": "family_death_benedita_16_tomas",
+            "kind": "emotional",
+            "text": "benedita, my partner, died. I inherit 117 units. I inherit casa_mare.",
+            "source": "direct",
+            "evidence": [
+              "family_death_benedita_16"
+            ],
+            "importance": 900,
+            "affect": 900,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "tomas",
+            "appraisal": "grief",
+            "intensity": 900,
+            "source_memory_id": "family_death_benedita_16_tomas"
+          },
+          {
+            "type": "belief",
+            "agent": "tomas",
+            "subject": "casa_mare",
+            "predicate": "owner",
+            "value": "tomas",
+            "confidence": 1000,
+            "evidence_memory_id": "family_death_benedita_16_tomas"
+          },
+          {
+            "type": "transfer",
+            "from": "tomas",
+            "to": "noemi",
+            "amount": 6,
+            "up_to": true,
+            "event_id": "family_expense_casa_benedita_tomas_16"
+          },
+          {
+            "type": "transfer",
+            "from": "davi",
+            "to": "noemi",
+            "amount": 8,
+            "up_to": true,
+            "event_id": "family_expense_casa_rosa_davi_16"
+          },
+          {
+            "type": "transfer",
+            "from": "rosa",
+            "to": "noemi",
+            "amount": 7,
+            "up_to": true,
+            "event_id": "family_expense_casa_rosa_rosa_16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "step natural death and expenses (single)",
+      "state": {
+        "people": [
+          {
+            "agent": "benedita",
+            "age": 79,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "davi",
+            "age": 39,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "iara",
+            "age": 0,
+            "born_tick": 10,
+            "died_tick": null
+          },
+          {
+            "agent": "noemi",
+            "age": 53,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "rosa",
+            "age": 37,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "tomas",
+            "age": 71,
+            "born_tick": null,
+            "died_tick": null
+          }
+        ],
+        "partners": [
+          {
+            "a": "davi",
+            "b": "rosa",
+            "since": 0
+          }
+        ],
+        "kin": [
+          {
+            "parent": "benedita",
+            "child": "rosa"
+          },
+          {
+            "parent": "davi",
+            "child": "iara"
+          },
+          {
+            "parent": "rosa",
+            "child": "iara"
+          }
+        ],
+        "households": [
+          {
+            "id": "casa_benedita",
+            "members": [
+              "benedita"
+            ],
+            "paid": 14,
+            "shortfall": 0
+          },
+          {
+            "id": "casa_rosa",
+            "members": [
+              "davi",
+              "iara",
+              "rosa"
+            ],
+            "paid": 39,
+            "shortfall": 0
+          },
+          {
+            "id": "quarto_tomas",
+            "members": [
+              "tomas"
+            ],
+            "paid": 8,
+            "shortfall": 0
+          }
+        ],
+        "births": 1,
+        "deaths": 0,
+        "estates": []
+      },
+      "ctx": {
+        "tick": 16,
+        "ticks_per_day": 4,
+        "seed": 13,
+        "agents": [
+          {
+            "agent_id": "benedita",
+            "balance": 354,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 150,
+            "active": true
+          },
+          {
+            "agent_id": "iara",
+            "balance": 0,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 120,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 6,
+            "active": true
+          }
+        ],
+        "loans": [
+          {
+            "loan_id": "loan_mare",
+            "lender_id": "noemi",
+            "borrower_id": "benedita",
+            "amount": 120,
+            "due_tick": 20,
+            "lent_tick": 2,
+            "overdue": false
+          }
+        ],
+        "properties": [
+          {
+            "property_id": "casa_mare",
+            "title": "Casa da maré",
+            "owner_id": "benedita",
+            "tenant_id": "rosa",
+            "rent": 10,
+            "rent_every": 4,
+            "rent_started_tick": 1
+          }
+        ],
+        "jobs": [
+          {
+            "job_id": "net_mending",
+            "employer_id": "benedita",
+            "employee_id": "davi",
+            "wage": 12,
+            "pay_every": 4,
+            "started_tick": 1,
+            "ended_tick": null,
+            "status": "active"
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "people": [
+            {
+              "agent": "benedita",
+              "age": 80,
+              "born_tick": null,
+              "died_tick": 16
+            },
+            {
+              "agent": "davi",
+              "age": 40,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "iara",
+              "age": 1,
+              "born_tick": 10,
+              "died_tick": null
+            },
+            {
+              "agent": "noemi",
+              "age": 54,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "rosa",
+              "age": 38,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "tomas",
+              "age": 72,
+              "born_tick": null,
+              "died_tick": null
+            }
+          ],
+          "partners": [
+            {
+              "a": "davi",
+              "b": "rosa",
+              "since": 0
+            }
+          ],
+          "kin": [
+            {
+              "parent": "benedita",
+              "child": "rosa"
+            },
+            {
+              "parent": "davi",
+              "child": "iara"
+            },
+            {
+              "parent": "rosa",
+              "child": "iara"
+            }
+          ],
+          "households": [
+            {
+              "id": "casa_benedita",
+              "members": [],
+              "paid": 14,
+              "shortfall": 0
+            },
+            {
+              "id": "casa_rosa",
+              "members": [
+                "davi",
+                "iara",
+                "rosa"
+              ],
+              "paid": 54,
+              "shortfall": 0
+            },
+            {
+              "id": "quarto_tomas",
+              "members": [
+                "tomas"
+              ],
+              "paid": 14,
+              "shortfall": 2
+            }
+          ],
+          "births": 1,
+          "deaths": 1,
+          "estates": [
+            {
+              "agent": "benedita",
+              "tick": 16,
+              "estate": 354,
+              "debts": [
+                {
+                  "loan_id": "loan_mare",
+                  "lender": "noemi",
+                  "paid": 120,
+                  "status": "settled"
+                }
+              ],
+              "forgiven": [],
+              "heirs": [
+                {
+                  "agent": "rosa",
+                  "amount": 234
+                }
+              ],
+              "properties": [
+                {
+                  "property_id": "casa_mare",
+                  "to": "rosa"
+                }
+              ],
+              "vacated": [],
+              "unclaimed": 0
+            }
+          ]
+        },
+        "events": [
+          {
+            "id": "family_death_benedita_16",
+            "kind": "family.death",
+            "tick": 16,
+            "agent": "benedita",
+            "age": 80,
+            "cause": "age",
+            "visible_to": [
+              "rosa"
+            ]
+          },
+          {
+            "id": "family_death_benedita_16_estate",
+            "kind": "family.estate",
+            "tick": 16,
+            "agent": "benedita",
+            "estate": 354,
+            "debts": [
+              {
+                "loan_id": "loan_mare",
+                "lender": "noemi",
+                "paid": 120,
+                "status": "settled"
+              }
+            ],
+            "forgiven": [],
+            "heirs": [
+              {
+                "agent": "rosa",
+                "amount": 234
+              }
+            ],
+            "properties": [
+              {
+                "property_id": "casa_mare",
+                "to": "rosa"
+              }
+            ],
+            "vacated": [],
+            "unclaimed": 0,
+            "visible_to": [
+              "rosa"
+            ]
+          },
+          {
+            "id": "family_shortfall_quarto_tomas_16",
+            "kind": "family.shortfall",
+            "tick": 16,
+            "household": "quarto_tomas",
+            "cost": 8,
+            "paid": 6,
+            "shortfall": 2,
+            "visible_to": [
+              "tomas"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "perception",
+            "agent": "rosa",
+            "event_id": "family_death_benedita_16",
+            "source": "direct",
+            "speaker": null,
+            "text": "benedita died of old age at 80."
+          },
+          {
+            "type": "transfer",
+            "from": "benedita",
+            "to": "noemi",
+            "amount": 120,
+            "up_to": true,
+            "event_id": "family_death_benedita_16_debt_0"
+          },
+          {
+            "type": "loan_close",
+            "loan_id": "loan_mare",
+            "status": "settled"
+          },
+          {
+            "type": "property_owner",
+            "property_id": "casa_mare",
+            "owner": "rosa"
+          },
+          {
+            "type": "transfer",
+            "from": "benedita",
+            "to": "rosa",
+            "amount": 234,
+            "up_to": true,
+            "event_id": "family_death_benedita_16_heir_0"
+          },
+          {
+            "type": "activity",
+            "agent": "benedita",
+            "active": false
+          },
+          {
+            "type": "memory",
+            "agent": "rosa",
+            "memory_id": "family_death_benedita_16_rosa",
+            "kind": "emotional",
+            "text": "benedita, my parent, died. I inherit 234 units. I inherit casa_mare.",
+            "source": "direct",
+            "evidence": [
+              "family_death_benedita_16"
+            ],
+            "importance": 900,
+            "affect": 900,
+            "pinned": false
+          },
+          {
+            "type": "emotion",
+            "agent": "rosa",
+            "appraisal": "grief",
+            "intensity": 800,
+            "source_memory_id": "family_death_benedita_16_rosa"
+          },
+          {
+            "type": "belief",
+            "agent": "rosa",
+            "subject": "casa_mare",
+            "predicate": "owner",
+            "value": "rosa",
+            "confidence": 1000,
+            "evidence_memory_id": "family_death_benedita_16_rosa"
+          },
+          {
+            "type": "transfer",
+            "from": "davi",
+            "to": "noemi",
+            "amount": 8,
+            "up_to": true,
+            "event_id": "family_expense_casa_rosa_davi_16"
+          },
+          {
+            "type": "transfer",
+            "from": "rosa",
+            "to": "noemi",
+            "amount": 7,
+            "up_to": true,
+            "event_id": "family_expense_casa_rosa_rosa_16"
+          },
+          {
+            "type": "transfer",
+            "from": "tomas",
+            "to": "noemi",
+            "amount": 6,
+            "up_to": true,
+            "event_id": "family_expense_quarto_tomas_tomas_16"
+          },
+          {
+            "type": "perception",
+            "agent": "tomas",
+            "event_id": "family_shortfall_quarto_tomas_16",
+            "source": "direct",
+            "speaker": null,
+            "text": "Household quarto_tomas could not cover 2 of 8 in expenses."
+          },
+          {
+            "type": "memory",
+            "agent": "tomas",
+            "memory_id": "family_shortfall_quarto_tomas_16_tomas",
+            "kind": "episodic",
+            "text": "Household quarto_tomas could not cover 2 of 8 in expenses.",
+            "source": "direct",
+            "evidence": [
+              "family_shortfall_quarto_tomas_16"
+            ],
+            "importance": 500,
+            "affect": 600,
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "step shortfall when residents are poor",
+      "state": {
+        "people": [
+          {
+            "agent": "benedita",
+            "age": 79,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "davi",
+            "age": 39,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "iara",
+            "age": 0,
+            "born_tick": 10,
+            "died_tick": null
+          },
+          {
+            "agent": "noemi",
+            "age": 53,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "rosa",
+            "age": 37,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "tomas",
+            "age": 71,
+            "born_tick": null,
+            "died_tick": null
+          }
+        ],
+        "partners": [
+          {
+            "a": "davi",
+            "b": "rosa",
+            "since": 0
+          }
+        ],
+        "kin": [
+          {
+            "parent": "benedita",
+            "child": "rosa"
+          },
+          {
+            "parent": "davi",
+            "child": "iara"
+          },
+          {
+            "parent": "rosa",
+            "child": "iara"
+          }
+        ],
+        "households": [
+          {
+            "id": "casa_benedita",
+            "members": [
+              "benedita"
+            ],
+            "paid": 14,
+            "shortfall": 0
+          },
+          {
+            "id": "casa_rosa",
+            "members": [
+              "davi",
+              "iara",
+              "rosa"
+            ],
+            "paid": 39,
+            "shortfall": 0
+          },
+          {
+            "id": "quarto_tomas",
+            "members": [
+              "tomas"
+            ],
+            "paid": 8,
+            "shortfall": 0
+          }
+        ],
+        "births": 1,
+        "deaths": 0,
+        "estates": []
+      },
+      "ctx": {
+        "tick": 12,
+        "ticks_per_day": 4,
+        "seed": 13,
+        "agents": [
+          {
+            "agent_id": "benedita",
+            "balance": 354,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 4,
+            "active": true
+          },
+          {
+            "agent_id": "iara",
+            "balance": 0,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 450,
+            "active": true
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 2,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 3,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "people": [
+            {
+              "agent": "benedita",
+              "age": 80,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "davi",
+              "age": 40,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "iara",
+              "age": 1,
+              "born_tick": 10,
+              "died_tick": null
+            },
+            {
+              "agent": "noemi",
+              "age": 54,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "rosa",
+              "age": 38,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "tomas",
+              "age": 72,
+              "born_tick": null,
+              "died_tick": null
+            }
+          ],
+          "partners": [
+            {
+              "a": "davi",
+              "b": "rosa",
+              "since": 0
+            }
+          ],
+          "kin": [
+            {
+              "parent": "benedita",
+              "child": "rosa"
+            },
+            {
+              "parent": "davi",
+              "child": "iara"
+            },
+            {
+              "parent": "rosa",
+              "child": "iara"
+            }
+          ],
+          "households": [
+            {
+              "id": "casa_benedita",
+              "members": [
+                "benedita"
+              ],
+              "paid": 20,
+              "shortfall": 0
+            },
+            {
+              "id": "casa_rosa",
+              "members": [
+                "davi",
+                "iara",
+                "rosa"
+              ],
+              "paid": 45,
+              "shortfall": 9
+            },
+            {
+              "id": "quarto_tomas",
+              "members": [
+                "tomas"
+              ],
+              "paid": 11,
+              "shortfall": 5
+            }
+          ],
+          "births": 1,
+          "deaths": 0,
+          "estates": []
+        },
+        "events": [
+          {
+            "id": "family_shortfall_casa_rosa_12",
+            "kind": "family.shortfall",
+            "tick": 12,
+            "household": "casa_rosa",
+            "cost": 15,
+            "paid": 6,
+            "shortfall": 9,
+            "visible_to": [
+              "davi",
+              "iara",
+              "rosa"
+            ]
+          },
+          {
+            "id": "family_shortfall_quarto_tomas_12",
+            "kind": "family.shortfall",
+            "tick": 12,
+            "household": "quarto_tomas",
+            "cost": 8,
+            "paid": 3,
+            "shortfall": 5,
+            "visible_to": [
+              "tomas"
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "transfer",
+            "from": "benedita",
+            "to": "noemi",
+            "amount": 6,
+            "up_to": true,
+            "event_id": "family_expense_casa_benedita_benedita_12"
+          },
+          {
+            "type": "transfer",
+            "from": "davi",
+            "to": "noemi",
+            "amount": 4,
+            "up_to": true,
+            "event_id": "family_expense_casa_rosa_davi_12"
+          },
+          {
+            "type": "transfer",
+            "from": "rosa",
+            "to": "noemi",
+            "amount": 2,
+            "up_to": true,
+            "event_id": "family_expense_casa_rosa_rosa_12"
+          },
+          {
+            "type": "perception",
+            "agent": "davi",
+            "event_id": "family_shortfall_casa_rosa_12",
+            "source": "direct",
+            "speaker": null,
+            "text": "Household casa_rosa could not cover 9 of 15 in expenses."
+          },
+          {
+            "type": "memory",
+            "agent": "davi",
+            "memory_id": "family_shortfall_casa_rosa_12_davi",
+            "kind": "episodic",
+            "text": "Household casa_rosa could not cover 9 of 15 in expenses.",
+            "source": "direct",
+            "evidence": [
+              "family_shortfall_casa_rosa_12"
+            ],
+            "importance": 500,
+            "affect": 600,
+            "pinned": false
+          },
+          {
+            "type": "perception",
+            "agent": "iara",
+            "event_id": "family_shortfall_casa_rosa_12",
+            "source": "direct",
+            "speaker": null,
+            "text": "Household casa_rosa could not cover 9 of 15 in expenses."
+          },
+          {
+            "type": "memory",
+            "agent": "iara",
+            "memory_id": "family_shortfall_casa_rosa_12_iara",
+            "kind": "episodic",
+            "text": "Household casa_rosa could not cover 9 of 15 in expenses.",
+            "source": "direct",
+            "evidence": [
+              "family_shortfall_casa_rosa_12"
+            ],
+            "importance": 500,
+            "affect": 600,
+            "pinned": false
+          },
+          {
+            "type": "perception",
+            "agent": "rosa",
+            "event_id": "family_shortfall_casa_rosa_12",
+            "source": "direct",
+            "speaker": null,
+            "text": "Household casa_rosa could not cover 9 of 15 in expenses."
+          },
+          {
+            "type": "memory",
+            "agent": "rosa",
+            "memory_id": "family_shortfall_casa_rosa_12_rosa",
+            "kind": "episodic",
+            "text": "Household casa_rosa could not cover 9 of 15 in expenses.",
+            "source": "direct",
+            "evidence": [
+              "family_shortfall_casa_rosa_12"
+            ],
+            "importance": 500,
+            "affect": 600,
+            "pinned": false
+          },
+          {
+            "type": "transfer",
+            "from": "tomas",
+            "to": "noemi",
+            "amount": 3,
+            "up_to": true,
+            "event_id": "family_expense_quarto_tomas_tomas_12"
+          },
+          {
+            "type": "perception",
+            "agent": "tomas",
+            "event_id": "family_shortfall_quarto_tomas_12",
+            "source": "direct",
+            "speaker": null,
+            "text": "Household quarto_tomas could not cover 5 of 8 in expenses."
+          },
+          {
+            "type": "memory",
+            "agent": "tomas",
+            "memory_id": "family_shortfall_quarto_tomas_12_tomas",
+            "kind": "episodic",
+            "text": "Household quarto_tomas could not cover 5 of 8 in expenses.",
+            "source": "direct",
+            "evidence": [
+              "family_shortfall_quarto_tomas_12"
+            ],
+            "importance": 500,
+            "affect": 600,
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "step payee inactive skips expenses",
+      "state": {
+        "people": [
+          {
+            "agent": "benedita",
+            "age": 79,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "davi",
+            "age": 39,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "iara",
+            "age": 0,
+            "born_tick": 10,
+            "died_tick": null
+          },
+          {
+            "agent": "noemi",
+            "age": 53,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "rosa",
+            "age": 37,
+            "born_tick": null,
+            "died_tick": null
+          },
+          {
+            "agent": "tomas",
+            "age": 71,
+            "born_tick": null,
+            "died_tick": null
+          }
+        ],
+        "partners": [
+          {
+            "a": "davi",
+            "b": "rosa",
+            "since": 0
+          }
+        ],
+        "kin": [
+          {
+            "parent": "benedita",
+            "child": "rosa"
+          },
+          {
+            "parent": "davi",
+            "child": "iara"
+          },
+          {
+            "parent": "rosa",
+            "child": "iara"
+          }
+        ],
+        "households": [
+          {
+            "id": "casa_benedita",
+            "members": [
+              "benedita"
+            ],
+            "paid": 14,
+            "shortfall": 0
+          },
+          {
+            "id": "casa_rosa",
+            "members": [
+              "davi",
+              "iara",
+              "rosa"
+            ],
+            "paid": 39,
+            "shortfall": 0
+          },
+          {
+            "id": "quarto_tomas",
+            "members": [
+              "tomas"
+            ],
+            "paid": 8,
+            "shortfall": 0
+          }
+        ],
+        "births": 1,
+        "deaths": 0,
+        "estates": []
+      },
+      "ctx": {
+        "tick": 12,
+        "ticks_per_day": 4,
+        "seed": 13,
+        "agents": [
+          {
+            "agent_id": "benedita",
+            "balance": 354,
+            "active": true
+          },
+          {
+            "agent_id": "davi",
+            "balance": 150,
+            "active": true
+          },
+          {
+            "agent_id": "iara",
+            "balance": 0,
+            "active": true
+          },
+          {
+            "agent_id": "noemi",
+            "balance": 450,
+            "active": false
+          },
+          {
+            "agent_id": "rosa",
+            "balance": 120,
+            "active": true
+          },
+          {
+            "agent_id": "tomas",
+            "balance": 6,
+            "active": true
+          }
+        ]
+      },
+      "expect": {
+        "state": {
+          "people": [
+            {
+              "agent": "benedita",
+              "age": 80,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "davi",
+              "age": 40,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "iara",
+              "age": 1,
+              "born_tick": 10,
+              "died_tick": null
+            },
+            {
+              "agent": "noemi",
+              "age": 53,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "rosa",
+              "age": 38,
+              "born_tick": null,
+              "died_tick": null
+            },
+            {
+              "agent": "tomas",
+              "age": 72,
+              "born_tick": null,
+              "died_tick": null
+            }
+          ],
+          "partners": [
+            {
+              "a": "davi",
+              "b": "rosa",
+              "since": 0
+            }
+          ],
+          "kin": [
+            {
+              "parent": "benedita",
+              "child": "rosa"
+            },
+            {
+              "parent": "davi",
+              "child": "iara"
+            },
+            {
+              "parent": "rosa",
+              "child": "iara"
+            }
+          ],
+          "households": [
+            {
+              "id": "casa_benedita",
+              "members": [
+                "benedita"
+              ],
+              "paid": 14,
+              "shortfall": 0
+            },
+            {
+              "id": "casa_rosa",
+              "members": [
+                "davi",
+                "iara",
+                "rosa"
+              ],
+              "paid": 39,
+              "shortfall": 0
+            },
+            {
+              "id": "quarto_tomas",
+              "members": [
+                "tomas"
+              ],
+              "paid": 8,
+              "shortfall": 0
+            }
+          ],
+          "births": 1,
+          "deaths": 0,
+          "estates": []
+        },
+        "events": [],
+        "effects": []
+      }
+    }
+  ]
+}
