@@ -407,6 +407,31 @@ Full payload, memory IDs, stream ordering, rollback and fork rules are in
   including `updated_tick`) in `state_digest`; fork restores them. `model_calls`
   usage telemetry remains per-run and is not copied by fork.
 
+### Model budgets, cost accounting and policy snapshots
+
+Rules, examples and the exhaustion outcome are in [models.md](models.md).
+
+- `POST /runs/{run_id}/models/budget`
+  `{version,run_id,agent_id?,call_limit?,token_limit?}` sets or clears (both
+  null) the run budget or the budget of an agent's model profile; integers
+  `0..9007199254740991`. Returns the stored limits. `404` missing run/agent,
+  `409` agent without profile or path mismatch, `422` invalid.
+- `POST /runs/{run_id}/models/accounting` `{version,run_id,prices?}` returns
+  `revision`, the run `budget`, per-agent `profile`/`budget`/usage, `usage`
+  rows per agent/provider/model, `models` and `total`, with `cost_micros`
+  from caller-supplied integer prices (micro-units per million tokens) or
+  null.
+- Budgets are checked before every provider attempt (`live`/`record` with a
+  non-local provider), retries included; offline policy and replays never
+  count. Exhausted: `/respond` and `/reply` return `429`; an automatic tick
+  reply becomes a `wait` dialogue with `budget_exhausted: true` and the tick
+  completes. Concurrent requests never exceed a call limit.
+- Snapshots of runs with limits add `model_policy`
+  `{revision,run_limits,agent_limits}`; other runs keep their digests.
+  `POST /runs/{run_id}/fork` accepts optional
+  `policy: {profiles:[…], budgets:[…]}` to switch policy in the fork only.
+  Spend is not copied to forks.
+
 ### Phase 10: live WebSocket stream
 
 Protocol details, close codes and frame examples are in
@@ -425,7 +450,7 @@ Protocol details, close codes and frame examples are in
 
 Profiles/dialogue memories/checkpoints/fork survive restarts; model calls
 usage audit does not copy on fork. Model-generated mutations beyond dialogue
-replies, per-profile budgets/cost, WebSocket authentication/subscription
+replies, WebSocket authentication/subscription
 filters (handled at the OIDC web proxy boundary) and semantic embedding
 providers remain future work.
 

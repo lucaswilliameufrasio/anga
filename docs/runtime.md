@@ -240,7 +240,8 @@ The snapshot is a normalized JSON document with:
 `perceptions`, `memories`, `memory_evidence`, `memory_unpins`, `beliefs`,
 `relationships`, `profiles`, `emotions`, `reflection_sources`,
 `model_profiles`, `events`, `jobs`, `properties`, `market` and active
-`slots`, plus `world` for scenarios that declare one.
+`slots`, plus `world` for scenarios that declare one and `model_policy` for
+runs that set a model budget (see [models.md](models.md)).
 
 All arrays are ordered deterministically (IDs, ticks, sequence), and the
 snapshot excludes run lineage (`run_id`, `parent_run_id`, `fork_tick`) and
@@ -281,7 +282,9 @@ same scenario/seed/ticks-per-day and `last_tick`, `parent_run_id` and
 perceptions, memories with recomputed local embeddings, evidence, unpins,
 beliefs, relationships, profiles, emotions, reflection sources, model profiles
 and run events), and copies checkpoints and stream entries up to and including
-`tick`. An identical retry (same parent, tick and effective branch) returns the
+`tick`. An optional `policy` switches model profiles and budgets in the fork only
+and rewrites the fork-tick checkpoint (see [models.md](models.md)). An
+identical retry (same parent, tick and effective branch) returns the
 existing fork view; conflicting fork IDs/ticks/branches return `409`; invalid
 IDs/same parent ID/tick negative/unknown branch return `422` (or `409` for
 same run ID).
