@@ -9,6 +9,10 @@ export const variables = defineEnvVars({
 		description: 'Loopback base URL of the Rust engine used by the SvelteKit proxy.',
 		schema: (value) => value ?? 'http://127.0.0.1:8102'
 	},
+	ANGA_EMBEDDINGS_URL: {
+		description: 'Base URL of the optional bge-m3 server; empty hides semantic runs in the Lab.',
+		schema: (value) => value ?? ''
+	},
 	PUBLIC_PYTHON_WS_URL: {
 		public: true,
 		description: 'Browser-facing WebSocket base URL for the Python engine.',

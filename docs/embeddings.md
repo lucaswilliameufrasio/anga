@@ -160,6 +160,8 @@ in a second one. Memory rows, evidence and checkpoints are never changed.
  "embedded":2,"remaining":5,"unembeddable":["m-ja"],"complete":false}
 ```
 
+The Lab has no button for backfill: it only creates new semantic runs.
+
 Repeat until `complete` (no embeddable memory left). Each call commits its
 batch, so a failure loses at most one batch and the next call resumes.
 `unembeddable` lists memories the target model rejects (only possible for

@@ -227,7 +227,8 @@ export async function ensureDemoRuns(): Promise<void> {
 export async function createLivePair(
 	scenarioId: string,
 	branch: Branch,
-	disabledSubsystems: string[] = []
+	disabledSubsystems: string[] = [],
+	embedding: Record<string, unknown> | null = null
 ): Promise<RunSpec[]> {
 	const scenario = scenarioSpec(scenarioId);
 	const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
@@ -240,7 +241,8 @@ export async function createLivePair(
 				run_id: spec.runId,
 				scenario: scenario.id,
 				branch: spec.branch,
-				...(disabled.length > 0 ? { disabled_subsystems: disabled } : {})
+				...(disabled.length > 0 ? { disabled_subsystems: disabled } : {}),
+				...(embedding ? { embedding } : {})
 			});
 			await apiPost(
 				spec.engine,

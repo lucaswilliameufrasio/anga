@@ -717,6 +717,15 @@ state digests on Python and Rust (`9895224d…`).
 - **Lab**: a budget panel with calls and tokens used and limits per run and
   per resident. The new-run dialog scrolls when the catalog is taller than the window.
 
+### Slice 17 — memory search (2026-12-25)
+
+- **Lab**: a search box for what the selected resident remembers at the
+  selected tick, closest first, with the position the resident would recall
+  each one and pinned memories apart. A tag says whether the run searches by
+  words or by meaning. Participants do not see it.
+- **New run**: an option to search by meaning, enabled only while the optional
+  bge-m3 server answers (`GET /api/embeddings`).
+
 ## Remaining work
 
 Every roadmap phase and the follow-ups from 2026-12-24 (world obstacles and

@@ -76,7 +76,8 @@ make dist-down
 ```
 
 `make dist-embeddings` starts the same thing with `bge-m3`, a model that finds
-memories by meaning (634 MB download, API only for now; see
+memories by meaning (634 MB download; then choose it when creating a
+run in the Lab; see
 [distribution.md](docs/distribution.md#semantic-embeddings-make-dist-embeddings)).
 
 Only the web port is published, on loopback. Stores keep their data in

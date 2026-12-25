@@ -6,17 +6,19 @@ PORT="${E2E_PORT:-3000}"
 BASE_URL="http://127.0.0.1:${PORT}"
 OIDC_PORT="${E2E_OIDC_PORT:-3001}"
 IDP_PORT="${E2E_IDP_PORT:-3998}"
+EMBEDDINGS_PORT="${E2E_EMBEDDINGS_PORT:-3997}"
 LOG_DIR="$(mktemp -d "${TMPDIR:-/tmp}/anga-e2e.XXXXXX")"
 ENGINE_PID=""
 WEB_PID=""
 OIDC_WEB_PID=""
 IDP_PID=""
+EMBEDDINGS_PID=""
 
 cleanup() {
 	local status=$?
 	set +e
 	trap - EXIT INT TERM
-	for pid in "$OIDC_WEB_PID" "$WEB_PID" "$IDP_PID"; do
+	for pid in "$OIDC_WEB_PID" "$WEB_PID" "$IDP_PID" "$EMBEDDINGS_PID"; do
 		if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
 			kill "$pid" 2>/dev/null
 			wait "$pid" 2>/dev/null
@@ -71,6 +73,10 @@ if [[ ! -f "apps/web/build/index.js" ]]; then
 	exit 1
 fi
 
+PORT="$EMBEDDINGS_PORT" node "$ROOT/apps/web/e2e/fake-embeddings.mjs" >"$LOG_DIR/embeddings.log" 2>&1 &
+EMBEDDINGS_PID=$!
+export ANGA_OPENAI_BASE_URL="http://127.0.0.1:${EMBEDDINGS_PORT}/v1"
+
 if command -v setsid >/dev/null 2>&1; then
 	setsid "$PYTHON" "$ROOT/engines/python/local.py" >"$LOG_DIR/engines.log" 2>&1 &
 	ENGINE_PID=$!
@@ -98,7 +104,8 @@ fi
 
 (
 	cd "$ROOT/apps/web"
-	HOST=127.0.0.1 PORT="$PORT" exec node server.js
+	ANGA_EMBEDDINGS_URL="http://127.0.0.1:${EMBEDDINGS_PORT}" \
+		HOST=127.0.0.1 PORT="$PORT" exec node server.js
 ) >"$LOG_DIR/web.log" 2>&1 &
 WEB_PID=$!
 
@@ -118,7 +125,7 @@ if ! curl -fsS "$BASE_URL/" >/dev/null 2>&1; then
 fi
 
 cd "$ROOT/apps/web"
-E2E_BASE_URL="$BASE_URL" npx playwright test e2e/live.spec.ts e2e/hardening.spec.ts e2e/paired.spec.ts e2e/family.spec.ts e2e/society-*.spec.ts e2e/health-disasters.spec.ts e2e/models.spec.ts e2e/world-paths.spec.ts "$@"
+E2E_BASE_URL="$BASE_URL" npx playwright test e2e/live.spec.ts e2e/hardening.spec.ts e2e/paired.spec.ts e2e/family.spec.ts e2e/society-*.spec.ts e2e/health-disasters.spec.ts e2e/models.spec.ts e2e/world-paths.spec.ts e2e/memory-search.spec.ts "$@"
 
 if [[ "${E2E_SKIP_OIDC:-0}" == "1" ]]; then
 	exit 0

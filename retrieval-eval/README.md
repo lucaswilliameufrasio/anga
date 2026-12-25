@@ -76,6 +76,11 @@ The original ONNX model, run outside Angá, reached recall@3 0.847 on
 (0.125). The engines do not add such prefixes; `--query-prefix` and
 `--memory-prefix` put them into the semantic run's texts for experiments.
 
+These sets give every memory the same importance, emotion and age, so only
+similarity decides. In a real run those weigh 60% of the score
+([memory.md](../docs/memory.md)) and an important memory can come first for any
+question.
+
 Limits: both sets are small, the sentences are short and one author wrote both
 the texts and the labels. The results compare these models on these sets; they
 do not predict quality in long runs.

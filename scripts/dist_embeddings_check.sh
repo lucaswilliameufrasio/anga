@@ -91,10 +91,13 @@ print("10,000-character memory accepted, tokens per text:", data["usage"]["promp
 PY
 docker stats --no-stream --format 'embeddings memory: {{.MemUsage}}' "$(compose ps -q embeddings)"
 
+lab_option() { curl -fsS "http://127.0.0.1:$ANGA_WEB_PORT/api/embeddings"; }
+expect "Lab option with the server" "$(lab_option)" '{"available":true}'
 for engine in python rust; do
     expect "$engine semantic run (create, advance)" "$(create "$engine" on bge-m3)" "200 200"
 done
 compose stop embeddings >/dev/null
+expect "Lab option without the server" "$(lab_option)" '{"available":false}'
 for engine in python rust; do
     expect "$engine default run without the server" "$(create "$engine" lexical lexical)" "200 200"
     expect "$engine semantic run without the server" "$(create "$engine" off bge-m3)" "200 502"

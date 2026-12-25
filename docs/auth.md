@@ -31,6 +31,7 @@ token and stores only an HMAC-signed session cookie.
 | `SESSION_SECRET` | `oidc` | At least 32 characters; signs session/login-transaction cookies and derives the AES-GCM key for the encrypted refresh cookie. |
 | `ANGA_MEMBERSHIP_FILE` | `oidc` unless DB set | Path to the JSON membership/role file described below. Atomic writes with `0600` permissions. |
 | `ANGA_MEMBERSHIP_DB` | no | Optional path to a SQLite database (Node built-in `node:sqlite`) used instead of the JSON file when set; table `members(sub, role, agent_id, runs)` is created automatically. Use a persisted volume in containers and a single writer/instance. |
+| `ANGA_EMBEDDINGS_URL` | no | Optional bge-m3 server checked by the Lab's new-run dialog; empty disables that option. |
 | `ANGA_PYTHON_URL`, `ANGA_RUST_URL` | no | Loopback engine base URLs (`http://127.0.0.1:8101`, `:8102` by default). |
 | `PUBLIC_PYTHON_WS_URL`, `PUBLIC_RUST_WS_URL` | no | Optional public WebSocket URL overrides (default is same-origin proxy). |
 

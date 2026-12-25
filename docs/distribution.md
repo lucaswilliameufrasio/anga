@@ -97,9 +97,14 @@ or starts it.
 
 The server has no published port and no internet access, runs as UID 10001 and
 mounts the model read-only. Existing and default runs keep `local-hash-v1`: a
-run uses the model only when it is created with `embedding`. **The web screens
-do not create such runs or search memories yet**; use the API through the web
-port:
+run uses the model only when it is created for it.
+
+In the Lab, press **Nova execução** (New run), turn on **Buscar lembranças por
+significado** (Search memories by meaning), advance the run and use the search
+box under each resident. The option is disabled while the server is off. The
+box lists memories by likeness to the question; the API below returns them in
+the order the resident would recall them, where importance, emotion and time
+also count. The same through the web port:
 
 ```sh
 API=http://127.0.0.1:3000/api/engine/python    # or /rust

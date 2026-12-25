@@ -39,6 +39,8 @@
 	import AuthChip from '#lib/components/AuthChip.svelte';
 	import BrandMark from '#lib/components/BrandMark.svelte';
 	import SubsystemPanel from '#lib/components/SubsystemPanel.svelte';
+	import MemorySearchPanel from '#lib/components/MemorySearchPanel.svelte';
+	import { SEMANTIC_EMBEDDING, semanticSearchAvailable } from '#lib/engine/memories';
 	import ModelBudgetPanel from '#lib/components/ModelBudgetPanel.svelte';
 	import { buildSubsystemPanels } from '#lib/subsystems/model';
 	import { PRESENTERS } from '#lib/subsystems/presenters';
@@ -97,6 +99,8 @@
 	let newRunBranch = $state<Branch>('receipt');
 	let newRunError = $state('');
 	let newRunDisabled = $state<string[]>([]);
+	let newRunSemantic = $state(false);
+	let semanticAvailable = $state(false);
 	let actionError = $state('');
 	let forkDialog = $state<HTMLDivElement>();
 	let newRunDialog = $state<HTMLDivElement>();
@@ -712,7 +716,12 @@
 			: selectedScenario.defaultBranch;
 		newRunError = '';
 		newRunDisabled = [];
+		newRunSemantic = false;
 		newRunOpen = true;
+		void semanticSearchAvailable().then((available) => {
+			semanticAvailable = available;
+			if (!available) newRunSemantic = false;
+		});
 		requestAnimationFrame(() => {
 			const active = newRunDialog?.querySelector<HTMLElement>('.scenario-option.active');
 			(active ?? newRunDialog)?.focus();
@@ -747,7 +756,12 @@
 		newRunError = '';
 		actionError = '';
 		try {
-			const specs = await createLivePair(scenario.id, newRunBranch, newRunDisabled);
+			const specs = await createLivePair(
+				scenario.id,
+				newRunBranch,
+				newRunDisabled,
+				newRunSemantic ? SEMANTIC_EMBEDDING : null
+			);
 			const primary = specs.find((spec) => spec.engine === 'python') ?? specs[0];
 			engine = primary.engine;
 			runId = primary.runId;
@@ -796,7 +810,10 @@
 			if (failed?.status === 'rejected') {
 				const reason: unknown = failed.reason;
 				const message = reason instanceof EngineError ? reason.message : String(reason);
-				actionError = t('advanceError', { message });
+				actionError =
+					reason instanceof EngineError && reason.status === 502
+						? t('advanceErrorModel')
+						: t('advanceError', { message });
 				autoplaying = false;
 			}
 		} finally {
@@ -2131,6 +2148,15 @@
 							{t}
 						/>
 					{/if}
+					<MemorySearchPanel
+						engine={selectedSpec.engine}
+						runId={selectedSpec.runId}
+						agentId={effectiveResidentId}
+						agentName={selectedResident.name}
+						tick={tickValue}
+						ticksPerDay={selectedState.ticks_per_day}
+						{t}
+					/>
 					<ModelBudgetPanel
 						engine={selectedSpec.engine}
 						runId={selectedSpec.runId}
@@ -2777,6 +2803,19 @@
 						{/each}
 					</div>
 				{/if}
+				<button
+					type="button"
+					class={`semantic-option${newRunSemantic ? ' active' : ''}`}
+					aria-pressed={newRunSemantic}
+					data-testid="new-run-semantic"
+					disabled={creatingLive || !semanticAvailable}
+					onclick={() => (newRunSemantic = !newRunSemantic)}
+				>
+					<b>
+						{t('newRunSemantic')} · {t(newRunSemantic ? 'subsystemEnabled' : 'subsystemDisabled')}
+					</b>
+					<em>{t(semanticAvailable ? 'newRunSemanticHint' : 'newRunSemanticOff')}</em>
+				</button>
 				{#if newRunError}
 					<p class="state-error" role="alert">{newRunError}</p>
 				{/if}
@@ -4663,6 +4702,35 @@
 		flex: 1;
 		min-width: 92px;
 		justify-content: center;
+	}
+
+	.semantic-option {
+		width: 100%;
+		min-height: 44px;
+		margin-top: 12px;
+		padding: 10px 12px;
+		border: 1px solid var(--border-2);
+		border-radius: 8px;
+		background: transparent;
+		color: var(--text);
+		text-align: left;
+	}
+
+	.semantic-option.active {
+		border-color: var(--accent);
+		background: var(--accent-soft);
+	}
+
+	.semantic-option b,
+	.semantic-option em {
+		display: block;
+		font: 600 13px/1.4 var(--font-ui);
+	}
+
+	.semantic-option em {
+		font-weight: 500;
+		font-size: 12px;
+		color: var(--muted);
 	}
 
 	.branch-option.active {

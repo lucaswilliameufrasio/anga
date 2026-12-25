@@ -146,6 +146,7 @@ services:
       ORIGIN: http://127.0.0.1:${ANGA_WEB_PORT:-3000}
       ANGA_PYTHON_URL: http://python:8101
       ANGA_RUST_URL: http://rust:8102
+      ANGA_EMBEDDINGS_URL: http://embeddings:8080
     ports:
       - "${ANGA_WEB_BIND:-127.0.0.1}:${ANGA_WEB_PORT:-3000}:3000"
     networks:

@@ -132,6 +132,8 @@ export const ptBR = {
 	stopAtEventTitle: 'Pausar o autoplay ao chegar em um tick com evento',
 	advancing: 'Avançando…',
 	advanceError: 'Falha ao avançar: {{message}}',
+	advanceErrorModel:
+		'Um modelo não respondeu e a execução parou no último tick concluído. Se ela busca por significado, inicie com make dist-embeddings e avance de novo.',
 	createError: 'Falha ao criar execução: {{message}}',
 	awaitingPair: 'aguardando par',
 	runCompleteHint: 'Execução completa — crie uma nova execução ao vivo',
@@ -783,7 +785,31 @@ export const ptBR = {
 	modelsErrorNotFound: 'Rodada ou residente não encontrado.',
 	modelsErrorNoProfile: 'Este residente não tem perfil de modelo.',
 	modelsErrorInvalid: 'Use números inteiros de 0 a 9007199254740991, ou deixe em branco.',
-	modelsErrorGeneric: 'Falha ao salvar os limites: {{message}}'
+	modelsErrorGeneric: 'Falha ao salvar os limites: {{message}}',
+	searchTitle: 'O que {{name}} lembra',
+	searchByWords: 'por palavras',
+	searchByMeaning: 'por significado',
+	searchLabel: 'Buscar nas lembranças de {{name}}',
+	searchPlaceholder: 'Ex.: ele pagou a dívida?',
+	searchAction: 'Buscar',
+	searching: 'Buscando…',
+	searchHint: 'Mostra as 5 lembranças mais parecidas com a pergunta, até o tick selecionado.',
+	searchTickZero: 'Avance a execução: no tick 0 ainda não há lembranças.',
+	searchOrder: 'As mais parecidas com “{{query}}” até o tick {{tick}}.',
+	searchRecall: '{{position}}ª que o residente lembraria',
+	searchLimit: 'A busca considerou só as {{count}} lembranças que mais pesam para o residente.',
+	searchSimilarity: 'Semelhança',
+	searchEmpty: 'Nenhuma lembrança até este tick.',
+	searchPinned: 'Fixadas: o residente sempre lembra',
+	searchErrorWords:
+		'Esta execução busca por palavras e não reconheceu nenhuma nesse texto. Tente outras palavras.',
+	searchErrorModel:
+		'O servidor do modelo de busca não respondeu. Inicie com make dist-embeddings e tente de novo.',
+	searchErrorGeneric: 'Falha na busca: {{message}}',
+	newRunSemantic: 'Buscar lembranças por significado',
+	newRunSemanticHint:
+		'Usa o modelo local bge-m3. Encontra lembranças escritas com outras palavras ou em outro idioma.',
+	newRunSemanticOff: 'Indisponível: inicie o Angá com make dist-embeddings.'
 } as const;
 
 export type MessageKey = keyof typeof ptBR;
@@ -918,6 +944,8 @@ export const en: Record<MessageKey, string> = {
 	stopAtEventTitle: 'Pause autoplay when reaching a tick with an event',
 	advancing: 'Advancing…',
 	advanceError: 'Advance failed: {{message}}',
+	advanceErrorModel:
+		'A model did not answer and the run stopped at the last completed tick. If it searches by meaning, start make dist-embeddings and advance again.',
 	createError: 'Create failed: {{message}}',
 	awaitingPair: 'awaiting pair',
 	runCompleteHint: 'Run complete — create a new live run',
@@ -1565,7 +1593,30 @@ export const en: Record<MessageKey, string> = {
 	modelsErrorNotFound: 'Run or resident not found.',
 	modelsErrorNoProfile: 'This resident has no model profile.',
 	modelsErrorInvalid: 'Use whole numbers from 0 to 9007199254740991, or leave blank.',
-	modelsErrorGeneric: 'Could not save the limits: {{message}}'
+	modelsErrorGeneric: 'Could not save the limits: {{message}}',
+	searchTitle: 'What {{name}} remembers',
+	searchByWords: 'by words',
+	searchByMeaning: 'by meaning',
+	searchLabel: 'Search the memories of {{name}}',
+	searchPlaceholder: 'E.g. did he pay the debt?',
+	searchAction: 'Search',
+	searching: 'Searching…',
+	searchHint: 'Shows the 5 memories closest to the question, up to the selected tick.',
+	searchTickZero: 'Advance the run: there are no memories at tick 0.',
+	searchOrder: 'The closest to “{{query}}” up to tick {{tick}}.',
+	searchRecall: '#{{position}} the resident would recall',
+	searchLimit: 'Only the {{count}} memories that weigh most for the resident were searched.',
+	searchSimilarity: 'Similarity',
+	searchEmpty: 'No memories up to this tick.',
+	searchPinned: 'Pinned: the resident always remembers',
+	searchErrorWords: 'This run searches by words and recognised none in that text. Try other words.',
+	searchErrorModel:
+		'The search model server did not answer. Start it with make dist-embeddings and try again.',
+	searchErrorGeneric: 'Search failed: {{message}}',
+	newRunSemantic: 'Search memories by meaning',
+	newRunSemanticHint:
+		'Uses the local bge-m3 model. Finds memories written in other words or another language.',
+	newRunSemanticOff: 'Unavailable: start Angá with make dist-embeddings.'
 };
 
 const dictionaries: Record<Locale, Record<MessageKey, string>> = {
