@@ -21,7 +21,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from . import cognition_merge, missed_payments, paired, subsystem_runtime
+from . import cognition_merge, missed_payments, paired, subsystem_runtime, world_needs
 from . import world as world_model
 from .embedding import EMBEDDING_MODEL, embed, vector_literal
 
@@ -294,7 +294,15 @@ class EmotionAppraiseRequest(Strict):
     agent_id: str
     tick: int = Field(ge=1, le=MAX_I32)
     appraisal: Literal[
-        "repayment", "default", "betrayal", "gift", "insult", "apology", "grief"
+        "repayment",
+        "default",
+        "betrayal",
+        "gift",
+        "insult",
+        "apology",
+        "grief",
+        "hardship",
+        "relief",
     ]
     intensity: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
     source_memory_id: str
@@ -1609,6 +1617,9 @@ EMOTION_BASE = {
     "insult": (-0.45, 0.3),
     "apology": (0.2, -0.1),
     "grief": (-0.7, 0.1),
+    # Need episodes (docs/world-paths.md).
+    "hardship": (-0.35, 0.3),
+    "relief": (0.3, -0.15),
 }
 
 
@@ -2015,6 +2026,7 @@ EVENT_KINDS = {
     "price",
     "trade",
     "move",
+    "block",
 }
 
 
@@ -2165,6 +2177,11 @@ def validate_scenario_event(
     elif kind == "move":
         try:
             world_model.validate_move_event(event, world_config(scenario))
+        except world_model.WorldError:
+            raise HTTPException(422) from None
+    elif kind == "block":
+        try:
+            world_model.validate_block_event(event, world_config(scenario))
         except world_model.WorldError:
             raise HTTPException(422) from None
 
@@ -3651,6 +3668,15 @@ async def process_runtime_event(
         except world_model.WorldError:
             raise HTTPException(422) from None
         await save_world_state(conn, run_id, state)
+    elif kind == "block":
+        state = await load_world_state(conn, run_id)
+        if state is None:
+            raise HTTPException(422)
+        try:
+            state = world_model.apply_block(state, event)
+        except world_model.WorldError:
+            raise HTTPException(409) from None
+        await save_world_state(conn, run_id, state)
     else:
         raise HTTPException(422)
     return dialogues
@@ -3693,12 +3719,33 @@ async def world_tick(conn, run_id: str, scenario: dict[str, Any], tick: int) -> 
         return
     try:
         inactive = await subsystem_runtime.inactive_set(conn, run_id)
+        before = state
         state, derived = world_model.step(state, config, tick, inactive)
+        effects: list[dict[str, Any]] = []
+        if config["need_memories"]:
+            state, relief, effects = world_needs.episodes(
+                before, state, derived, config, tick, inactive
+            )
+            derived.extend(relief)
     except world_model.WorldError, KeyError:
         raise HTTPException(503) from None
     await save_world_state(conn, run_id, state)
     for event in derived:
         await record_derived_event(conn, run_id, tick, event)
+    if effects:
+        await world_needs_apply(conn, run_id, tick, effects)
+
+
+async def world_needs_apply(conn, run_id: str, tick: int, effects) -> None:
+    """Apply need-episode effects through the subsystem effect path."""
+    run_row = await get_run_row(conn, run_id)
+    if run_row is None:
+        raise HTTPException(503)
+    agent_ids = {row[0] for row in await get_run_agents(conn, run_id)}
+    for effect in effects:
+        await subsystem_runtime.apply_effect(
+            conn, run_row, "world", tick, agent_ids, effect
+        )
 
 
 async def scheduled_rent_events(conn, run_id: str, tick: int) -> list[dict[str, Any]]:

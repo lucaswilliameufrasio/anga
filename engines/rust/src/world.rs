@@ -8,7 +8,10 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
+use crate::world_path::{self, Rect};
+
 pub const MINUTES_PER_DAY: i64 = 1440;
+const MAX_OBSTACLES: usize = 256;
 const PLACE_KINDS: [&str; 5] = ["home", "work", "market", "square", "other"];
 const NEED_KEYS: [&str; 2] = ["satiety", "energy"];
 const NEED_DEFAULTS: [(&str, i64); 5] = [
@@ -28,8 +31,8 @@ type WorldResult<T> = Result<T, WorldError>;
 pub struct Needs {
     satiety_decay: i64,
     energy_decay: i64,
-    hungry_below: i64,
-    tired_below: i64,
+    pub hungry_below: i64,
+    pub tired_below: i64,
     satisfied_at: i64,
 }
 
@@ -68,9 +71,11 @@ pub struct Config {
     start_minute: i64,
     minutes_per_tick: i64,
     speed: i64,
-    needs: Needs,
+    pub needs: Needs,
     places: Vec<ConfigPlace>,
     residents: Vec<ConfigResident>,
+    obstacles: Vec<Rect>,
+    pub need_memories: bool,
 }
 
 fn valid_id(value: &str) -> bool {
@@ -130,6 +135,8 @@ pub fn validate_world(
             "needs",
             "places",
             "residents",
+            "obstacles",
+            "need_memories",
         ],
     )?;
     let ticks_per_day = i64::from(ticks_per_day);
@@ -207,6 +214,23 @@ pub fn validate_world(
         });
     }
     places.sort_by(|left, right| left.id.cmp(&right.id));
+    let obstacles_raw: &[Value] = match raw.get("obstacles") {
+        None => &[],
+        Some(value) => value.as_array().ok_or(WorldError)?,
+    };
+    if obstacles_raw.len() > MAX_OBSTACLES {
+        return Err(WorldError);
+    }
+    let obstacles = obstacles_raw
+        .iter()
+        .map(|item| validate_rect(item, width, height))
+        .collect::<WorldResult<Vec<_>>>()?;
+    let cells: Vec<(i64, i64)> = places.iter().map(|place| (place.x, place.y)).collect();
+    check_open(width, height, &obstacles, &cells)?;
+    let need_memories = match raw.get("need_memories") {
+        None => false,
+        Some(value) => value.as_bool().ok_or(WorldError)?,
+    };
     let residents_raw = raw
         .get("residents")
         .and_then(Value::as_array)
@@ -275,7 +299,56 @@ pub fn validate_world(
         needs,
         places,
         residents,
+        obstacles,
+        need_memories,
     }))
+}
+
+/// A blocked rectangle `{x, y, width=1, height=1}` inside the grid.
+fn validate_rect(item: &Value, width: i64, height: i64) -> WorldResult<Rect> {
+    let item = object(item)?;
+    only_keys(item, &["x", "y", "width", "height"])?;
+    let x = bounded(item.get("x"), None, 0, width - 1)?;
+    let y = bounded(item.get("y"), None, 0, height - 1)?;
+    Ok(Rect {
+        x,
+        y,
+        width: bounded(item.get("width"), Some(1), 1, width - x)?,
+        height: bounded(item.get("height"), Some(1), 1, height - y)?,
+    })
+}
+
+/// Rejects a place on a blocked cell or a place unreachable from another.
+fn check_open(
+    width: i64,
+    height: i64,
+    obstacles: &[Rect],
+    cells: &[(i64, i64)],
+) -> WorldResult<()> {
+    if obstacles.is_empty() {
+        return Ok(());
+    }
+    let blocked = world_path::blocked_grid(width, height, obstacles);
+    if world_path::places_connected(width, height, &blocked, cells) {
+        Ok(())
+    } else {
+        Err(WorldError)
+    }
+}
+
+fn rect_value(rect: &Rect) -> Value {
+    json!({"x": rect.x, "y": rect.y, "width": rect.width, "height": rect.height})
+}
+
+/// The rectangle fields of a `block` event (other event keys are ignored).
+fn event_rect(event: &Value, width: i64, height: i64) -> WorldResult<Rect> {
+    let mut rect = Map::new();
+    for key in ["x", "y", "width", "height"] {
+        if let Some(value) = event.get(key) {
+            rect.insert(key.to_string(), value.clone());
+        }
+    }
+    validate_rect(&Value::Object(rect), width, height)
 }
 
 #[derive(Clone)]
@@ -302,6 +375,8 @@ struct StateResident {
     hold_until: Option<i64>,
     satiety: i64,
     energy: i64,
+    /// `(hungry_since, tired_since)`, present only with `need_memories`.
+    since: Option<(Option<i64>, Option<i64>)>,
 }
 
 #[derive(Clone)]
@@ -312,6 +387,8 @@ struct State {
     minutes_per_tick: i64,
     places: Vec<StatePlace>,
     residents: Vec<StateResident>,
+    /// Present only once a world has obstacles.
+    obstacles: Option<Vec<Rect>>,
 }
 
 fn get_i64(value: &Value, key: &str) -> WorldResult<i64> {
@@ -379,10 +456,36 @@ fn parse_state(value: &Value) -> WorldResult<State> {
                 hold_until: get_opt_i64(resident, "hold_until")?,
                 satiety: get_i64(resident, "satiety")?,
                 energy: get_i64(resident, "energy")?,
+                since: match resident.get("hungry_since") {
+                    None => None,
+                    Some(_) => Some((
+                        get_opt_i64(resident, "hungry_since")?,
+                        get_opt_i64(resident, "tired_since")?,
+                    )),
+                },
             })
         })
         .collect::<WorldResult<Vec<_>>>()?;
+    let obstacles = match value.get("obstacles") {
+        None => None,
+        Some(items) => Some(
+            items
+                .as_array()
+                .ok_or(WorldError)?
+                .iter()
+                .map(|rect| {
+                    Ok(Rect {
+                        x: get_i64(rect, "x")?,
+                        y: get_i64(rect, "y")?,
+                        width: get_i64(rect, "width")?,
+                        height: get_i64(rect, "height")?,
+                    })
+                })
+                .collect::<WorldResult<Vec<_>>>()?,
+        ),
+    };
     Ok(State {
+        obstacles,
         width: get_i64(value, "width")?,
         height: get_i64(value, "height")?,
         start_minute: get_i64(value, "start_minute")?,
@@ -411,7 +514,7 @@ fn state_value(state: &State) -> Value {
         .residents
         .iter()
         .map(|resident| {
-            json!({
+            let mut item = json!({
                 "agent_id": resident.agent_id,
                 "home_id": resident.home_id,
                 "x": resident.x,
@@ -423,17 +526,28 @@ fn state_value(state: &State) -> Value {
                 "hold_until": resident.hold_until,
                 "satiety": resident.satiety,
                 "energy": resident.energy,
-            })
+            });
+            if let Some((hungry, tired)) = resident.since {
+                item["hungry_since"] = json!(hungry);
+                item["tired_since"] = json!(tired);
+            }
+            item
         })
         .collect();
-    json!({
+    let mut value = json!({
         "width": state.width,
         "height": state.height,
         "start_minute": state.start_minute,
         "minutes_per_tick": state.minutes_per_tick,
         "places": places,
         "residents": residents,
-    })
+    });
+    // Optional keys appear only when used, so worlds without obstacles or
+    // need memories keep their original snapshots and digests.
+    if let Some(obstacles) = &state.obstacles {
+        value["obstacles"] = Value::Array(obstacles.iter().map(rect_value).collect());
+    }
+    value
 }
 
 pub fn initial_state(config: &Config) -> Value {
@@ -477,9 +591,11 @@ pub fn initial_state(config: &Config) -> Value {
                     hold_until: None,
                     satiety: resident.satiety,
                     energy: resident.energy,
+                    since: config.need_memories.then_some((None, None)),
                 }
             })
             .collect(),
+        obstacles: (!config.obstacles.is_empty()).then(|| config.obstacles.clone()),
     };
     state_value(&state)
 }
@@ -547,6 +663,25 @@ pub fn validate_move_event(event: &Value, config: Option<&Config>) -> WorldResul
     Ok(())
 }
 
+/// A `block` event closes a rectangle; it must keep every place open.
+pub fn validate_block_event(event: &Value, config: Option<&Config>) -> WorldResult<()> {
+    let config = config.ok_or(WorldError)?;
+    let mut obstacles = config.obstacles.clone();
+    obstacles.push(event_rect(event, config.width, config.height)?);
+    let cells: Vec<(i64, i64)> = config.places.iter().map(|p| (p.x, p.y)).collect();
+    check_open(config.width, config.height, &obstacles, &cells)
+}
+
+pub fn apply_block(state: &Value, event: &Value) -> WorldResult<Value> {
+    let mut parsed = parse_state(state)?;
+    let mut obstacles = parsed.obstacles.take().unwrap_or_default();
+    obstacles.push(event_rect(event, parsed.width, parsed.height)?);
+    let cells: Vec<(i64, i64)> = parsed.places.iter().map(|p| (p.x, p.y)).collect();
+    check_open(parsed.width, parsed.height, &obstacles, &cells)?;
+    parsed.obstacles = Some(obstacles);
+    Ok(state_value(&parsed))
+}
+
 pub fn apply_move(state: &Value, event: &Value) -> WorldResult<Value> {
     let mut parsed = parse_state(state)?;
     let place = event
@@ -571,6 +706,18 @@ pub fn apply_move(state: &Value, event: &Value) -> WorldResult<Value> {
         Some(value) => Some(value.as_i64().ok_or(WorldError)?),
     };
     Ok(state_value(&parsed))
+}
+
+/// The distance field toward `place`, computed once per step.
+fn field<'a>(
+    fields: &'a mut HashMap<String, Vec<i64>>,
+    place: &StatePlace,
+    (width, height): (i64, i64),
+    blocked: &[bool],
+) -> &'a [i64] {
+    fields
+        .entry(place.place_id.clone())
+        .or_insert_with(|| world_path::distance_field(width, height, blocked, (place.x, place.y)))
 }
 
 fn scripted_active(resident: &StateResident, tick: i64) -> bool {
@@ -609,6 +756,13 @@ pub fn step(
         .collect();
     let needs = &config.needs;
     let (_, hour, _, _) = clock_parts(parsed.start_minute, parsed.minutes_per_tick, tick);
+    let (width, height) = (parsed.width, parsed.height);
+    let blocked = parsed
+        .obstacles
+        .as_deref()
+        .filter(|items| !items.is_empty())
+        .map(|items| world_path::blocked_grid(width, height, items));
+    let mut fields: HashMap<String, Vec<i64>> = HashMap::new();
     let mut events: Vec<Value> = Vec::new();
     for resident in &mut parsed.residents {
         let agent_id = resident.agent_id.clone();
@@ -658,16 +812,31 @@ pub fn step(
             && (resident.satiety < needs.hungry_below
                 || (previous_goal == "satiety" && resident.satiety < needs.satisfied_at))
         {
-            let nearest = food
-                .iter()
-                .min_by(|left, right| {
-                    let left_distance = (left.x - resident.x).abs() + (left.y - resident.y).abs();
-                    let right_distance =
-                        (right.x - resident.x).abs() + (right.y - resident.y).abs();
+            let (rx, ry) = (resident.x, resident.y);
+            let mut ranked: Vec<(i64, &StatePlace)> = Vec::new();
+            for place in &food {
+                let manhattan = (place.x - rx).abs() + (place.y - ry).abs();
+                let distance = match &blocked {
+                    None => manhattan,
+                    Some(grid) => world_path::path_distance(
+                        field(&mut fields, place, (width, height), grid),
+                        width,
+                        height,
+                        rx,
+                        ry,
+                    )
+                    .unwrap_or(manhattan),
+                };
+                ranked.push((distance, place));
+            }
+            let nearest = ranked
+                .into_iter()
+                .min_by(|(left_distance, left), (right_distance, right)| {
                     left_distance
-                        .cmp(&right_distance)
+                        .cmp(right_distance)
                         .then_with(|| left.place_id.cmp(&right.place_id))
                 })
+                .map(|(_, place)| place)
                 .ok_or(WorldError)?;
             ("satiety".to_string(), nearest.place_id.clone())
         } else if scripted_active(resident, tick) {
@@ -709,8 +878,13 @@ pub fn step(
             resident.place_id = None;
         }
         let mut remaining = config.speed;
+        let path = blocked
+            .as_ref()
+            .map(|grid| field(&mut fields, destination, (width, height), grid));
         while remaining > 0 && (x, y) != (tx, ty) {
-            if x != tx {
+            if let Some(path) = &path {
+                (x, y) = world_path::next_cell(path, width, height, (x, y), (tx, ty));
+            } else if x != tx {
                 x += if tx > x { 1 } else { -1 };
             } else {
                 y += if ty > y { 1 } else { -1 };

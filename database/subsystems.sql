@@ -53,9 +53,11 @@ CREATE TABLE IF NOT EXISTS run_loan_closures (
     PRIMARY KEY (run_id, loan_id)
 );
 
--- `grief` appraisal (Phase 16). Re-create the check so existing databases
--- created with the original six appraisals accept it; safe to re-run.
+-- `grief` appraisal (Phase 16) and the need-episode `hardship`/`relief`
+-- appraisals (docs/world-paths.md). Re-create the check so existing
+-- databases created with fewer appraisals accept them; safe to re-run.
 ALTER TABLE emotion_states DROP CONSTRAINT IF EXISTS emotion_states_appraisal_check;
 ALTER TABLE emotion_states ADD CONSTRAINT emotion_states_appraisal_check CHECK (appraisal IN (
-    'repayment', 'default', 'betrayal', 'gift', 'insult', 'apology', 'grief'
+    'repayment', 'default', 'betrayal', 'gift', 'insult', 'apology', 'grief',
+    'hardship', 'relief'
 ));

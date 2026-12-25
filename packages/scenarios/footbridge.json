@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "id": "footbridge",
+  "seed": 23,
+  "ticks_per_day": 24,
+  "last_tick": 24,
+  "agents": [
+    {
+      "id": "caua",
+      "balance": 200,
+      "persona": "Boat builder who works on the west bank and eats at the market across the river."
+    },
+    {
+      "id": "bia",
+      "balance": 400,
+      "persona": "Market cook on the east bank who never needs to cross the river."
+    }
+  ],
+  "world": {
+    "width": 12,
+    "height": 8,
+    "start_minute": 360,
+    "speed": 1,
+    "need_memories": true,
+    "needs": {
+      "satiety_decay": 5,
+      "energy_decay": 2,
+      "hungry_below": 35,
+      "tired_below": 20,
+      "satisfied_at": 90
+    },
+    "obstacles": [
+      { "x": 6, "y": 0, "height": 2 },
+      { "x": 6, "y": 3, "height": 4 },
+      { "x": 3, "y": 3, "width": 2 }
+    ],
+    "places": [
+      { "id": "caua_home", "title": "Casa do Cauã", "kind": "home", "x": 1, "y": 1, "restores": { "energy": 12 } },
+      { "id": "boatyard", "title": "Estaleiro", "kind": "work", "x": 3, "y": 2 },
+      { "id": "market", "title": "Mercado da margem", "kind": "market", "x": 9, "y": 2, "restores": { "satiety": 30 } },
+      { "id": "bia_home", "title": "Casa da Bia", "kind": "home", "x": 10, "y": 6, "restores": { "energy": 12 } }
+    ],
+    "residents": [
+      {
+        "agent": "caua",
+        "home": "caua_home",
+        "satiety": 60,
+        "energy": 90,
+        "schedule": [{ "from_hour": 7, "to_hour": 17, "place": "boatyard" }]
+      },
+      {
+        "agent": "bia",
+        "home": "bia_home",
+        "satiety": 70,
+        "energy": 80,
+        "schedule": [{ "from_hour": 6, "to_hour": 18, "place": "market" }]
+      }
+    ]
+  },
+  "events": [],
+  "branches": {
+    "open": [],
+    "closed": [
+      {
+        "tick": 3,
+        "id": "bridge_closed",
+        "kind": "block",
+        "x": 6,
+        "y": 2,
+        "text": "The footbridge is closed for repairs.",
+        "visible_to": ["caua", "bia"]
+      }
+    ]
+  }
+}

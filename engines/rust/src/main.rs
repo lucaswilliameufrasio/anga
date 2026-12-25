@@ -8,6 +8,8 @@ mod society_effects;
 mod subsystem_runtime;
 mod subsystems;
 mod world;
+mod world_needs;
+mod world_path;
 
 use axum::{
     Json, Router,
@@ -1557,6 +1559,8 @@ fn validate_emotion_appraise(data: &EmotionAppraiseRequest) -> Result<(), Status
                 "insult",
                 "apology",
                 "grief",
+                "hardship",
+                "relief",
             ],
         )
         || !(1..=1_000_000).contains(&data.ticks_per_day)
@@ -1694,6 +1698,9 @@ fn appraisal_base(appraisal: &str) -> Option<(f64, f64)> {
         "insult" => Some((-0.45, 0.3)),
         "apology" => Some((0.2, -0.1)),
         "grief" => Some((-0.7, 0.1)),
+        // Need episodes (docs/world-paths.md).
+        "hardship" => Some((-0.35, 0.3)),
+        "relief" => Some((0.3, -0.15)),
         _ => None,
     }
 }
@@ -2898,23 +2905,45 @@ async fn record_derived_event(
 
 async fn world_tick(
     conn: &mut PgConnection,
-    run_id: &str,
+    run_row: &RunTuple,
     scenario: &Scenario,
     tick: i32,
 ) -> Result<(), StatusCode> {
+    let run_id = run_row.0.as_str();
     let state = load_world_state(conn, run_id).await.map_err(unavailable)?;
     let config = world_config(scenario)?;
     let (Some(state), Some(config)) = (state, config) else {
         return Ok(());
     };
     let inactive = subsystem_runtime::inactive_set(conn, run_id).await?;
-    let (next, derived) = world::step(&state, &config, tick, &inactive)
+    let (mut next, mut derived) = world::step(&state, &config, tick, &inactive)
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let mut effects = Vec::new();
+    if config.need_memories {
+        let relief;
+        (next, relief, effects) =
+            world_needs::episodes(&state, &next, &derived, &config, tick, &inactive)
+                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        derived.extend(relief);
+    }
     save_world_state(conn, run_id, &next)
         .await
         .map_err(unavailable)?;
     for event in &derived {
         record_derived_event(conn, run_id, tick, event).await?;
+    }
+    if !effects.is_empty() {
+        // Need episodes go through the subsystem effect path.
+        let agent_ids: HashSet<String> = get_run_agents(conn, run_id)
+            .await
+            .map_err(unavailable)?
+            .into_iter()
+            .map(|agent| agent.0)
+            .collect();
+        for effect in &effects {
+            subsystem_runtime::apply_effect(conn, run_row, "world", tick, &agent_ids, effect)
+                .await?;
+        }
     }
     Ok(())
 }
@@ -3031,6 +3060,7 @@ fn validate_scenario_event(
                 "price",
                 "trade",
                 "move",
+                "block",
             ],
         ) && !kind.contains('.')
     {
@@ -3188,6 +3218,11 @@ fn validate_scenario_event(
         "move" => {
             let config = world_config(scenario)?;
             world::validate_move_event(event, config.as_ref())
+                .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
+        }
+        "block" => {
+            let config = world_config(scenario)?;
+            world::validate_block_event(event, config.as_ref())
                 .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
         }
         _ => return Err(StatusCode::UNPROCESSABLE_ENTITY),
@@ -4897,6 +4932,16 @@ async fn process_runtime_event(
                 .await
                 .map_err(unavailable)?;
         }
+        "block" => {
+            let state = load_world_state(conn, run_id)
+                .await
+                .map_err(unavailable)?
+                .ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
+            let next = world::apply_block(&state, event).map_err(|_| StatusCode::CONFLICT)?;
+            save_world_state(conn, run_id, &next)
+                .await
+                .map_err(unavailable)?;
+        }
         _ => return Err(StatusCode::UNPROCESSABLE_ENTITY),
     }
     Ok(dialogues)
@@ -5125,7 +5170,7 @@ async fn process_tick(
         )
         .await?;
     }
-    world_tick(conn, &run_id, scenario, tick).await?;
+    world_tick(conn, run_row, scenario, tick).await?;
     subsystem_runtime::step_all(conn, run_row, scenario, tick).await?;
     let retired = runtime_maintenance(conn, &run_id, tick, run_row.4).await?;
     append_stream(
