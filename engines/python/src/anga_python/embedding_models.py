@@ -105,8 +105,8 @@ def is_lexical(config: dict[str, Any]) -> bool:
 
 
 def quantize(value: float) -> int:
-    magnitude = math.floor(abs(value) * SCALE + 0.5)
-    magnitude = min(magnitude, LIMIT)
+    # Clamp before flooring: a huge finite float overflows to infinity here.
+    magnitude = math.floor(min(abs(value) * SCALE + 0.5, LIMIT))
     return -magnitude if value < 0 else magnitude
 
 
@@ -118,7 +118,10 @@ def quantize_vector(values: Any, dimension: int) -> list[int] | None:
     for value in values:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             return None
-        number = float(value)
+        try:
+            number = float(value)
+        except OverflowError:
+            return None
         if not math.isfinite(number):
             return None
         result.append(quantize(number))
