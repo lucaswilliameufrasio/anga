@@ -1,0 +1,1030 @@
+{
+  "cutoff": 3,
+  "memories": 48,
+  "models": {
+    "local-hash-v1": {
+      "groups": {
+        "en-en": {
+          "mrr": 0.08125,
+          "recall_at_3": 0.0
+        },
+        "en-pt": {
+          "mrr": 0.041667,
+          "recall_at_3": 0.125
+        },
+        "pt-en": {
+          "mrr": 0.017857,
+          "recall_at_3": 0.0
+        },
+        "pt-pt": {
+          "mrr": 0.062996,
+          "recall_at_3": 0.0
+        },
+        "shared-words": {
+          "mrr": 1.0,
+          "recall_at_3": 1.0
+        }
+      },
+      "memories_indexed": 48,
+      "memories_rejected": [],
+      "mrr": 0.240754,
+      "per_query": [
+        {
+          "first_relevant_rank": 7,
+          "hits_at_cutoff": 0,
+          "id": "q01",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p09",
+            "p18",
+            "e15"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q02",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p11",
+            "e24",
+            "p06"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q03",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p09",
+            "p23",
+            "e13"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q04",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p14",
+            "p18",
+            "e17"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q05",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p18",
+            "e05",
+            "p14"
+          ]
+        },
+        {
+          "first_relevant_rank": 9,
+          "hits_at_cutoff": 0,
+          "id": "q06",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p01",
+            "p13",
+            "p11"
+          ]
+        },
+        {
+          "first_relevant_rank": 4,
+          "hits_at_cutoff": 0,
+          "id": "q07",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e20",
+            "p23",
+            "p12"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q08",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p20",
+            "p13",
+            "e15"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q09",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p17",
+            "p19",
+            "e12"
+          ]
+        },
+        {
+          "first_relevant_rank": 5,
+          "hits_at_cutoff": 0,
+          "id": "q10",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e15",
+            "e16",
+            "p10"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q11",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p02",
+            "p04",
+            "p23"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q12",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e12",
+            "p01",
+            "p11"
+          ]
+        },
+        {
+          "first_relevant_rank": 4,
+          "hits_at_cutoff": 0,
+          "id": "q13",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e11",
+            "p17",
+            "e12"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q14",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e21",
+            "e09",
+            "e01"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q15",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p09",
+            "e04",
+            "e15"
+          ]
+        },
+        {
+          "first_relevant_rank": 5,
+          "hits_at_cutoff": 0,
+          "id": "q16",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p16",
+            "e07",
+            "p03"
+          ]
+        },
+        {
+          "first_relevant_rank": 7,
+          "hits_at_cutoff": 0,
+          "id": "q17",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e13",
+            "p10",
+            "p16"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q18",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p04",
+            "p13",
+            "p15"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q19",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p07",
+            "e06",
+            "e12"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q20",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p21",
+            "e10",
+            "p06"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q21",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p10",
+            "e05",
+            "e23"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q22",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p18",
+            "p04",
+            "p13"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q23",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p16",
+            "e22",
+            "p22"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q24",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p13",
+            "p18",
+            "p04"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q25",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e10",
+            "p15",
+            "p07"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q26",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e08",
+            "e06",
+            "e21"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q27",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e19",
+            "e20",
+            "p20"
+          ]
+        },
+        {
+          "first_relevant_rank": 3,
+          "hits_at_cutoff": 1,
+          "id": "q28",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p20",
+            "e19",
+            "p18"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q29",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p23",
+            "p21",
+            "p17"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q30",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p19",
+            "p21",
+            "p17"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q31",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p02",
+            "p16",
+            "e12"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q32",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e23",
+            "e07",
+            "e19"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q33",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p11",
+            "p04",
+            "p13"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q34",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p19",
+            "p05",
+            "p17"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q35",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p13",
+            "p20",
+            "p21"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q36",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e22",
+            "p09",
+            "e16"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q37",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e17",
+            "e24",
+            "p14"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q38",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e05",
+            "e08",
+            "e19"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q39",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p23",
+            "e21",
+            "p04"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q40",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e24",
+            "e18",
+            "e14"
+          ]
+        }
+      ],
+      "queries_rejected": [],
+      "recall_at_3": 0.225
+    },
+    "openai-compatible:bge-m3:1024": {
+      "groups": {
+        "en-en": {
+          "mrr": 1.0,
+          "recall_at_3": 1.0
+        },
+        "en-pt": {
+          "mrr": 0.90625,
+          "recall_at_3": 0.875
+        },
+        "pt-en": {
+          "mrr": 0.9375,
+          "recall_at_3": 1.0
+        },
+        "pt-pt": {
+          "mrr": 1.0,
+          "recall_at_3": 1.0
+        },
+        "shared-words": {
+          "mrr": 1.0,
+          "recall_at_3": 1.0
+        }
+      },
+      "memories_indexed": 48,
+      "memories_rejected": [],
+      "mrr": 0.96875,
+      "per_query": [
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q01",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p01",
+            "e02",
+            "e01"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q02",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p15",
+            "e04",
+            "p18"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q03",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p16",
+            "e02",
+            "e23"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q04",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p07",
+            "e21",
+            "e14"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q05",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p09",
+            "e16",
+            "p14"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q06",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p24",
+            "e12",
+            "e07"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q07",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p14",
+            "p18",
+            "e23"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q08",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p17",
+            "e01",
+            "p18"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q09",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e01",
+            "p01",
+            "e02"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q10",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e08",
+            "e18",
+            "e07"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q11",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e07",
+            "p14",
+            "e14"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q12",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e04",
+            "p15",
+            "p04"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q13",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e19",
+            "p18",
+            "e11"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q14",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e12",
+            "e16",
+            "p20"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q15",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e16",
+            "e23",
+            "e13"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q16",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e23",
+            "e07",
+            "p14"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q17",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e08",
+            "p09",
+            "e04"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q18",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e07",
+            "p14",
+            "p11"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q19",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e09",
+            "p05",
+            "p04"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q20",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e11",
+            "e05",
+            "p06"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q21",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e13",
+            "p05",
+            "p04"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q22",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e10",
+            "e23",
+            "p16"
+          ]
+        },
+        {
+          "first_relevant_rank": 2,
+          "hits_at_cutoff": 1,
+          "id": "q23",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p16",
+            "e21",
+            "p22"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q24",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e03",
+            "p04",
+            "p03"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q25",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p10",
+            "e13",
+            "p21"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q26",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p22",
+            "p16",
+            "p06"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q27",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p11",
+            "e13",
+            "e07"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q28",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p18",
+            "e19",
+            "e11"
+          ]
+        },
+        {
+          "first_relevant_rank": 4,
+          "hits_at_cutoff": 0,
+          "id": "q29",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e06",
+            "e23",
+            "e15"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q30",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p04",
+            "e23",
+            "e06"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q31",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p03",
+            "e23",
+            "e10"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q32",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p20",
+            "e16",
+            "e17"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q33",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p11",
+            "e13",
+            "e11"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q34",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p19",
+            "p05",
+            "e18"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q35",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p13",
+            "p03",
+            "p12"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q36",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e22",
+            "e24",
+            "e14"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q37",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e17",
+            "e24",
+            "e12"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q38",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e05",
+            "p18",
+            "e16"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q39",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "p23",
+            "p06",
+            "e17"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q40",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "e24",
+            "p12",
+            "e17"
+          ]
+        }
+      ],
+      "queries_rejected": [],
+      "recall_at_3": 0.975
+    }
+  },
+  "note": "Quality depends on the provider. Against a fake server this only proves the plumbing.",
+  "queries": 40
+}

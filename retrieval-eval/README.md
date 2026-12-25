@@ -8,6 +8,9 @@ on the same memories ([docs/embeddings.md](../docs/embeddings.md)).
   queries share no word with their relevant memories on purpose
   ("weather damage by the sea" → the storm memory), and two queries have no
   ASCII letters.
+- `bilingual.json`: 48 memories (24 Portuguese, 24 English) and 40 queries in
+  five groups of 8: same language, across languages, and queries that repeat
+  words of their memory. Labels were written before any model was run.
 - `evaluate.py`: standard library only. Creates two runs of the set's
   scenario (one per model), writes the memories through `POST /memories`,
   asks every query with `top_k` 10 and prints, per model, the memories and
@@ -25,7 +28,59 @@ engine (for Ollama: pulled by you beforehand); the script and the engines
 never download one. Use `--mode record --cassette ID` to keep the vectors
 and `--mode replay` to repeat the run offline.
 
-## Result in this repository (fake provider only)
+## Results with a real model (2026-12-25)
+
+`bge-m3` (MIT, 1024 dimensions) on the CPU with llama.cpp's `llama-server`,
+against the lexical default. Python and Rust produced identical reports, kept
+in [results/](results).
+
+| Set | Model | Recall@3 | MRR |
+|---|---|---|---|
+| `queries.json` | `local-hash-v1` | 0.472 | 0.522 |
+| `queries.json` | `bge-m3` | 1.000 | 0.958 |
+| `bilingual.json` | `local-hash-v1` | 0.225 | 0.241 |
+| `bilingual.json` | `bge-m3` | 0.975 | 0.969 |
+
+Recall@3 per group of `bilingual.json` (query language to memory language):
+
+| Model | pt-pt | en-en | pt-en | en-pt | shared words |
+|---|---|---|---|---|---|
+| `local-hash-v1` | 0.000 | 0.000 | 0.000 | 0.125 | 1.000 |
+| `bge-m3` | 1.000 | 1.000 | 1.000 | 0.875 | 1.000 |
+
+The lexical default finds a memory only when the query repeats its words.
+`bge-m3` missed one query in the top 3: "injury while preparing seafood"
+ranked the cut finger fourth. One text took about 19 ms with 8 threads, and
+repeated and batched requests returned the same vectors on this machine.
+
+To repeat it, with the model file in `$MODELS`:
+
+```sh
+# bge-m3-q8_0.gguf from huggingface.co/ggml-org/bge-m3-Q8_0-GGUF, SHA-256
+# aa473d51f451a22f0fcf39ba3330c14bed38a385712b1113440f69df4047a173
+docker run --rm -p 127.0.0.1:18181:8080 -v "$MODELS:/m:ro" \
+  ghcr.io/ggml-org/llama.cpp@sha256:0bdbfe8a95b3dfb83830697b688eaf14dbd2ca890eab3eb88626d7d42e28d1e9 \
+  -m /m/bge-m3-q8_0.gguf --embeddings --pooling cls -t 8 -ub 2048 -b 2048
+ANGA_OPENAI_BASE_URL=http://127.0.0.1:18181/v1 ANGA_MODEL_TIMEOUT_SECONDS=60 make local
+python3 retrieval-eval/evaluate.py --url http://127.0.0.1:8101 \
+  --provider openai-compatible --model bge-m3 --dimension 1024 \
+  --prefix eval-bge --queries retrieval-eval/bilingual.json
+```
+
+**`multilingual-e5-small` was not measured through Angá.** One community GGUF
+conversion does not load in this llama.cpp, and another carries the wrong
+tokenizer and turns most words into "unknown", so its scores were discarded.
+The original ONNX model, run outside Angá, reached recall@3 0.847 on
+`queries.json` and 0.750 on `bilingual.json`, with and without its
+`query: ` / `passage: ` prefixes. It was weak from Portuguese to English
+(0.125). The engines do not add such prefixes; `--query-prefix` and
+`--memory-prefix` put them into the semantic run's texts for experiments.
+
+Limits: both sets are small, the sentences are short and one author wrote both
+the texts and the labels. The results compare these models on these sets; they
+do not predict quality in long runs.
+
+## Result with the fake provider
 
 `make test` runs the script against both engines with the suite's fake
 OpenAI-compatible server and checks that both engines produce the same
@@ -40,5 +95,4 @@ notion of meaning. Its result:
 This proves the plumbing only: the semantic path accepts every memory and
 query (including text with no ASCII letters), and both engines rank
 identically. It says nothing about retrieval quality, and the fake's lower
-MRR is expected from 8 hashed dimensions. No real semantic model has been
-evaluated here.
+MRR is expected from 8 hashed dimensions.

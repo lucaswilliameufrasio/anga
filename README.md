@@ -148,8 +148,10 @@ parity, not a semantic model. A run can choose a semantic model from an
 OpenAI-compatible or Ollama server instead
 ([docs/embeddings.md](docs/embeddings.md)), and chat calls can be capped per
 run and per resident ([docs/models.md](docs/models.md)). No provider keys or
-paid inference are used by the checks: both features are tested only against a
-local fake server, so retrieval quality with a real model is unmeasured.
+paid inference are used by the checks, which run both features against a local
+fake server. In a separate small bilingual test, `bge-m3` found 39 of 40
+memories in its top 3 and the default found 9
+([retrieval-eval](retrieval-eval/README.md)).
 
 ## Delivery history
 

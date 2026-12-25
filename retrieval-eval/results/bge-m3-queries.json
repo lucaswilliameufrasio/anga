@@ -1,0 +1,314 @@
+{
+  "cutoff": 3,
+  "memories": 14,
+  "models": {
+    "local-hash-v1": {
+      "groups": {},
+      "memories_indexed": 12,
+      "memories_rejected": [
+        "m13",
+        "m14"
+      ],
+      "mrr": 0.521528,
+      "per_query": [
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 2,
+          "id": "q01",
+          "query_embedded": true,
+          "relevant": 3,
+          "top": [
+            "m09",
+            "m03",
+            "m01"
+          ]
+        },
+        {
+          "first_relevant_rank": 8,
+          "hits_at_cutoff": 0,
+          "id": "q02",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "m09",
+            "m11",
+            "m05"
+          ]
+        },
+        {
+          "first_relevant_rank": 2,
+          "hits_at_cutoff": 1,
+          "id": "q03",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "m09",
+            "m05",
+            "m10"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q04",
+          "query_embedded": true,
+          "relevant": 2,
+          "top": [
+            "m04",
+            "m03",
+            "m06"
+          ]
+        },
+        {
+          "first_relevant_rank": 5,
+          "hits_at_cutoff": 0,
+          "id": "q05",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "m10",
+            "m01",
+            "m04"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q06",
+          "query_embedded": true,
+          "relevant": 2,
+          "top": [
+            "m07",
+            "m03",
+            "m01"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q07",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "m08",
+            "m11",
+            "m03"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q08",
+          "query_embedded": false,
+          "relevant": 2,
+          "top": []
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q09",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "m11",
+            "m05",
+            "m02"
+          ]
+        },
+        {
+          "first_relevant_rank": 3,
+          "hits_at_cutoff": 1,
+          "id": "q10",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "m12",
+            "m03",
+            "m06"
+          ]
+        },
+        {
+          "first_relevant_rank": null,
+          "hits_at_cutoff": 0,
+          "id": "q11",
+          "query_embedded": false,
+          "relevant": 2,
+          "top": []
+        },
+        {
+          "first_relevant_rank": 10,
+          "hits_at_cutoff": 0,
+          "id": "q12",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "m08",
+            "m07",
+            "m03"
+          ]
+        }
+      ],
+      "queries_rejected": [
+        "q08",
+        "q11"
+      ],
+      "recall_at_3": 0.472222
+    },
+    "openai-compatible:bge-m3:1024": {
+      "groups": {},
+      "memories_indexed": 14,
+      "memories_rejected": [],
+      "mrr": 0.958333,
+      "per_query": [
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 3,
+          "id": "q01",
+          "query_embedded": true,
+          "relevant": 3,
+          "top": [
+            "m09",
+            "m02",
+            "m01"
+          ]
+        },
+        {
+          "first_relevant_rank": 2,
+          "hits_at_cutoff": 1,
+          "id": "q02",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "m09",
+            "m03",
+            "m02"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q03",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "m05",
+            "m13",
+            "m11"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 2,
+          "id": "q04",
+          "query_embedded": true,
+          "relevant": 2,
+          "top": [
+            "m04",
+            "m13",
+            "m14"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q05",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "m12",
+            "m14",
+            "m05"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 2,
+          "id": "q06",
+          "query_embedded": true,
+          "relevant": 2,
+          "top": [
+            "m07",
+            "m13",
+            "m05"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q07",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "m08",
+            "m13",
+            "m10"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 2,
+          "id": "q08",
+          "query_embedded": true,
+          "relevant": 2,
+          "top": [
+            "m13",
+            "m07",
+            "m05"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q09",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "m11",
+            "m05",
+            "m04"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q10",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "m06",
+            "m14",
+            "m13"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 2,
+          "id": "q11",
+          "query_embedded": true,
+          "relevant": 2,
+          "top": [
+            "m14",
+            "m04",
+            "m13"
+          ]
+        },
+        {
+          "first_relevant_rank": 1,
+          "hits_at_cutoff": 1,
+          "id": "q12",
+          "query_embedded": true,
+          "relevant": 1,
+          "top": [
+            "m10",
+            "m04",
+            "m05"
+          ]
+        }
+      ],
+      "queries_rejected": [],
+      "recall_at_3": 1.0
+    }
+  },
+  "note": "Quality depends on the provider. Against a fake server this only proves the plumbing.",
+  "queries": 12
+}

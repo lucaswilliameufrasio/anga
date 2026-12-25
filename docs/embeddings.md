@@ -183,8 +183,10 @@ lexical runs (which have the same shape), import unchanged.
 `retrieval-eval/` holds a hand-labelled query set and a script comparing
 lexical and semantic retrieval through the HTTP API
 ([retrieval-eval/README.md](../retrieval-eval/README.md)). The suite runs it
-only against the fake provider, so its numbers prove the plumbing, not
-quality.
+only against the fake provider, so those numbers prove the plumbing, not
+quality. A manual run with `bge-m3` on llama.cpp found 97.5% of the bilingual
+set's answers in the top 3, against 22.5% for `local-hash-v1`. Both engines
+gave identical reports.
 
 ## Verification and limits
 
@@ -199,6 +201,8 @@ transient 503 retried, a wrong dimension (`502`), the Ollama wire, portable
 export/import of vectors, replay after restart, and identical responses and
 stored vectors across engines.
 
-Not verified: any real provider or model (none is called or installed), and
-retrieval quality. No approximate (HNSW) index: distances stay exact. Ticks
+The suite never calls a real model. One was measured by hand (`bge-m3`), on
+two small sets; Ollama and hosted providers were not tried. Vectors can differ
+between machines or server builds, so use `record` and `replay` to repeat a
+run exactly. No approximate (HNSW) index: distances stay exact. Ticks
 re-scan the run's memories for missing vectors in semantic runs.

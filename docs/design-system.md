@@ -725,8 +725,8 @@ snapshots, notification-driven streams) have a local baseline. Known limits:
 
 - **World**: a closed cell cannot reopen and residents do not block each
   other. See [world-paths.md](world-paths.md).
-- **Embeddings**: no real model has been measured, only a local fake. See
-  [embeddings.md](embeddings.md).
+- **Embeddings**: one real model measured, on two small sets. See
+  [retrieval-eval](../retrieval-eval/README.md).
 - **Budgets**: they cap chat calls, not embedding calls. Estimated cost is in
   the API only; the Lab has no field for prices. See [models.md](models.md).
 - **Models**: replies are the only thing a model can generate.

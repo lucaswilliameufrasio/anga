@@ -44,7 +44,7 @@ def require(status: int, result: object, what: str) -> object:
 
 
 def seed(
-    url: str, run_id: str, data: dict, embedding: dict | None
+    url: str, run_id: str, data: dict, embedding: dict | None, prefix: str = ""
 ) -> tuple[list[str], str]:
     payload = {
         "version": 1,
@@ -82,7 +82,7 @@ def seed(
                 "memory_id": memory["id"],
                 "agent_id": agent,
                 "kind": "episodic",
-                "text": memory["text"],
+                "text": prefix + memory["text"],
                 "source": "direct",
                 "evidence": [event_id],
                 "importance": 0.5,
@@ -98,7 +98,18 @@ def seed(
     return rejected, model
 
 
-def score(url: str, run_id: str, data: dict, rejected: list[str]) -> dict:
+def summary(items: list[dict], cutoff: int) -> dict:
+    ranks = [item["first_relevant_rank"] for item in items]
+    recall = sum(item["hits_at_cutoff"] / item["relevant"] for item in items)
+    return {
+        f"recall_at_{cutoff}": round(recall / len(items), 6),
+        "mrr": round(sum(1 / rank for rank in ranks if rank) / len(items), 6),
+    }
+
+
+def score(
+    url: str, run_id: str, data: dict, rejected: list[str], prefix: str = ""
+) -> dict:
     cutoff = data["cutoff"]
     per_query = []
     for query in data["queries"]:
@@ -110,7 +121,7 @@ def score(url: str, run_id: str, data: dict, rejected: list[str]) -> dict:
                 "run_id": run_id,
                 "agent_id": data["agent_id"],
                 "tick": data["tick"],
-                "query": query["text"],
+                "query": prefix + query["text"],
                 "top_k": data["top_k"],
             },
         )
@@ -138,26 +149,18 @@ def score(url: str, run_id: str, data: dict, rejected: list[str]) -> dict:
                 "first_relevant_rank": rank,
             }
         )
-    count = len(per_query)
-    recall = (
-        sum(item["hits_at_cutoff"] / item["relevant"] for item in per_query) / count
-    )
-    mrr = (
-        sum(
-            1 / item["first_relevant_rank"]
-            for item in per_query
-            if item["first_relevant_rank"]
-        )
-        / count
-    )
+    groups: dict[str, list[dict]] = {}
+    for query, item in zip(data["queries"], per_query, strict=True):
+        if "group" in query:
+            groups.setdefault(query["group"], []).append(item)
     return {
         "memories_indexed": len(data["memories"]) - len(rejected),
         "memories_rejected": rejected,
         "queries_rejected": [
             item["id"] for item in per_query if not item["query_embedded"]
         ],
-        f"recall_at_{cutoff}": round(recall, 6),
-        "mrr": round(mrr, 6),
+        **summary(per_query, cutoff),
+        "groups": {name: summary(items, cutoff) for name, items in groups.items()},
         "per_query": per_query,
     }
 
@@ -174,6 +177,10 @@ def main() -> None:
     parser.add_argument("--cassette", default=None)
     parser.add_argument("--prefix", default="eval")
     parser.add_argument("--queries", default=str(HERE / "queries.json"))
+    # Some models (E5) expect task prefixes. The engines do not add them, so
+    # they are put into the texts of the semantic run only.
+    parser.add_argument("--memory-prefix", default="")
+    parser.add_argument("--query-prefix", default="")
     args = parser.parse_args()
     data = json.loads(Path(args.queries).read_text(encoding="utf-8"))
     semantic = {
@@ -192,8 +199,11 @@ def main() -> None:
     }
     for suffix, embedding in (("lexical", None), ("semantic", semantic)):
         run_id = f"{args.prefix}-{suffix}"
-        rejected, model = seed(args.url, run_id, data, embedding)
-        report["models"][model] = score(args.url, run_id, data, rejected)
+        prefixes = ("", "")
+        if embedding is not None:
+            prefixes = (args.memory_prefix, args.query_prefix)
+        rejected, model = seed(args.url, run_id, data, embedding, prefixes[0])
+        report["models"][model] = score(args.url, run_id, data, rejected, prefixes[1])
     json.dump(report, sys.stdout, ensure_ascii=False, sort_keys=True, indent=2)
     sys.stdout.write("\n")
 
