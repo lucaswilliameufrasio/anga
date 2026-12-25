@@ -27,7 +27,9 @@ HERE = Path(__file__).resolve().parent
 
 def post(url: str, path: str, payload: dict) -> tuple[int, object]:
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    request = Request(url + path, data=body, headers={"Content-Type": "application/json"})
+    request = Request(
+        url + path, data=body, headers={"Content-Type": "application/json"}
+    )
     try:
         with build_opener(ProxyHandler({})).open(request, timeout=120) as response:
             return response.status, json.load(response)
@@ -41,7 +43,9 @@ def require(status: int, result: object, what: str) -> object:
     return result
 
 
-def seed(url: str, run_id: str, data: dict, embedding: dict | None) -> tuple[list[str], str]:
+def seed(
+    url: str, run_id: str, data: dict, embedding: dict | None
+) -> tuple[list[str], str]:
     payload = {
         "version": 1,
         "run_id": run_id,
@@ -51,7 +55,9 @@ def seed(url: str, run_id: str, data: dict, embedding: dict | None) -> tuple[lis
     if embedding is not None:
         payload["embedding"] = embedding
     require(*post(url, "/runs", payload), f"create {run_id}")
-    status, view = post(url, f"/runs/{run_id}/embeddings/query", {"version": 1, "run_id": run_id})
+    status, view = post(
+        url, f"/runs/{run_id}/embeddings/query", {"version": 1, "run_id": run_id}
+    )
     model = require(status, view, "embedding query")["embedding_model"]  # type: ignore[index]
     agent = data["agent_id"]
     rejected = []
@@ -111,7 +117,10 @@ def score(url: str, run_id: str, data: dict, rejected: list[str]) -> dict:
         if status == 422:
             ranked = None
         else:
-            ranked = [item["memory_id"] for item in require(status, result, "retrieve")["memories"]]  # type: ignore[index]
+            ranked = [
+                item["memory_id"]
+                for item in require(status, result, "retrieve")["memories"]
+            ]  # type: ignore[index]
         relevant = set(query["relevant"])
         hits = 0 if ranked is None else len(relevant.intersection(ranked[:cutoff]))
         rank = None
@@ -130,12 +139,23 @@ def score(url: str, run_id: str, data: dict, rejected: list[str]) -> dict:
             }
         )
     count = len(per_query)
-    recall = sum(item["hits_at_cutoff"] / item["relevant"] for item in per_query) / count
-    mrr = sum(1 / item["first_relevant_rank"] for item in per_query if item["first_relevant_rank"]) / count
+    recall = (
+        sum(item["hits_at_cutoff"] / item["relevant"] for item in per_query) / count
+    )
+    mrr = (
+        sum(
+            1 / item["first_relevant_rank"]
+            for item in per_query
+            if item["first_relevant_rank"]
+        )
+        / count
+    )
     return {
         "memories_indexed": len(data["memories"]) - len(rejected),
         "memories_rejected": rejected,
-        "queries_rejected": [item["id"] for item in per_query if not item["query_embedded"]],
+        "queries_rejected": [
+            item["id"] for item in per_query if not item["query_embedded"]
+        ],
         f"recall_at_{cutoff}": round(recall, 6),
         "mrr": round(mrr, 6),
         "per_query": per_query,
@@ -145,7 +165,9 @@ def score(url: str, run_id: str, data: dict, rejected: list[str]) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--url", required=True)
-    parser.add_argument("--provider", required=True, choices=["openai-compatible", "ollama"])
+    parser.add_argument(
+        "--provider", required=True, choices=["openai-compatible", "ollama"]
+    )
     parser.add_argument("--model", required=True)
     parser.add_argument("--dimension", required=True, type=int)
     parser.add_argument("--mode", default="live", choices=["live", "record", "replay"])
