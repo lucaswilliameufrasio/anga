@@ -212,7 +212,7 @@ deployment. Local mode remains unauthenticated loopback-only.
   disposable database and ephemeral Muira backend (`127.0.0.1:19898`) with
   the real Muira Vue frontend (`127.0.0.1:5173`) and an Angá OIDC server
   (`127.0.0.1:3002`), driven by Playwright. First validation used the running
-  local Muira issuer (`https://ursoc.tailb475ac.ts.net:8444`) for discovery +
+  local Muira issuer for discovery +
   JWKS + authorization/token endpoints, choose-account redirect/`from`,
   callback exchange, RS256 verification, filtered participant state/WS and
   logout. The UI validation then completed Muira `/setup` (super-admin +

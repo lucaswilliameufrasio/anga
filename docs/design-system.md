@@ -512,7 +512,7 @@ state digests on Python and Rust (`9895224d…`).
   `e2e/fake-idp.mjs`: login/PKCE/JWKS/nonce, bad nonce rejected, evaluator
   full/Lab, logout, step-up MFA + membership admin, refresh rotation/reuse,
   participant restricted UI/API/WS, commands and forbidden WS run).
-  Real local Muira against `https://ursoc.tailb475ac.ts.net:8444` validated
+  Real local Muira validated
   discovery, authorize→choose-account `from`, real code/token exchange,
   RS256/JWKS verification, membership role switch evaluator→participant,
   filtered checkpoint/state, WS frame filtering and logout; test rows cleaned.
