@@ -4,6 +4,7 @@
 #
 #   make dist-secrets   # once: random DB password in deploy/compose/secrets/
 #   make dist-up        # build images and start; web on http://127.0.0.1:3000
+#   make dist-embeddings  # same, plus the optional bge-m3 embedding server
 #
 # Only the web port is published, on loopback by default. Engines and stores
 # live on an internal network without egress. See docs/distribution.md.
@@ -60,6 +61,9 @@ services:
     environment:
       ANGA_DB_HOST: python-db
       ANGA_MAX_RESIDENTS: ${ANGA_MAX_RESIDENTS:-256}
+      # Only answers when the `embeddings` profile is running.
+      ANGA_OPENAI_BASE_URL: http://embeddings:8080/v1
+      ANGA_MODEL_TIMEOUT_SECONDS: ${ANGA_MODEL_TIMEOUT_SECONDS:-10}
     depends_on:
       python-db:
         condition: service_healthy
@@ -72,9 +76,62 @@ services:
     environment:
       ANGA_DB_HOST: rust-db
       ANGA_MAX_RESIDENTS: ${ANGA_MAX_RESIDENTS:-256}
+      # Only answers when the `embeddings` profile is running.
+      ANGA_OPENAI_BASE_URL: http://embeddings:8080/v1
+      ANGA_MODEL_TIMEOUT_SECONDS: ${ANGA_MODEL_TIMEOUT_SECONDS:-10}
     depends_on:
       rust-db:
         condition: service_healthy
+
+  # Optional: llama.cpp serving bge-m3 on the CPU. Started by
+  # `make dist-embeddings`, which downloads and verifies the model file.
+  embeddings:
+    profiles:
+      - embeddings
+    # llama.cpp server b13709
+    image: ghcr.io/ggml-org/llama.cpp@sha256:0bdbfe8a95b3dfb83830697b688eaf14dbd2ca890eab3eb88626d7d42e28d1e9
+    command:
+      - --model
+      - /models/bge-m3-q8_0.gguf
+      - --alias
+      - bge-m3
+      - --offline
+      - --no-webui
+      - --embeddings
+      - --pooling
+      - cls
+      - --batch-size
+      - "8192"
+      - --ubatch-size
+      - "8192"
+      # Not the server's default (every core): on a busy host its threads wait
+      # for each other and one text takes seconds instead of milliseconds.
+      - --threads
+      - "${ANGA_EMBEDDINGS_THREADS:-4}"
+    user: "10001:10001"
+    volumes:
+      - type: bind
+        source: ${ANGA_MODELS_DIR:-./deploy/compose/models}
+        target: /models
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - backend
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 3s
+      start_period: 60s
+      retries: 12
+    restart: unless-stopped
 
   web:
     image: anga-web:${ANGA_VERSION:-local}

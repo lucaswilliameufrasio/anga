@@ -1,6 +1,6 @@
 .PHONY: build local test benchmark backend-check check web-install web-check web-e2e web-container-check \
 	schema-init experiments experiments-update export import \
-	dist-secrets dist-up dist-down dist-backup dist-restore dist-export dist-import dist-rehearsal \
+	dist-secrets dist-up dist-embeddings dist-embeddings-check dist-down dist-backup dist-restore dist-export dist-import dist-rehearsal \
 	dist-rust dist-rust-check desktop-probe screens
 
 build:
@@ -70,6 +70,13 @@ dist-secrets:
 
 dist-up:
 	scripts/dist.sh up
+
+# Same, plus bge-m3 for semantic runs (downloads 634 MB the first time).
+dist-embeddings:
+	scripts/dist.sh embeddings
+
+dist-embeddings-check:
+	scripts/dist_embeddings_check.sh
 
 dist-down:
 	scripts/dist.sh down

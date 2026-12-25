@@ -3,19 +3,26 @@
 #
 #   scripts/dist.sh secrets            create the DB password file once
 #   scripts/dist.sh up | down | ps     start (build + wait) / stop / status
+#   scripts/dist.sh embeddings         download bge-m3 once, then up with it
 #   scripts/dist.sh backup [DIR]       pg_dump both stores + SHA256SUMS
 #   scripts/dist.sh restore DIR        verify SHA256SUMS, restore both stores
 #   scripts/dist.sh export STORE FILE  export every run of STORE (python|rust)
 #   scripts/dist.sh import STORE FILE  import a portable file into STORE
 #
 # Environment: ANGA_DIST_PROJECT (Compose project, default anga),
-# ANGA_DB_PASSWORD_FILE, ANGA_WEB_BIND, ANGA_WEB_PORT. See docs/distribution.md.
+# ANGA_DB_PASSWORD_FILE, ANGA_WEB_BIND, ANGA_WEB_PORT, ANGA_MODELS_DIR.
+# See docs/distribution.md.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SECRET_FILE="${ANGA_DB_PASSWORD_FILE:-$ROOT/deploy/compose/secrets/db_password}"
 export ANGA_DB_PASSWORD_FILE="$SECRET_FILE"
 export COMPOSE_DISABLE_ENV_FILE=1
+export ANGA_MODELS_DIR="${ANGA_MODELS_DIR:-$ROOT/deploy/compose/models}"
+# bge-m3 (MIT), 634 MB, pinned by repository revision and SHA-256.
+MODEL_FILE="bge-m3-q8_0.gguf"
+MODEL_URL="https://huggingface.co/ggml-org/bge-m3-Q8_0-GGUF/resolve/9eba04c5d75ba5a1595e45de734d36bef4e5cb98/$MODEL_FILE"
+MODEL_SHA256="aa473d51f451a22f0fcf39ba3330c14bed38a385712b1113440f69df4047a173"
 compose() { docker compose -f "$ROOT/compose.dist.yaml" "$@"; }
 
 store_service() {
@@ -50,6 +57,33 @@ cmd_up() {
     compose up -d --build --wait --wait-timeout 300
     compose ps
     echo "web: http://${ANGA_WEB_BIND:-127.0.0.1}:${ANGA_WEB_PORT:-3000}/"
+}
+
+model_matches() { echo "$MODEL_SHA256  $1" | sha256sum --check --status; }
+
+cmd_embeddings() {
+    local target="$ANGA_MODELS_DIR/$MODEL_FILE"
+    if [ -f "$target" ]; then
+        model_matches "$target" || {
+            echo "$target does not match the pinned SHA-256; remove it and retry" >&2
+            exit 1
+        }
+    else
+        mkdir -p "$ANGA_MODELS_DIR"
+        echo "downloading $MODEL_FILE (634 MB) to $ANGA_MODELS_DIR"
+        # A partial file is resumed; it gets its final name only once verified.
+        curl --fail --location --show-error --progress-bar --continue-at - \
+            --output "$target.part" "$MODEL_URL"
+        model_matches "$target.part" || {
+            rm -f "$target.part"
+            echo "download does not match the pinned SHA-256" >&2
+            exit 1
+        }
+        chmod 644 "$target.part"
+        mv "$target.part" "$target"
+    fi
+    export COMPOSE_PROFILES=embeddings
+    cmd_up
 }
 
 cmd_backup() {
@@ -104,11 +138,13 @@ cmd_import() {
 case "${1:-}" in
     secrets) cmd_secrets ;;
     up) cmd_up ;;
-    down) compose down ;;
-    ps) compose ps ;;
+    embeddings) cmd_embeddings ;;
+    # Include the optional profile, so down never leaves its container behind.
+    down) compose --profile embeddings down ;;
+    ps) compose --profile embeddings ps ;;
     backup) shift; cmd_backup "$@" ;;
     restore) shift; cmd_restore "$@" ;;
     export) shift; cmd_export "$@" ;;
     import) shift; cmd_import "$@" ;;
-    *) sed -n '2,13p' "$0"; exit 2 ;;
+    *) sed -n '2,15p' "$0"; exit 2 ;;
 esac

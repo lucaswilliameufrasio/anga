@@ -64,6 +64,7 @@ make dist-down      # stop (volumes kept)
 - **Health:** stores use `pg_isready`; engines `GET /ready` (PG 19, pgvector,
   nearest-neighbour probe) through a bash `/dev/tcp` check; web fetches `/`.
   Start order follows health (`depends_on: service_healthy`).
+- **Embeddings (optional):** see [below](#semantic-embeddings-make-dist-embeddings).
 - **Pinned bases** (resolved from the registries on 2026-12-23 with
   `docker buildx imagetools inspect`):
 
@@ -75,10 +76,54 @@ make dist-down      # stop (volumes kept)
 | Rust build | `rust:1.100.1-slim-trixie` | `sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819` |
 | Rust runtime | `debian:trixie-20261218-slim` | `sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979` |
 | Web | `node:26.15.1-trixie-slim` | `sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e` |
+| Embeddings (optional) | `ghcr.io/ggml-org/llama.cpp:server` (b13709, 2026-12-25) | `sha256:0bdbfe8a95b3dfb83830697b688eaf14dbd2ca890eab3eb88626d7d42e28d1e9` |
 
 To refresh: `docker buildx imagetools inspect <image:tag>` for the new tag,
 update the `FROM`/`image:` line and its digest together, then rerun
 `make dist-rehearsal`.
+
+### Semantic embeddings (`make dist-embeddings`)
+
+```sh
+make dist-secrets       # once, as above
+make dist-embeddings    # instead of dist-up; `make dist-down` stops everything
+```
+
+Starts the same distribution plus `embeddings`: llama.cpp serving `bge-m3`
+(MIT) on the CPU. The first run downloads the 634 MB model to
+`deploy/compose/models/` (`ANGA_MODELS_DIR` to change it), pinned by revision
+and SHA-256; later runs only verify the file. `make dist-up` never downloads
+or starts it.
+
+The server has no published port and no internet access, runs as UID 10001 and
+mounts the model read-only. Existing and default runs keep `local-hash-v1`: a
+run uses the model only when it is created with `embedding`. **The web screens
+do not create such runs or search memories yet**; use the API through the web
+port:
+
+```sh
+API=http://127.0.0.1:3000/api/engine/python    # or /rust
+curl -sS --json '{"version":1,"run_id":"town","scenario":"forgotten-debt","branch":"receipt",
+  "embedding":{"provider":"openai-compatible","model":"bge-m3","dimension":1024}}' $API/runs
+curl -sS --json '{"version":1,"run_id":"town","until_tick":10}' $API/runs/town/advance
+curl -sS --json '{"version":1,"run_id":"town","agent_id":"carlos","tick":10,
+  "query":"ele quitou a dívida?","top_k":3}' $API/runs/town/memories/retrieve
+```
+
+- **While the server is off**, default runs work normally, but a semantic run
+  cannot advance or search (`502`). Start it again and retry.
+- **Threads:** `ANGA_EMBEDDINGS_THREADS`, default 4. With one thread per core
+  (24) on a busy machine a short text took 1640 ms; with 4 it took 33 ms and
+  the vectors were identical.
+- **Long texts:** a 10,000-character memory took 12 s with 4 threads, beyond
+  the default `ANGA_MODEL_TIMEOUT_SECONDS` of 10. Raise the timeout or the
+  threads if you store such texts. The web proxy itself gives up after 15 s.
+- **Chat models:** `ANGA_OPENAI_BASE_URL` points to this server, which only
+  answers embeddings. Live chat models stay unreachable, as before.
+
+`make dist-embeddings-check` verifies this on a throwaway project: isolation,
+the bilingual retrieval set on both engines through the web port, a
+10,000-character text, and both kinds of run with the server off.
 
 ## Backup and restore (runbook)
 

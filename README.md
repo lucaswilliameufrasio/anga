@@ -75,6 +75,10 @@ make dist-up        # builds and starts stores, engines and web
 make dist-down
 ```
 
+`make dist-embeddings` starts the same thing with `bge-m3`, a model that finds
+memories by meaning (634 MB download, API only for now; see
+[distribution.md](docs/distribution.md#semantic-embeddings-make-dist-embeddings)).
+
 Only the web port is published, on loopback. Stores keep their data in
 volumes; `make dist-backup` / `make dist-restore DIR=…` back them up and
 restore them. See [docs/distribution.md](docs/distribution.md) for the
@@ -111,6 +115,7 @@ target: linux-x86_64 only (see [distribution.md](docs/distribution.md)).
 | `make benchmark` | Paired Python/Rust benchmark against `make local` |
 | `make schema-init` | Initialize `ANGA_DB_URL` idempotently from `database/*.sql` |
 | `make export OUT=f [RUN=id]` / `make import FILE=f` | Portable run files ([docs/portable.md](docs/portable.md)) |
+| `make dist-embeddings` / `make dist-embeddings-check` | Compose distribution with the optional bge-m3 server / its check |
 | `make dist-up`, `dist-down`, `dist-backup`, `dist-restore`, `dist-export`, `dist-import`, `dist-rehearsal` | Compose distribution operations |
 | `make dist-rust` / `make dist-rust-check` | Native tarball and its install check |
 | `make screens` | Recapture these README screenshots |

@@ -49,7 +49,8 @@ Endpoints and keys come from the chat provider environment
 use `ANGA_MODEL_TIMEOUT_SECONDS` and `ANGA_MODEL_MAX_RETRIES` with the same 50
 ms pause between attempts. A timeout, transport error, non-200 reply, wrong
 item count or wrong dimension is retried; the final failure is `502`. Nothing
-is downloaded or installed by the engines.
+is downloaded or installed by the engines. The Compose distribution can run
+`bge-m3` beside them ([distribution.md](distribution.md#semantic-embeddings-make-dist-embeddings)).
 
 Python posts `{"model", "input": [...], "encoding_format": "float"}` with
 httpx; Rust uses Rig's OpenAI embeddings wire. LangChain's `OpenAIEmbeddings`
