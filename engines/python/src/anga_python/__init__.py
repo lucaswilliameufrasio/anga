@@ -21,7 +21,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from . import cognition_merge, missed_payments, paired, subsystem_runtime
+from . import cognition_merge, missed_payments, model_budget, paired, subsystem_runtime
 from . import world as world_model
 from .embedding import EMBEDDING_MODEL, embed, vector_literal
 
@@ -370,12 +370,50 @@ class CheckpointQueryRequest(Strict):
         return check_id(value)
 
 
+class BudgetLimits(Strict):
+    call_limit: int | None = Field(default=None, ge=0, le=model_budget.MAX_LIMIT)
+    token_limit: int | None = Field(default=None, ge=0, le=model_budget.MAX_LIMIT)
+
+
+class ForkBudgetSpec(BudgetLimits):
+    agent_id: str | None = None
+
+    @field_validator("agent_id")
+    @classmethod
+    def validate_agent(cls, value: str | None) -> str | None:
+        return check_id(value) if value is not None else None
+
+
+class ForkProfileSpec(Strict):
+    agent_id: str
+    provider: Literal["local-policy-v1", "openai-compatible", "ollama"]
+    model: str
+    mode: Literal["live", "record", "replay"]
+    cassette_id: str | None = None
+
+    @field_validator("agent_id", "model")
+    @classmethod
+    def validate_ids(cls, value: str) -> str:
+        return check_id(value)
+
+    @field_validator("cassette_id")
+    @classmethod
+    def validate_cassette(cls, value: str | None) -> str | None:
+        return check_id(value) if value is not None else None
+
+
+class ForkPolicy(Strict):
+    profiles: list[ForkProfileSpec] = Field(default=[], max_length=256)
+    budgets: list[ForkBudgetSpec] = Field(default=[], max_length=257)
+
+
 class ForkRequest(Strict):
     version: int = Field(ge=1, le=1)
     run_id: str
     fork_run_id: str
     tick: int = Field(ge=0, le=MAX_I32)
     branch: str | None = None
+    policy: ForkPolicy | None = None
 
     @field_validator("run_id", "fork_run_id")
     @classmethod
@@ -570,6 +608,45 @@ class ModelProfileQueryRequest(Strict):
     @field_validator("run_id", "agent_id")
     @classmethod
     def validate_ids(cls, value: str) -> str:
+        return check_id(value)
+
+
+class ModelBudgetSetRequest(BudgetLimits):
+    version: int = Field(ge=1, le=1)
+    run_id: str
+    agent_id: str | None = None
+
+    @field_validator("run_id")
+    @classmethod
+    def validate_run(cls, value: str) -> str:
+        return check_id(value)
+
+    @field_validator("agent_id")
+    @classmethod
+    def validate_agent(cls, value: str | None) -> str | None:
+        return check_id(value) if value is not None else None
+
+
+class ModelPrice(Strict):
+    provider: str
+    model: str
+    input_micros_per_million: int = Field(ge=0, le=model_budget.MAX_LIMIT)
+    output_micros_per_million: int = Field(ge=0, le=model_budget.MAX_LIMIT)
+
+    @field_validator("provider", "model")
+    @classmethod
+    def validate_ids(cls, value: str) -> str:
+        return check_id(value)
+
+
+class ModelAccountingRequest(Strict):
+    version: int = Field(ge=1, le=1)
+    run_id: str
+    prices: list[ModelPrice] = Field(default=[], max_length=100)
+
+    @field_validator("run_id")
+    @classmethod
+    def validate_run(cls, value: str) -> str:
         return check_id(value)
 
 
@@ -2642,6 +2719,7 @@ async def build_snapshot(conn, run_row, tick: int) -> dict[str, Any]:
     if world_state is not None:
         snapshot["world"] = world_model.snapshot_view(world_state, tick)
     await subsystem_runtime.extend_snapshot(conn, run_id, snapshot)
+    await model_budget.extend_snapshot(conn, run_id, snapshot)
     return snapshot
 
 
@@ -3283,6 +3361,8 @@ async def process_runtime_event(
                         "request_digest": envelope["request_digest"],
                         "usage": envelope["usage"],
                     }
+                    if envelope.get("budget_exhausted"):
+                        dialogue["budget_exhausted"] = True
                     dialogues.append(dialogue)
                     if response["action"] == "say" and response["text"]:
                         text = response["text"]
@@ -4723,6 +4803,37 @@ async def release_slot(run_id: str, request: Request):
         )
 
 
+async def fork_policy_matches(
+    conn, run_id: str, fork_run_id: str, tick: int, policy: dict[str, Any]
+) -> bool:
+    """A fork retry with a policy switch must match the fork's stored policy."""
+    rows = [
+        await fetch_one(
+            conn,
+            "SELECT snapshot FROM checkpoints WHERE run_id=%s AND tick=%s",
+            (source, tick),
+        )
+        for source in (run_id, fork_run_id)
+    ]
+    if rows[0] is None or rows[1] is None:
+        return False
+    status, expected = model_budget.apply_fork_policy(rows[0][0], policy, tick)
+    return status == 0 and model_budget.policy_view(
+        expected
+    ) == model_budget.policy_view(rows[1][0])
+
+
+def validate_fork_policy(policy: ForkPolicy) -> None:
+    agents = [item.agent_id for item in policy.profiles]
+    scopes = [item.agent_id for item in policy.budgets]
+    if len(set(agents)) != len(agents) or len(set(scopes)) != len(scopes):
+        raise HTTPException(422)
+    for item in policy.profiles:
+        validate_model_configuration(
+            item.provider, item.model, item.mode, item.cassette_id
+        )
+
+
 async def create_fork_run(
     conn,
     parent,
@@ -4730,6 +4841,7 @@ async def create_fork_run(
     tick: int,
     branch: str | None,
     intervention: tuple[str, str, str, Any] | None = None,
+    policy: dict[str, Any] | None = None,
 ):
     run_id = parent[0]
     scenario = load_scenario(parent[1])
@@ -4760,6 +4872,10 @@ async def create_fork_run(
                 )
             )
         ):
+            if policy is not None and not await fork_policy_matches(
+                conn, run_id, fork_run_id, tick, policy
+            ):
+                raise HTTPException(409)
             return run_view(existing, await get_run_agents(conn, fork_run_id))
         raise HTTPException(409)
     checkpoint = await fetch_one(
@@ -4777,6 +4893,12 @@ async def create_fork_run(
         snapshot = json.loads(json.dumps(snapshot))
         snapshot["branch"] = target_branch
         fork_digest = state_digest(snapshot)
+    if policy is not None:
+        status, snapshot = model_budget.apply_fork_policy(snapshot, policy, tick)
+        if status:
+            raise HTTPException(status)
+        fork_digest = state_digest(snapshot)
+    rewritten = branch_changed or policy is not None
     await conn.execute(
         "INSERT INTO runs (run_id, scenario, branch, seed, ticks_per_day, "
         "last_tick, current_tick, parent_run_id, fork_tick, intervention_id, "
@@ -4879,6 +5001,7 @@ async def create_fork_run(
                 item["updated_tick"],
             ),
         )
+    await model_budget.restore_fork(conn, fork_run_id, snapshot)
     for item in snapshot["perceptions"]:
         await conn.execute(
             "INSERT INTO perceptions (run_id, agent_id, event_id, tick, "
@@ -5039,7 +5162,7 @@ async def create_fork_run(
                 Jsonb(item["payload"]),
             ),
         )
-    if branch_changed:
+    if rewritten:
         await conn.execute(
             "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) "
             "SELECT %s, tick, state_digest, snapshot FROM checkpoints "
@@ -5064,7 +5187,7 @@ async def create_fork_run(
         "WHERE run_id=%s AND tick <= %s ORDER BY seq",
         (fork_run_id, run_id, tick),
     )
-    if branch_changed:
+    if rewritten:
         await conn.execute(
             "UPDATE run_stream SET payload=%s WHERE run_id=%s AND seq = ("
             "SELECT MAX(seq) FROM run_stream "
@@ -5090,6 +5213,8 @@ async def fork_run(run_id: str, request: Request):
         raise HTTPException(409)
     if data.fork_run_id == run_id:
         raise HTTPException(409)
+    if data.policy is not None:
+        validate_fork_policy(data.policy)
     async with request.app.state.pool.connection() as conn, conn.transaction():
         parent = await fetch_one(
             conn,
@@ -5099,7 +5224,12 @@ async def fork_run(run_id: str, request: Request):
         if parent is None:
             raise HTTPException(404)
         return await create_fork_run(
-            conn, parent, data.fork_run_id, data.tick, data.branch
+            conn,
+            parent,
+            data.fork_run_id,
+            data.tick,
+            data.branch,
+            policy=None if data.policy is None else data.policy.model_dump(),
         )
 
 
@@ -5401,14 +5531,18 @@ def model_context_prompt(
     return MODEL_SYSTEM_TEXT, user_text
 
 
-async def call_langchain_provider(
+async def call_langchain_once(
     provider: str,
     model_name: str,
     system_text: str,
     user_text: str,
-) -> tuple[str, dict[str, int]]:
+) -> tuple[str, dict[str, int]] | None:
+    """One provider attempt; None on a timeout, transport or provider error.
+
+    Retries and their 50 ms pause live in ``model_budget.call_with_budget``,
+    which charges every attempt to the run's budgets.
+    """
     timeout = model_timeout()
-    retries = env_int("ANGA_MODEL_MAX_RETRIES", 1, 0, 5)
     max_tokens = env_int("ANGA_MODEL_MAX_OUTPUT_TOKENS", 512, 1, 4096)
     if provider == "openai-compatible":
         base_url = os.environ.get("ANGA_OPENAI_BASE_URL", "https://api.openai.com/v1")
@@ -5421,44 +5555,40 @@ async def call_langchain_provider(
         api_key = os.environ.get("ANGA_OLLAMA_API_KEY", "ollama") or "ollama"
     else:
         raise HTTPException(422)
-    last_attempt = retries + 1
-    for attempt in range(last_attempt):
-        try:
-            chat = ChatOpenAI(
-                model=model_name,
-                base_url=base_url,
-                api_key=api_key,
-                temperature=0,
-                max_tokens=max_tokens,
-                timeout=timeout,
-                max_retries=0,
-            )
-            result = await chat.ainvoke(
-                [
-                    SystemMessage(content=system_text),
-                    HumanMessage(content=user_text),
-                ]
-            )
-            content = result.content
-            if isinstance(content, list):
-                parts = []
-                for item in content:
-                    if isinstance(item, dict) and "text" in item:
-                        parts.append(str(item["text"]))
-                    else:
-                        parts.append(str(item))
-                content_text = "".join(parts)
-            else:
-                content_text = str(content)
-            usage = getattr(result, "usage_metadata", None) or {}
-            return content_text, {
-                "input_tokens": int(usage.get("input_tokens", 0) or 0),
-                "output_tokens": int(usage.get("output_tokens", 0) or 0),
-            }
-        except OpenAIError, httpx.HTTPError, OSError, TimeoutError, ValueError:
-            if attempt + 1 < last_attempt:
-                await asyncio.sleep(0.05)
-    raise HTTPException(502)
+    try:
+        chat = ChatOpenAI(
+            model=model_name,
+            base_url=base_url,
+            api_key=api_key,
+            temperature=0,
+            max_tokens=max_tokens,
+            timeout=timeout,
+            max_retries=0,
+        )
+        result = await chat.ainvoke(
+            [
+                SystemMessage(content=system_text),
+                HumanMessage(content=user_text),
+            ]
+        )
+        content = result.content
+        if isinstance(content, list):
+            parts = []
+            for item in content:
+                if isinstance(item, dict) and "text" in item:
+                    parts.append(str(item["text"]))
+                else:
+                    parts.append(str(item))
+            content_text = "".join(parts)
+        else:
+            content_text = str(content)
+        usage = getattr(result, "usage_metadata", None) or {}
+        return content_text, {
+            "input_tokens": int(usage.get("input_tokens", 0) or 0),
+            "output_tokens": int(usage.get("output_tokens", 0) or 0),
+        }
+    except OpenAIError, httpx.HTTPError, OSError, TimeoutError, ValueError:
+        return None
 
 
 def model_response_envelope(
@@ -5622,9 +5752,31 @@ async def invoke_model_with_conn(
         )
         usage = {"input_tokens": 0, "output_tokens": 0}
     else:
-        content_text, usage = await call_langchain_provider(
-            data.provider, data.model, system_text, user_text
+        status, result = await model_budget.call_with_budget(
+            os.environ["ANGA_DB_URL"],
+            data.run_id,
+            data.agent_id,
+            data.provider,
+            data.model,
+            env_int("ANGA_MODEL_MAX_RETRIES", 1, 0, 5) + 1,
+            lambda: call_langchain_once(
+                data.provider, data.model, system_text, user_text
+            ),
         )
+        if status == model_budget.EXHAUSTED:
+            # No provider call, no cassette, no model_calls row.
+            envelope = model_response_envelope(
+                data,
+                digest,
+                False,
+                dict(model_budget.EXHAUSTED_OUTPUT),
+                {"input_tokens": 0, "output_tokens": 0},
+            )
+            envelope["budget_exhausted"] = True
+            return envelope
+        if result is None:
+            raise HTTPException(502)
+        content_text, usage = result
         try:
             raw_output = json.loads(content_text)
         except ValueError:
@@ -5676,7 +5828,7 @@ async def invoke_model_provider(
     cassette_id: str | None,
 ) -> dict[str, Any]:
     async with pool.connection() as conn, conn.transaction():
-        return await invoke_model_with_conn(
+        envelope = await invoke_model_with_conn(
             conn,
             run_id,
             agent_id,
@@ -5689,6 +5841,9 @@ async def invoke_model_provider(
             mode,
             cassette_id,
         )
+    if envelope.get("budget_exhausted"):
+        raise HTTPException(429)
+    return envelope
 
 
 @app.post("/runs/{run_id}/agents/{agent_id}/respond")
@@ -5885,6 +6040,47 @@ async def query_model_usage(run_id: str, request: Request):
         "input_tokens": int(row[3]),
         "output_tokens": int(row[4]),
     }
+
+
+@app.post("/runs/{run_id}/models/budget")
+async def set_model_budget(run_id: str, request: Request):
+    payload = await read_json(request)
+    data = parse_model(ModelBudgetSetRequest, payload)
+    if data.run_id != run_id:
+        raise HTTPException(409)
+    async with request.app.state.pool.connection() as conn, conn.transaction():
+        if await get_run_row(conn, run_id) is None:
+            raise HTTPException(404)
+        status = await model_budget.set_budget(
+            conn, run_id, data.agent_id, data.call_limit, data.token_limit
+        )
+        if status:
+            raise HTTPException(status)
+    return {
+        "version": 1,
+        "run_id": run_id,
+        "agent_id": data.agent_id,
+        "call_limit": data.call_limit,
+        "token_limit": data.token_limit,
+    }
+
+
+@app.post("/runs/{run_id}/models/accounting")
+async def query_model_accounting(run_id: str, request: Request):
+    payload = await read_json(request)
+    data = parse_model(ModelAccountingRequest, payload)
+    if data.run_id != run_id:
+        raise HTTPException(409)
+    keys = [(item.provider, item.model) for item in data.prices]
+    if len(set(keys)) != len(keys):
+        raise HTTPException(422)
+    async with request.app.state.pool.connection() as conn:
+        run_row = await get_run_row(conn, run_id)
+        if run_row is None:
+            raise HTTPException(404)
+        return await model_budget.accounting(
+            conn, run_id, run_row[6], [item.model_dump() for item in data.prices]
+        )
 
 
 def main() -> None:

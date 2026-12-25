@@ -1,0 +1,632 @@
+{
+  "description": "Pure model budget helpers shared by engines/python model_budget.py and engines/rust model_budget.rs. Generated once from the Python helpers; both engines must reproduce every expected value.",
+  "budget_view": [
+    {
+      "args": [
+        null,
+        null,
+        0,
+        0
+      ],
+      "expected": {
+        "call_limit": null,
+        "token_limit": null,
+        "calls_used": 0,
+        "tokens_used": 0,
+        "calls_remaining": null,
+        "tokens_remaining": null,
+        "exhausted": false
+      }
+    },
+    {
+      "args": [
+        3,
+        null,
+        2,
+        99
+      ],
+      "expected": {
+        "call_limit": 3,
+        "token_limit": null,
+        "calls_used": 2,
+        "tokens_used": 99,
+        "calls_remaining": 1,
+        "tokens_remaining": null,
+        "exhausted": false
+      }
+    },
+    {
+      "args": [
+        3,
+        null,
+        3,
+        0
+      ],
+      "expected": {
+        "call_limit": 3,
+        "token_limit": null,
+        "calls_used": 3,
+        "tokens_used": 0,
+        "calls_remaining": 0,
+        "tokens_remaining": null,
+        "exhausted": true
+      }
+    },
+    {
+      "args": [
+        null,
+        20,
+        5,
+        30
+      ],
+      "expected": {
+        "call_limit": null,
+        "token_limit": 20,
+        "calls_used": 5,
+        "tokens_used": 30,
+        "calls_remaining": null,
+        "tokens_remaining": 0,
+        "exhausted": true
+      }
+    },
+    {
+      "args": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "call_limit": 0,
+        "token_limit": 0,
+        "calls_used": 0,
+        "tokens_used": 0,
+        "calls_remaining": 0,
+        "tokens_remaining": 0,
+        "exhausted": true
+      }
+    },
+    {
+      "args": [
+        10,
+        100,
+        12,
+        40
+      ],
+      "expected": {
+        "call_limit": 10,
+        "token_limit": 100,
+        "calls_used": 12,
+        "tokens_used": 40,
+        "calls_remaining": 0,
+        "tokens_remaining": 60,
+        "exhausted": true
+      }
+    }
+  ],
+  "cost_micros": [
+    {
+      "input_tokens": 10,
+      "output_tokens": 5,
+      "price": {
+        "provider": "openai-compatible",
+        "model": "fake-model",
+        "input_micros_per_million": 150000,
+        "output_micros_per_million": 600000
+      },
+      "expected": 4
+    },
+    {
+      "input_tokens": 1000000,
+      "output_tokens": 0,
+      "price": {
+        "provider": "openai-compatible",
+        "model": "fake-model",
+        "input_micros_per_million": 150000,
+        "output_micros_per_million": 600000
+      },
+      "expected": 150000
+    },
+    {
+      "input_tokens": 3,
+      "output_tokens": 1,
+      "price": {
+        "provider": "openai-compatible",
+        "model": "fake-model",
+        "input_micros_per_million": 150000,
+        "output_micros_per_million": 600000
+      },
+      "expected": 1
+    },
+    {
+      "input_tokens": 10,
+      "output_tokens": 5,
+      "price": null,
+      "expected": null
+    },
+    {
+      "input_tokens": 9000000000000000000,
+      "output_tokens": 9000000000000000000,
+      "price": {
+        "provider": "p",
+        "model": "m",
+        "input_micros_per_million": 9007199254740991,
+        "output_micros_per_million": 9007199254740991
+      },
+      "expected": 9223372036854775807
+    }
+  ],
+  "sum_costs": [
+    {
+      "costs": [],
+      "expected": 0
+    },
+    {
+      "costs": [
+        1,
+        2
+      ],
+      "expected": 3
+    },
+    {
+      "costs": [
+        1,
+        null
+      ],
+      "expected": null
+    },
+    {
+      "costs": [
+        9223372036854775807,
+        5
+      ],
+      "expected": 9223372036854775807
+    }
+  ],
+  "accounting": {
+    "input": {
+      "run_id": "mb-run",
+      "tick": 10,
+      "agent_ids": [
+        "maria",
+        "carlos",
+        "joao"
+      ],
+      "profiles": {
+        "carlos": {
+          "provider": "openai-compatible",
+          "model": "fake-model",
+          "mode": "record",
+          "cassette_id": "cas-1",
+          "updated_tick": 0
+        }
+      },
+      "run_limits": {
+        "call_limit": 4,
+        "token_limit": null
+      },
+      "agent_limits": {
+        "carlos": {
+          "agent_id": "carlos",
+          "call_limit": 2,
+          "token_limit": 30
+        }
+      },
+      "spend": [
+        {
+          "agent_id": "maria",
+          "provider": "ollama",
+          "model": "llama",
+          "calls": 1,
+          "input_tokens": 7,
+          "output_tokens": 3
+        },
+        {
+          "agent_id": "carlos",
+          "provider": "openai-compatible",
+          "model": "fake-model",
+          "calls": 3,
+          "input_tokens": 20,
+          "output_tokens": 10
+        }
+      ],
+      "prices": [
+        {
+          "provider": "openai-compatible",
+          "model": "fake-model",
+          "input_micros_per_million": 150000,
+          "output_micros_per_million": 600000
+        }
+      ]
+    },
+    "expected": {
+      "version": 1,
+      "run_id": "mb-run",
+      "tick": 10,
+      "revision": "respond-v1",
+      "budget": {
+        "call_limit": 4,
+        "token_limit": null,
+        "calls_used": 4,
+        "tokens_used": 40,
+        "calls_remaining": 0,
+        "tokens_remaining": null,
+        "exhausted": true
+      },
+      "agents": [
+        {
+          "agent_id": "carlos",
+          "profile": {
+            "provider": "openai-compatible",
+            "model": "fake-model",
+            "mode": "record",
+            "cassette_id": "cas-1",
+            "updated_tick": 0
+          },
+          "budget": {
+            "call_limit": 2,
+            "token_limit": 30,
+            "calls_used": 3,
+            "tokens_used": 30,
+            "calls_remaining": 0,
+            "tokens_remaining": 0,
+            "exhausted": true
+          },
+          "calls": 3,
+          "input_tokens": 20,
+          "output_tokens": 10,
+          "cost_micros": 9
+        },
+        {
+          "agent_id": "joao",
+          "profile": null,
+          "budget": {
+            "call_limit": null,
+            "token_limit": null,
+            "calls_used": 0,
+            "tokens_used": 0,
+            "calls_remaining": null,
+            "tokens_remaining": null,
+            "exhausted": false
+          },
+          "calls": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_micros": 0
+        },
+        {
+          "agent_id": "maria",
+          "profile": null,
+          "budget": {
+            "call_limit": null,
+            "token_limit": null,
+            "calls_used": 1,
+            "tokens_used": 10,
+            "calls_remaining": null,
+            "tokens_remaining": null,
+            "exhausted": false
+          },
+          "calls": 1,
+          "input_tokens": 7,
+          "output_tokens": 3,
+          "cost_micros": null
+        }
+      ],
+      "usage": [
+        {
+          "agent_id": "carlos",
+          "provider": "openai-compatible",
+          "model": "fake-model",
+          "calls": 3,
+          "input_tokens": 20,
+          "output_tokens": 10,
+          "cost_micros": 9
+        },
+        {
+          "agent_id": "maria",
+          "provider": "ollama",
+          "model": "llama",
+          "calls": 1,
+          "input_tokens": 7,
+          "output_tokens": 3,
+          "cost_micros": null
+        }
+      ],
+      "models": [
+        {
+          "provider": "ollama",
+          "model": "llama",
+          "calls": 1,
+          "input_tokens": 7,
+          "output_tokens": 3,
+          "cost_micros": null
+        },
+        {
+          "provider": "openai-compatible",
+          "model": "fake-model",
+          "calls": 3,
+          "input_tokens": 20,
+          "output_tokens": 10,
+          "cost_micros": 9
+        }
+      ],
+      "total": {
+        "calls": 4,
+        "input_tokens": 27,
+        "output_tokens": 13,
+        "cost_micros": null
+      }
+    }
+  },
+  "apply_fork_policy": [
+    {
+      "snapshot": {
+        "agents": [
+          {
+            "agent_id": "carlos"
+          },
+          {
+            "agent_id": "joao"
+          },
+          {
+            "agent_id": "maria"
+          }
+        ],
+        "model_profiles": [
+          {
+            "agent_id": "carlos",
+            "provider": "local-policy-v1",
+            "model": "local-policy-v1",
+            "mode": "live",
+            "cassette_id": null,
+            "updated_tick": 0
+          }
+        ]
+      },
+      "policy": {
+        "profiles": [
+          {
+            "agent_id": "maria",
+            "provider": "openai-compatible",
+            "model": "fake-model",
+            "mode": "replay",
+            "cassette_id": "cas-1"
+          }
+        ],
+        "budgets": [
+          {
+            "agent_id": null,
+            "call_limit": 2,
+            "token_limit": 100
+          },
+          {
+            "agent_id": "maria",
+            "call_limit": 1,
+            "token_limit": null
+          }
+        ]
+      },
+      "tick": 7,
+      "status": 0,
+      "expected": {
+        "model_profiles": [
+          {
+            "agent_id": "carlos",
+            "provider": "local-policy-v1",
+            "model": "local-policy-v1",
+            "mode": "live",
+            "cassette_id": null,
+            "updated_tick": 0
+          },
+          {
+            "agent_id": "maria",
+            "provider": "openai-compatible",
+            "model": "fake-model",
+            "mode": "replay",
+            "cassette_id": "cas-1",
+            "updated_tick": 7
+          }
+        ],
+        "model_policy": {
+          "revision": "respond-v1",
+          "run_limits": {
+            "call_limit": 2,
+            "token_limit": 100
+          },
+          "agent_limits": [
+            {
+              "agent_id": "maria",
+              "call_limit": 1,
+              "token_limit": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "snapshot": {
+        "agents": [
+          {
+            "agent_id": "carlos"
+          },
+          {
+            "agent_id": "joao"
+          },
+          {
+            "agent_id": "maria"
+          }
+        ],
+        "model_profiles": [
+          {
+            "agent_id": "carlos",
+            "provider": "local-policy-v1",
+            "model": "local-policy-v1",
+            "mode": "live",
+            "cassette_id": null,
+            "updated_tick": 0
+          }
+        ],
+        "model_policy": {
+          "revision": "respond-v1",
+          "run_limits": {
+            "call_limit": 5,
+            "token_limit": null
+          },
+          "agent_limits": [
+            {
+              "agent_id": "carlos",
+              "call_limit": 1,
+              "token_limit": null
+            }
+          ]
+        }
+      },
+      "policy": {
+        "profiles": [],
+        "budgets": [
+          {
+            "agent_id": null,
+            "call_limit": null,
+            "token_limit": null
+          },
+          {
+            "agent_id": "carlos",
+            "call_limit": null,
+            "token_limit": null
+          }
+        ]
+      },
+      "tick": 7,
+      "status": 0,
+      "expected": {
+        "model_profiles": [
+          {
+            "agent_id": "carlos",
+            "provider": "local-policy-v1",
+            "model": "local-policy-v1",
+            "mode": "live",
+            "cassette_id": null,
+            "updated_tick": 0
+          }
+        ],
+        "model_policy": null
+      }
+    },
+    {
+      "snapshot": {
+        "agents": [
+          {
+            "agent_id": "carlos"
+          },
+          {
+            "agent_id": "joao"
+          },
+          {
+            "agent_id": "maria"
+          }
+        ],
+        "model_profiles": [
+          {
+            "agent_id": "carlos",
+            "provider": "local-policy-v1",
+            "model": "local-policy-v1",
+            "mode": "live",
+            "cassette_id": null,
+            "updated_tick": 0
+          }
+        ]
+      },
+      "policy": {
+        "profiles": [],
+        "budgets": [
+          {
+            "agent_id": "joao",
+            "call_limit": 1,
+            "token_limit": null
+          }
+        ]
+      },
+      "tick": 7,
+      "status": 409,
+      "expected": null
+    },
+    {
+      "snapshot": {
+        "agents": [
+          {
+            "agent_id": "carlos"
+          },
+          {
+            "agent_id": "joao"
+          },
+          {
+            "agent_id": "maria"
+          }
+        ],
+        "model_profiles": [
+          {
+            "agent_id": "carlos",
+            "provider": "local-policy-v1",
+            "model": "local-policy-v1",
+            "mode": "live",
+            "cassette_id": null,
+            "updated_tick": 0
+          }
+        ]
+      },
+      "policy": {
+        "profiles": [
+          {
+            "agent_id": "ana",
+            "provider": "local-policy-v1",
+            "model": "local-policy-v1",
+            "mode": "live",
+            "cassette_id": null
+          }
+        ],
+        "budgets": []
+      },
+      "tick": 7,
+      "status": 404,
+      "expected": null
+    },
+    {
+      "snapshot": {
+        "agents": [
+          {
+            "agent_id": "carlos"
+          },
+          {
+            "agent_id": "joao"
+          },
+          {
+            "agent_id": "maria"
+          }
+        ],
+        "model_profiles": [
+          {
+            "agent_id": "carlos",
+            "provider": "local-policy-v1",
+            "model": "local-policy-v1",
+            "mode": "live",
+            "cassette_id": null,
+            "updated_tick": 0
+          }
+        ]
+      },
+      "policy": {
+        "profiles": [],
+        "budgets": [
+          {
+            "agent_id": "ana",
+            "call_limit": 1,
+            "token_limit": null
+          }
+        ]
+      },
+      "tick": 7,
+      "status": 404,
+      "expected": null
+    }
+  ]
+}

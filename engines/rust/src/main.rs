@@ -1,6 +1,7 @@
 mod cognition_merge;
 mod embedding;
 mod missed_payments;
+mod model_budget;
 mod paired;
 mod schema;
 mod society_effects;
@@ -515,6 +516,8 @@ struct ForkRequest {
     tick: i32,
     #[serde(default)]
     branch: Option<String>,
+    #[serde(default)]
+    policy: Option<model_budget::ForkPolicy>,
 }
 
 #[derive(Deserialize)]
@@ -642,6 +645,28 @@ struct ModelProfileQueryRequest {
     version: u8,
     run_id: String,
     agent_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ModelBudgetSetRequest {
+    version: u8,
+    run_id: String,
+    #[serde(default)]
+    agent_id: Option<String>,
+    #[serde(default)]
+    call_limit: Option<i64>,
+    #[serde(default)]
+    token_limit: Option<i64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ModelAccountingRequest {
+    version: u8,
+    run_id: String,
+    #[serde(default)]
+    prices: Vec<model_budget::ModelPrice>,
 }
 
 type ModelProfileTuple = (String, String, String, Option<String>, i32);
@@ -3598,6 +3623,7 @@ async fn build_snapshot(
             .map_err(|_| sqlx::Error::Protocol("invalid world state".to_string()))?;
     }
     subsystem_runtime::extend_snapshot(conn, run_id, &mut snapshot).await?;
+    model_budget::extend_snapshot(conn, run_id, &mut snapshot).await?;
     Ok(snapshot)
 }
 
@@ -4410,6 +4436,10 @@ async fn process_runtime_event(
                             "request_digest": envelope["request_digest"],
                             "usage": envelope["usage"],
                         });
+                        let mut dialogue = dialogue;
+                        if envelope.get("budget_exhausted").is_some() {
+                            dialogue["budget_exhausted"] = json!(true);
+                        }
                         dialogues.push(dialogue);
                         let action = response["action"].as_str().unwrap_or("");
                         let reply_text = response["text"].as_str().unwrap_or("");
@@ -6206,6 +6236,33 @@ async fn record_slot_event(
     Ok(payload)
 }
 
+/// A fork retry with a policy switch must match the fork's stored policy.
+async fn fork_policy_matches(
+    conn: &mut PgConnection,
+    run: &str,
+    data: &ForkRequest,
+    policy: &model_budget::ForkPolicy,
+) -> Result<bool, StatusCode> {
+    let mut snapshots = Vec::new();
+    for source in [run, data.fork_run_id.as_str()] {
+        let row: Option<(Value,)> =
+            sqlx::query_as("SELECT snapshot FROM checkpoints WHERE run_id=$1 AND tick=$2")
+                .bind(source)
+                .bind(data.tick)
+                .fetch_optional(&mut *conn)
+                .await
+                .map_err(unavailable)?;
+        let Some((snapshot,)) = row else {
+            return Ok(false);
+        };
+        snapshots.push(snapshot);
+    }
+    let Ok(expected) = model_budget::apply_fork_policy(&snapshots[0], policy, data.tick) else {
+        return Ok(false);
+    };
+    Ok(model_budget::policy_view(&expected) == model_budget::policy_view(&snapshots[1]))
+}
+
 async fn create_fork_run(
     conn: &mut PgConnection,
     run: &str,
@@ -6271,6 +6328,11 @@ async fn create_fork_run(
             && existing.2 == target_branch
             && same_intervention
         {
+            if let Some(policy) = &data.policy
+                && !fork_policy_matches(&mut *conn, run, data, policy).await?
+            {
+                return Err(StatusCode::CONFLICT);
+            }
             let agents = get_run_agents(&mut *conn, &data.fork_run_id)
                 .await
                 .map_err(unavailable)?;
@@ -6290,7 +6352,7 @@ async fn create_fork_run(
     if val_i32(&snapshot, "tick") != data.tick || val_str(&snapshot, "scenario") != parent.1 {
         return Err(StatusCode::SERVICE_UNAVAILABLE);
     }
-    let fork_digest = if branch_changed {
+    let mut fork_digest = if branch_changed {
         let Some(object) = snapshot.as_object_mut() else {
             return Err(StatusCode::SERVICE_UNAVAILABLE);
         };
@@ -6299,6 +6361,11 @@ async fn create_fork_run(
     } else {
         original_digest
     };
+    if let Some(policy) = &data.policy {
+        snapshot = model_budget::apply_fork_policy(&snapshot, policy, data.tick)?;
+        fork_digest = state_digest(&snapshot);
+    }
+    let rewritten = branch_changed || data.policy.is_some();
     sqlx::query(
         "INSERT INTO runs (run_id, scenario, branch, seed, ticks_per_day, last_tick, current_tick, parent_run_id, fork_tick, intervention_id, intervention_actor, intervention_origin, intervention_event) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",
     )
@@ -6421,6 +6488,7 @@ async fn create_fork_run(
             .map_err(unavailable)?;
         }
     }
+    model_budget::restore_fork(&mut *conn, &data.fork_run_id, &snapshot).await?;
     if let Some(items) = snapshot.get("perceptions").and_then(Value::as_array) {
         for item in items {
             let speaker = val_opt_str(item, "speaker");
@@ -6606,7 +6674,7 @@ async fn create_fork_run(
             .map_err(unavailable)?;
         }
     }
-    if branch_changed {
+    if rewritten {
         sqlx::query(
             "INSERT INTO checkpoints (run_id, tick, state_digest, snapshot) SELECT $1, tick, state_digest, snapshot FROM checkpoints WHERE run_id=$2 AND tick < $3",
         )
@@ -6646,7 +6714,7 @@ async fn create_fork_run(
     .execute(&mut *conn)
     .await
     .map_err(unavailable)?;
-    if branch_changed {
+    if rewritten {
         sqlx::query(
             "UPDATE run_stream SET payload = jsonb_build_object('tick', $1::int, 'state_digest', $2::text) WHERE run_id=$3 AND seq = (SELECT MAX(seq) FROM run_stream WHERE run_id=$3 AND kind='checkpoint' AND tick=$1)",
         )
@@ -6685,11 +6753,38 @@ async fn fork_run(
         .branch
         .as_deref()
         .is_some_and(|branch| !valid_id(branch))
+        || data
+            .policy
+            .as_ref()
+            .is_some_and(|policy| !model_budget::fork_policy_shape_ok(policy))
     {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
     if data.run_id != run || data.fork_run_id == run {
         return Err(StatusCode::CONFLICT);
+    }
+    if let Some(policy) = &data.policy {
+        let agents: HashSet<&str> = policy
+            .profiles
+            .iter()
+            .map(|item| item.agent_id.as_str())
+            .collect();
+        let scopes: HashSet<Option<&str>> = policy
+            .budgets
+            .iter()
+            .map(|item| item.agent_id.as_deref())
+            .collect();
+        if agents.len() != policy.profiles.len() || scopes.len() != policy.budgets.len() {
+            return Err(StatusCode::UNPROCESSABLE_ENTITY);
+        }
+        for item in &policy.profiles {
+            validate_model_config(
+                &item.provider,
+                &item.model,
+                &item.mode,
+                item.cassette_id.as_deref(),
+            )?;
+        }
     }
     let mut tx = db.begin().await.map_err(unavailable)?;
     let view = create_fork_run(&mut tx, &run, &data, None).await?;
@@ -7004,6 +7099,7 @@ async fn create_intervention(
         fork_run_id: data.fork_run_id.clone(),
         tick: data.tick,
         branch: data.branch.clone(),
+        policy: None,
     };
     let view = create_fork_run(&mut tx, &run, &fork_data, Some(&spec)).await?;
     tx.commit().await.map_err(unavailable)?;
@@ -7275,14 +7371,16 @@ fn model_context_prompt(
     Ok((MODEL_SYSTEM_TEXT.to_string(), user_text))
 }
 
-async fn call_rig_provider(
+/// One provider attempt; `None` on a timeout, transport or provider error.
+/// Retries and their 50 ms pause live in `model_budget::call_with_budget`,
+/// which charges every attempt to the run's budgets.
+async fn call_rig_once(
     provider: &str,
     model_name: &str,
     system_text: &str,
     user_text: &str,
-) -> Result<(String, (i64, i64)), StatusCode> {
+) -> Result<Option<(String, (i64, i64))>, StatusCode> {
     let timeout = model_timeout();
-    let retries = env_i32("ANGA_MODEL_MAX_RETRIES", 1, 0, 5);
     let max_tokens = env_i32("ANGA_MODEL_MAX_OUTPUT_TOKENS", 512, 1, 4096);
     let (base_url, api_key) = match provider {
         "openai-compatible" => {
@@ -7305,28 +7403,20 @@ async fn call_rig_provider(
         }
         _ => return Err(StatusCode::UNPROCESSABLE_ENTITY),
     };
-    for attempt in 0..=retries {
-        let client = OpenAIConfig::new(api_key.clone())
-            .with_base_url(base_url.clone())
-            .client();
-        let model = client.chat(model_name);
-        let request = CompletionRequest::new(user_text.to_string())
-            .preamble(system_text.to_string())
-            .temperature(Some(0.0))
-            .max_tokens(Some(max_tokens as u64));
-        let call =
-            tokio::time::timeout(Duration::from_secs_f64(timeout), model.call(request)).await;
-        if let Ok(Ok(response)) = call {
-            let text = AssistantContent::concat_text(&response.choice);
-            let input = response.usage.input_tokens.unwrap_or(0) as i64;
-            let output = response.usage.output_tokens.unwrap_or(0) as i64;
-            return Ok((text, (input, output)));
-        }
-        if attempt < retries {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
+    let client = OpenAIConfig::new(api_key).with_base_url(base_url).client();
+    let model = client.chat(model_name);
+    let request = CompletionRequest::new(user_text.to_string())
+        .preamble(system_text.to_string())
+        .temperature(Some(0.0))
+        .max_tokens(Some(max_tokens as u64));
+    let call = tokio::time::timeout(Duration::from_secs_f64(timeout), model.call(request)).await;
+    if let Ok(Ok(response)) = call {
+        let text = AssistantContent::concat_text(&response.choice);
+        let input = response.usage.input_tokens.unwrap_or(0) as i64;
+        let output = response.usage.output_tokens.unwrap_or(0) as i64;
+        return Ok(Some((text, (input, output))));
     }
-    Err(StatusCode::BAD_GATEWAY)
+    Ok(None)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -7520,8 +7610,32 @@ async fn invoke_model_with_conn(
         let output = validate_generated_output(raw, &allowed_memory_ids)?;
         (output, json!({"input_tokens": 0, "output_tokens": 0}))
     } else {
-        let (content_text, (input_tokens, output_tokens)) =
-            call_rig_provider(&data.provider, &data.model, &system_text, &user_text).await?;
+        let outcome = model_budget::call_with_budget(
+            &data.run_id,
+            &data.agent_id,
+            &data.provider,
+            &data.model,
+            env_i32("ANGA_MODEL_MAX_RETRIES", 1, 0, 5) + 1,
+            &system_text,
+            &user_text,
+        )
+        .await?;
+        let (content_text, (input_tokens, output_tokens)) = match outcome {
+            model_budget::Outcome::Ok(text, usage) => (text, usage),
+            model_budget::Outcome::Failed => return Err(StatusCode::BAD_GATEWAY),
+            model_budget::Outcome::Exhausted => {
+                // No provider call, no cassette, no model_calls row.
+                let mut envelope = model_response_envelope(
+                    &data,
+                    &digest,
+                    false,
+                    model_budget::exhausted_output(),
+                    json!({"input_tokens": 0, "output_tokens": 0}),
+                );
+                envelope["budget_exhausted"] = json!(true);
+                return Ok(envelope);
+            }
+        };
         let raw: Value =
             serde_json::from_str(&content_text).map_err(|_| StatusCode::BAD_GATEWAY)?;
         let output = validate_generated_output(raw, &allowed_memory_ids)?;
@@ -7593,6 +7707,9 @@ async fn invoke_model_provider(
     )
     .await?;
     tx.commit().await.map_err(unavailable)?;
+    if envelope.get("budget_exhausted").is_some() {
+        return Err(StatusCode::TOO_MANY_REQUESTS);
+    }
     Ok(envelope)
 }
 
@@ -7893,6 +8010,96 @@ async fn query_model_usage(
     }))
 }
 
+async fn set_model_budget(
+    State(db): State<PgPool>,
+    Path(run): Path<String>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Reply {
+    check_headers(&headers)?;
+    let data: ModelBudgetSetRequest =
+        serde_json::from_slice(&body).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
+    if data.version != 1
+        || !valid_id(&data.run_id)
+        || data
+            .agent_id
+            .as_deref()
+            .is_some_and(|agent| !valid_id(agent))
+        || !model_budget::valid_limit(data.call_limit)
+        || !model_budget::valid_limit(data.token_limit)
+    {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    if data.run_id != run {
+        return Err(StatusCode::CONFLICT);
+    }
+    let mut tx = db.begin().await.map_err(unavailable)?;
+    if get_run_row(&mut tx, &run)
+        .await
+        .map_err(unavailable)?
+        .is_none()
+    {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    model_budget::set_budget(
+        &mut tx,
+        &run,
+        data.agent_id.as_deref(),
+        data.call_limit,
+        data.token_limit,
+    )
+    .await?;
+    tx.commit().await.map_err(unavailable)?;
+    ok_json(&json!({
+        "version": 1,
+        "run_id": run,
+        "agent_id": data.agent_id,
+        "call_limit": data.call_limit,
+        "token_limit": data.token_limit,
+    }))
+}
+
+async fn query_model_accounting(
+    State(db): State<PgPool>,
+    Path(run): Path<String>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Reply {
+    check_headers(&headers)?;
+    let data: ModelAccountingRequest =
+        serde_json::from_slice(&body).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
+    if data.version != 1
+        || !valid_id(&data.run_id)
+        || data.prices.len() > 100
+        || data.prices.iter().any(|price| {
+            !valid_id(&price.provider)
+                || !valid_id(&price.model)
+                || !model_budget::valid_limit(Some(price.input_micros_per_million))
+                || !model_budget::valid_limit(Some(price.output_micros_per_million))
+        })
+    {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    if data.run_id != run {
+        return Err(StatusCode::CONFLICT);
+    }
+    let keys: HashSet<(&str, &str)> = data
+        .prices
+        .iter()
+        .map(|price| (price.provider.as_str(), price.model.as_str()))
+        .collect();
+    if keys.len() != data.prices.len() {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let mut conn = db.acquire().await.map_err(unavailable)?;
+    let run_row = get_run_row(&mut conn, &run)
+        .await
+        .map_err(unavailable)?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    let view = model_budget::accounting(&mut conn, &run, run_row.6, &data.prices).await?;
+    ok_json(&view)
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if env::args().skip(1).eq(["init-db"]) {
@@ -7949,6 +8156,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             post(query_model_profile),
         )
         .route("/runs/{run}/models/usage", post(query_model_usage))
+        .route("/runs/{run}/models/budget", post(set_model_budget))
+        .route(
+            "/runs/{run}/models/accounting",
+            post(query_model_accounting),
+        )
         .layer(DefaultBodyLimit::max(65536))
         .with_state(db);
     let port: u16 = env::var("ANGA_PORT")
