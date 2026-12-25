@@ -70,13 +70,13 @@ when obstacles exist; each field is one breadth-first pass over at most
 64 × 64 cells. Measured by `world_path_checks.verify_cost` on a generated
 64 × 64 world with 64 places (32 with food), eight snake-like walls, 256
 residents at speed 8 and need memories on. Timings are full HTTP advances,
-PostgreSQL included, on a Ryzen 9 7900 with a debug Rust build. Each run
-prints its own numbers.
+PostgreSQL included, on a Ryzen 9 7900 with a debug Rust build, while other
+workloads shared the machine. Each run prints its own numbers.
 
 | Engine | Mean per tick | Max per tick |
 | --- | --- | --- |
-| Python | 518 ms | 1014 ms |
-| Rust | 393 ms | 883 ms |
+| Python | 276 ms | 463 ms |
+| Rust | 279 ms | 453 ms |
 
 The pure Python step for that world takes about 67 ms with the walls and
 4 ms without them. The check fails above 5 s per tick and compares the final
