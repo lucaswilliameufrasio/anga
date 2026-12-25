@@ -11,3 +11,4 @@ subsystems.sql
 models.sql
 model_ops.sql
 paired.sql
+embeddings.sql

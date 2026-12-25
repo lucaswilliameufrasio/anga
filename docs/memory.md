@@ -18,7 +18,7 @@ in integer ticks.
 | Relation | Key after run_id | Implemented data and constraints |
 |---|---|---|
 | perceptions | `(agent_id, event_id)` | tick, source (`direct`, `reported`, `inferred`), optional speaker and text; only the owner can cite it |
-| memories | `memory_id` | agent, kind (`episodic`, `semantic`, `social`, `procedural`, `emotional`, `reflective`, `prospective`, `working`), text, source, importance and affect in `[0,1]`, created tick, `pinned`, nullable `retired_tick` and `last_used_tick`, embedding model, `vector(32)` |
+| memories | `memory_id` | agent, kind (`episodic`, `semantic`, `social`, `procedural`, `emotional`, `reflective`, `prospective`, `working`), text, source, importance and affect in `[0,1]`, created tick, `pinned`, nullable `retired_tick` and `last_used_tick`, embedding model, `vector(32)` (null for semantic models, whose vectors live in `memory_embeddings`) |
 | memory_evidence | `(memory_id, event_id)` | references a perception of the same run and agent; evidence is retained when a memory is retired |
 
 `memories` is transactional across the memory row and its evidence rows.
@@ -33,10 +33,12 @@ The current model revision is `local-hash-v1`, dimension 32. It tokenizes
 ASCII alphanumeric runs, hashes each lowercase token with 32-bit FNV-1a into a
 signed bucket, and returns an integer vector. Text with no ASCII alphanumeric
 token is rejected. This is a deterministic, dependency-free lexical baseline
-for offline parity and reproducible tests, **not** a semantic model; provider
-adapters and real semantic embeddings remain follow-up work. Embedding model
-names and dimensions are stored per row so future revisions can be partitioned
-and backfilled without comparing unlike vectors.
+for offline parity and reproducible tests, **not** a semantic model, and it
+stays the default. A run can instead choose a semantic model served by an
+OpenAI-compatible `/embeddings` endpoint (or Ollama): vectors are quantized to
+integers identically in both engines, recorded and replayed by content
+digest, stored per model in `memory_embeddings` (list-partitioned by model),
+inherited by forks and backfilled resumably. See [embeddings.md](embeddings.md).
 
 ## Retrieval
 
@@ -47,8 +49,11 @@ and backfilled without comparing unlike vectors.
    their `unpinned_tick` onward while remaining pinned in earlier historical
    queries; see [cognition.md](cognition.md).
 2. Unpinned memories are eligible when they belong to the requested run and
-   agent, use the current embedding model, have `created_tick <= tick`, and
-   are not retired at that tick (`retired_tick IS NULL OR retired_tick > tick`).
+   agent, have `created_tick <= tick`, and are not retired at that tick
+   (`retired_tick IS NULL OR retired_tick > tick`). Ranking uses one embedding
+   model: the run's model, or a backfilled model named in `embedding_model`.
+   If any active memory of the agent lacks a vector for that model the request
+   is `409`; vectors of different models are never compared.
    Exact pgvector cosine distance is computed for every eligible memory; no
    HNSW approximation is used yet.
 3. With cosine distance `d` returned by pgvector, `s = clamp(1 - d/2, 0, 1)`.
@@ -84,5 +89,5 @@ There is no separate checkpoint digest/stream yet. Beliefs, trust history,
 reflection links and settlement are implemented as a deterministic Phase 3
 baseline in [cognition.md](cognition.md); personality, emotions, generated
 dialogue, prospective triggers and model-driven consolidation remain later
-work. Model changes require a new embedding partition and backfill before
-switching retrieval; never compare unlike embeddings.
+work. A run's embedding model is fixed at creation; another model is added by
+backfill and used only when coverage is complete ([embeddings.md](embeddings.md)).

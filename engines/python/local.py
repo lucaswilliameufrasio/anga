@@ -22,6 +22,7 @@ import websockets
 from psycopg.types.json import Jsonb
 from websockets.exceptions import ConnectionClosed
 
+import embedding_checks
 import paired_checks
 import population_checks
 import subsystem_checks
@@ -45,6 +46,7 @@ class FakeModelServer:
         self.lock = threading.Lock()
         self.retry_fail_remaining = 1
         self.retry_failures_served = 0
+        self.embeddings = embedding_checks.FakeEmbeddings()
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, format, *args):
@@ -61,6 +63,9 @@ class FakeModelServer:
             def do_POST(self):
                 length = int(self.headers.get("Content-Length", "0"))
                 raw = self.rfile.read(length)
+                if self.path.endswith("/embeddings"):
+                    outer.embeddings.serve(self, raw)
+                    return
                 if self.path != "/v1/chat/completions":
                     self.send_json(404, {"error": {"message": "not found"}})
                     return
@@ -5661,6 +5666,7 @@ def main():
             model_snapshots = verify_model_all(instances, fake_model)
             profile_snapshots = verify_model_profile_all(instances, fake_model)
             auto_snapshots = verify_auto_reply_all(instances, fake_model)
+            embedding_snapshots = embedding_checks.verify_all(instances, fake_model)
             verify_ws_all(instances)
             paired_snapshots = paired_checks.verify_paired_all(instances)
             verify_init_db(commands)
@@ -5681,6 +5687,9 @@ def main():
             verify_model_after_restart(instances, model_snapshots)
             verify_model_profile_after_restart(instances, profile_snapshots, fake_model)
             verify_auto_reply_after_restart(instances, auto_snapshots, fake_model)
+            embedding_checks.verify_after_restart(
+                instances, fake_model, embedding_snapshots
+            )
             paired_checks.verify_paired_after_restart(instances, paired_snapshots)
         else:
             while all(process.poll() is None for process in processes.values()):

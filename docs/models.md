@@ -341,4 +341,13 @@ usage, checkpoints and cassette auto-replay across engine restarts.
 Remaining work: policy snapshots for arbitrary fork/policy changes beyond
 model profiles, model-generated mutations beyond dialogue replies, fork
 copying of `model_calls` telemetry, per-profile budgets/cost accounting,
-streaming/WebSocket delivery, semantic embedding providers and UI surfaces.
+streaming/WebSocket delivery and UI surfaces.
+
+## Embedding models
+
+Semantic embedding models reuse this layer's provider environment
+(`ANGA_OPENAI_*`, `ANGA_OLLAMA_*`), timeout and retry settings and the
+`live`/`record`/`replay` vocabulary, but are chosen per run (`POST /runs`
+`embedding`) rather than per agent, store quantized vectors in their own
+`embedding_cassettes` keyed by a content digest, and are not counted in
+`model_calls`. See [embeddings.md](embeddings.md).

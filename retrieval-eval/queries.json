@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "description": "Small hand-labelled retrieval set for comparing local-hash-v1 with a semantic embedding model. Relevance labels were written by hand before any run; several queries share no word with their relevant memories on purpose, and four memories/queries have no ASCII letters at all.",
+  "scenario": "forgotten-debt",
+  "branch": "receipt",
+  "agent_id": "maria",
+  "tick": 20,
+  "top_k": 10,
+  "cutoff": 3,
+  "memories": [
+    {"id": "m01", "text": "Carlos lent Joao forty coins at the market."},
+    {"id": "m02", "text": "Joao promised to repay Carlos before the festival."},
+    {"id": "m03", "text": "Maria saw Joao hand a signed receipt to Carlos."},
+    {"id": "m04", "text": "The bakery raised the price of bread this week."},
+    {"id": "m05", "text": "A storm flooded the lower street near the harbor."},
+    {"id": "m06", "text": "Maria planted beans and corn in the shared garden."},
+    {"id": "m07", "text": "O pescador vendeu três peixes na feira de domingo."},
+    {"id": "m08", "text": "A professora ensinou as crianças a contar moedas."},
+    {"id": "m09", "text": "Carlos complained that the debt is overdue."},
+    {"id": "m10", "text": "The doctor visited the sick child at dawn."},
+    {"id": "m11", "text": "Joao fixed the leaking roof of the chapel."},
+    {"id": "m12", "text": "Maria and Ana sang at the harvest festival."},
+    {"id": "m13", "text": "市場で魚を買った"},
+    {"id": "m14", "text": "Ελιές και ψωμί στο τραπέζι"}
+  ],
+  "queries": [
+    {"id": "q01", "text": "Who owes Carlos money?", "relevant": ["m01", "m02", "m09"]},
+    {"id": "q02", "text": "proof that the loan was paid back", "relevant": ["m03"]},
+    {"id": "q03", "text": "weather damage by the sea", "relevant": ["m05"]},
+    {"id": "q04", "text": "bread prices", "relevant": ["m04", "m14"]},
+    {"id": "q05", "text": "music at the celebration", "relevant": ["m12"]},
+    {"id": "q06", "text": "peixe na feira", "relevant": ["m07", "m13"]},
+    {"id": "q07", "text": "crianças aprendendo matemática", "relevant": ["m08"]},
+    {"id": "q08", "text": "魚", "relevant": ["m13", "m07"]},
+    {"id": "q09", "text": "roof repair", "relevant": ["m11"]},
+    {"id": "q10", "text": "vegetables growing", "relevant": ["m06"]},
+    {"id": "q11", "text": "ψωμί", "relevant": ["m14", "m04"]},
+    {"id": "q12", "text": "a medical visit", "relevant": ["m10"]}
+  ]
+}

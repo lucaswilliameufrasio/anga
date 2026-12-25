@@ -3,9 +3,10 @@
 The file is a versioned JSON document holding every row that belongs to the
 selected runs, read generically from the PostgreSQL catalog: each table with
 a `run_id` column contributes the rows of the selected runs, ancestors of
-forks are included, and `model_cassettes` contributes the cassettes those
-runs reference. Both engines share one schema, so a file exported from either
-engine imports into an empty database of either engine. See docs/portable.md.
+forks are included, and `model_cassettes` / `embedding_cassettes` contribute
+the cassettes those runs reference. Partitions are read through their parent
+table (`memory_embeddings`), never on their own. Both engines share one
+schema, so a file exported from either engine imports into an empty database of either engine. See docs/portable.md.
 """
 
 import argparse
@@ -26,6 +27,11 @@ FORMAT = "anga-run-export"
 VERSION = 1
 STATIC_TABLES = {"probe"}
 CASSETTE_TABLE = "model_cassettes"
+# Cassette tables keyed by cassette_id, and the run tables that reference them.
+CASSETTE_SOURCES = {
+    CASSETTE_TABLE: ("agent_model_profiles", "model_calls"),
+    "embedding_cassettes": ("run_embedding_models",),
+}
 
 
 class PortableError(Exception):
@@ -54,7 +60,10 @@ def table_catalog(conn) -> dict[str, dict[str, Any]]:
         "FROM information_schema.columns c "
         "JOIN information_schema.tables t "
         "ON t.table_schema = c.table_schema AND t.table_name = c.table_name "
+        "JOIN pg_class pc ON pc.relname = c.table_name "
+        "AND pc.relnamespace = 'public'::regnamespace "
         "WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE' "
+        "AND NOT pc.relispartition "
         "ORDER BY c.table_name, c.ordinal_position"
     ).fetchall()
     for table, column, default in rows:
@@ -160,11 +169,13 @@ def export_document(db_url: str, root: Path, requested: list[str] | None) -> dic
             if rows:
                 data[table] = rows
                 columns[table] = tables[table]["columns"]
-        if CASSETTE_TABLE in tables:
+        for cassette_table, sources in CASSETTE_SOURCES.items():
+            if cassette_table not in tables:
+                continue
             referenced = sorted(
                 {
                     row["cassette_id"]
-                    for table in ("agent_model_profiles", "model_calls")
+                    for table in sources
                     for row in data.get(table, [])
                     if row.get("cassette_id")
                 }
@@ -172,16 +183,16 @@ def export_document(db_url: str, root: Path, requested: list[str] | None) -> dic
             cassette_where = sql.SQL("t.cassette_id = ANY(%s)")
             rows = select_rows(
                 conn,
-                CASSETTE_TABLE,
-                tables[CASSETTE_TABLE],
+                cassette_table,
+                tables[cassette_table],
                 cassette_where,
                 (referenced,),
             )
             if rows:
-                data[CASSETTE_TABLE] = rows
-                columns[CASSETTE_TABLE] = tables[CASSETTE_TABLE]["columns"]
+                data[cassette_table] = rows
+                columns[cassette_table] = tables[cassette_table]["columns"]
         for table in sorted(tables):
-            if table in STATIC_TABLES or table == CASSETTE_TABLE:
+            if table in STATIC_TABLES or table in CASSETTE_SOURCES:
                 continue
             if "run_id" not in tables[table]["columns"]:
                 skipped.append(table)
@@ -262,8 +273,8 @@ def import_document(
             rows = data.get(table)
             if not rows:
                 continue
-            if table == CASSETTE_TABLE:
-                rows = new_cassettes(conn, tables[table], rows)
+            if table in CASSETTE_SOURCES:
+                rows = new_cassettes(conn, table, rows)
                 if not rows:
                     continue
             conn.execute(
@@ -285,14 +296,15 @@ def import_document(
     return {"version": 1, "run_ids": run_ids, "rows": imported}
 
 
-def new_cassettes(conn, entry, rows):
+def new_cassettes(conn, table, rows):
     """Skip identical existing cassettes; refuse a different one with the same key."""
     fresh = []
+    query = sql.SQL(
+        "SELECT to_jsonb(t) FROM {} AS t WHERE cassette_id=%s AND request_digest=%s"
+    ).format(sql.Identifier(table))
     for row in rows:
         existing = conn.execute(
-            "SELECT to_jsonb(t) FROM model_cassettes AS t "
-            "WHERE cassette_id=%s AND request_digest=%s",
-            (row["cassette_id"], row["request_digest"]),
+            query, (row["cassette_id"], row["request_digest"])
         ).fetchone()
         if existing is None:
             fresh.append(row)

@@ -1,0 +1,204 @@
+{
+  "description": "Shared embedding quantization and digest cases (docs/memory.md). Both engines read this file in unit tests.",
+  "rule": "q = sign(f) * floor(|f| * 1000000 + 0.5) in IEEE-754 binary64, clamped to +-16777216; an all-zero vector becomes [1, 0, ...]; wrong length or non-finite is rejected (null)",
+  "scalars": [
+    {
+      "input": 1e305,
+      "expected": 16777216
+    },
+    {
+      "input": -1e305,
+      "expected": -16777216
+    },
+    {
+      "input": 0,
+      "expected": 0
+    },
+    {
+      "input": 0.0,
+      "expected": 0
+    },
+    {
+      "input": -0.0,
+      "expected": 0
+    },
+    {
+      "input": 1,
+      "expected": 1000000
+    },
+    {
+      "input": -1,
+      "expected": -1000000
+    },
+    {
+      "input": 0.5,
+      "expected": 500000
+    },
+    {
+      "input": -0.5,
+      "expected": -500000
+    },
+    {
+      "input": 0.123456,
+      "expected": 123456
+    },
+    {
+      "input": 0.1234565,
+      "expected": 123457
+    },
+    {
+      "input": -0.1234565,
+      "expected": -123457
+    },
+    {
+      "input": 5e-07,
+      "expected": 1
+    },
+    {
+      "input": -5e-07,
+      "expected": -1
+    },
+    {
+      "input": 4.9999e-07,
+      "expected": 0
+    },
+    {
+      "input": 1e-07,
+      "expected": 0
+    },
+    {
+      "input": -2.5e-07,
+      "expected": 0
+    },
+    {
+      "input": 0.7071067811865476,
+      "expected": 707107
+    },
+    {
+      "input": -0.7071067811865476,
+      "expected": -707107
+    },
+    {
+      "input": 0.3333333333333333,
+      "expected": 333333
+    },
+    {
+      "input": 16.777216,
+      "expected": 16777216
+    },
+    {
+      "input": 16.7772165,
+      "expected": 16777216
+    },
+    {
+      "input": 17.0,
+      "expected": 16777216
+    },
+    {
+      "input": -17.0,
+      "expected": -16777216
+    },
+    {
+      "input": 1e+300,
+      "expected": 16777216
+    },
+    {
+      "input": -1e+300,
+      "expected": -16777216
+    },
+    {
+      "input": 2.2250738585072014e-308,
+      "expected": 0
+    },
+    {
+      "input": 1.5e-06,
+      "expected": 2
+    },
+    {
+      "input": 2.5e-06,
+      "expected": 3
+    }
+  ],
+  "vectors": [
+    {
+      "input": [
+        0.1,
+        -0.2,
+        0.3
+      ],
+      "dimension": 3,
+      "expected": [
+        100000,
+        -200000,
+        300000
+      ]
+    },
+    {
+      "input": [
+        1e-07,
+        -4e-07,
+        0.0
+      ],
+      "dimension": 3,
+      "expected": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "input": [
+        0.1,
+        0.2
+      ],
+      "dimension": 3,
+      "expected": null
+    },
+    {
+      "input": [],
+      "dimension": 1,
+      "expected": null
+    },
+    {
+      "input": [
+        1.5,
+        -1.5,
+        0.25,
+        1e-09
+      ],
+      "dimension": 4,
+      "expected": [
+        1500000,
+        -1500000,
+        250000,
+        0
+      ]
+    }
+  ],
+  "digests": [
+    {
+      "provider": "openai-compatible",
+      "model": "fake-embed",
+      "dimension": 8,
+      "text": "Carlos lent Joao 40 coins.",
+      "model_key": "openai-compatible:fake-embed:8",
+      "digest": "c0c5bca7c25eedbab5a91dc2315c2cbdd840a10f6ab9a2e3b673f45f2d721c71"
+    },
+    {
+      "provider": "ollama",
+      "model": "nomic-embed-text:latest",
+      "dimension": 768,
+      "text": "Ana agradeceu a ajuda de Maria.",
+      "model_key": "ollama:nomic-embed-text:latest:768",
+      "digest": "3e8ee79f7991ecc2e2f30afa25ce93b3b8df5c0cfa1f160b77134afc7af34b94"
+    },
+    {
+      "provider": "openai-compatible",
+      "model": "fake-embed",
+      "dimension": 8,
+      "text": "日本の祭り",
+      "model_key": "openai-compatible:fake-embed:8",
+      "digest": "07cfa1d80a969a41b96b76869da54876323e0f845c3920387fc709cd24a5995f"
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 mod cognition_merge;
 mod embedding;
+mod embedding_models;
 mod missed_payments;
 mod paired;
 mod schema;
@@ -262,6 +263,8 @@ struct RetrieveRequest {
     top_k: i32,
     #[serde(default = "default_one")]
     ticks_per_day: i32,
+    #[serde(default)]
+    embedding_model: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -479,6 +482,8 @@ struct RunCreateRequest {
     branch: String,
     #[serde(default)]
     disabled_subsystems: Option<Vec<String>>,
+    #[serde(default)]
+    embedding: Option<embedding_models::EmbeddingConfigIn>,
 }
 
 #[derive(Deserialize)]
@@ -966,7 +971,7 @@ fn validate_perception(data: &PerceptionCreate) -> Result<(), StatusCode> {
     Ok(())
 }
 
-fn validate_memory_create(data: &MemoryCreate) -> Result<(Vec<String>, String), StatusCode> {
+fn validate_memory_create(data: &MemoryCreate) -> Result<Vec<String>, StatusCode> {
     let kinds = [
         "episodic",
         "semantic",
@@ -1002,11 +1007,10 @@ fn validate_memory_create(data: &MemoryCreate) -> Result<(Vec<String>, String), 
     }
     let mut evidence = data.evidence.clone();
     evidence.sort();
-    let embedding = embed(&data.text).ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
-    Ok((evidence, vector_literal(&embedding)))
+    Ok(evidence)
 }
 
-fn expected_memory(data: &MemoryCreate, evidence: &[String]) -> MemoryView {
+fn expected_memory(data: &MemoryCreate, evidence: &[String], model: &str) -> MemoryView {
     MemoryView {
         version: 1,
         run_id: data.run_id.clone(),
@@ -1022,7 +1026,7 @@ fn expected_memory(data: &MemoryCreate, evidence: &[String]) -> MemoryView {
         pinned: data.pinned,
         retired_tick: None,
         last_used_tick: None,
-        embedding_model: EMBEDDING_MODEL.to_string(),
+        embedding_model: model.to_string(),
     }
 }
 
@@ -1214,11 +1218,20 @@ async fn create_memory(
     check_headers(&headers)?;
     let data: MemoryCreate =
         serde_json::from_slice(&body).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
-    let (evidence, embedding) = validate_memory_create(&data)?;
+    let evidence = validate_memory_create(&data)?;
     if data.run_id != run {
         return Err(StatusCode::CONFLICT);
     }
-    let expected = expected_memory(&data, &evidence);
+    let mut conn = db.acquire().await.map_err(unavailable)?;
+    let config = embedding_models::run_config(&mut conn, &data.run_id).await?;
+    let vector =
+        embedding_models::embed_texts(&mut conn, &config, std::slice::from_ref(&data.text))
+            .await?
+            .remove(0);
+    drop(conn);
+    let model = embedding_models::model_key(&config);
+    let embedding = embedding_models::lexical_literal(&config, &vector);
+    let expected = expected_memory(&data, &evidence, &model);
     let mut tx = db.begin().await.map_err(unavailable)?;
     for event_id in &evidence {
         let found: Option<i32> = sqlx::query_scalar(
@@ -1247,12 +1260,22 @@ async fn create_memory(
     .bind(data.affect)
     .bind(data.created_tick)
     .bind(data.pinned)
-    .bind(EMBEDDING_MODEL)
-    .bind(embedding)
+    .bind(&model)
+    .bind(&embedding)
     .execute(&mut *tx)
     .await
     .map_err(unavailable)?;
     if inserted.rows_affected() == 1 {
+        if embedding.is_none() {
+            embedding_models::store_vector(
+                &mut tx,
+                &data.run_id,
+                &data.memory_id,
+                &config,
+                &vector,
+            )
+            .await?;
+        }
         for event_id in &evidence {
             sqlx::query(
                 "INSERT INTO memory_evidence (run_id, memory_id, agent_id, event_id) VALUES ($1,$2,$3,$4)",
@@ -1299,24 +1322,57 @@ async fn retrieve_memories(
         || !valid_text(&data.query, 10_000)
         || !(1..=100).contains(&data.top_k)
         || !(1..=1_000_000).contains(&data.ticks_per_day)
+        || data
+            .embedding_model
+            .as_deref()
+            .is_some_and(|key| !embedding_models::valid_key(key))
     {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
-    let query_embedding = embed(&data.query).ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
-    let query_literal = vector_literal(&query_embedding);
     if data.run_id != run {
         return Err(StatusCode::CONFLICT);
     }
     let mut conn = db.acquire().await.map_err(unavailable)?;
+    let config = embedding_models::retrieval_config(
+        &mut conn,
+        &data.run_id,
+        data.embedding_model.as_deref(),
+    )
+    .await?;
+    let model = embedding_models::model_key(&config);
+    let query_vector =
+        embedding_models::embed_texts(&mut conn, &config, std::slice::from_ref(&data.query))
+            .await?
+            .remove(0);
+    let query_literal = format!(
+        "[{}]",
+        query_vector
+            .iter()
+            .map(|value| value.to_string())
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    // Never rank a subset: a model missing any active memory is a 409.
+    if embedding_models::missing_for_retrieval(
+        &mut conn,
+        &data.run_id,
+        &data.agent_id,
+        data.tick,
+        &model,
+    )
+    .await?
+        > 0
+    {
+        return Err(StatusCode::CONFLICT);
+    }
     let evidence = evidence_map(&mut conn, &data.run_id, &data.agent_id)
         .await
         .map_err(unavailable)?;
     let pinned_rows: Vec<MemoryTuple> = sqlx::query_as(
-        "SELECT m.memory_id, m.agent_id, m.kind, m.text, m.source, m.importance, m.affect, m.created_tick, m.pinned, m.retired_tick, m.last_used_tick, m.embedding_model FROM memories AS m WHERE m.run_id=$1 AND m.agent_id=$2 AND m.embedding_model=$3 AND m.created_tick <= $4 AND (m.retired_tick IS NULL OR m.retired_tick > $4) AND m.pinned AND NOT EXISTS (SELECT 1 FROM memory_unpins AS u WHERE u.run_id=m.run_id AND u.memory_id=m.memory_id AND u.agent_id=m.agent_id AND u.unpinned_tick <= $4) ORDER BY m.memory_id",
+        "SELECT m.memory_id, m.agent_id, m.kind, m.text, m.source, m.importance, m.affect, m.created_tick, m.pinned, m.retired_tick, m.last_used_tick, m.embedding_model FROM memories AS m WHERE m.run_id=$1 AND m.agent_id=$2 AND m.created_tick <= $3 AND (m.retired_tick IS NULL OR m.retired_tick > $3) AND m.pinned AND NOT EXISTS (SELECT 1 FROM memory_unpins AS u WHERE u.run_id=m.run_id AND u.memory_id=m.memory_id AND u.agent_id=m.agent_id AND u.unpinned_tick <= $3) ORDER BY m.memory_id",
     )
     .bind(&data.run_id)
     .bind(&data.agent_id)
-    .bind(EMBEDDING_MODEL)
     .bind(data.tick)
     .fetch_all(&mut *conn)
     .await
@@ -1333,12 +1389,12 @@ async fn retrieve_memories(
         })
         .collect();
     let rows: Vec<MemoryDistanceTuple> = sqlx::query_as(
-        "SELECT m.memory_id, m.agent_id, m.kind, m.text, m.source, m.importance, m.affect, m.created_tick, m.pinned, m.retired_tick, m.last_used_tick, m.embedding_model, m.embedding <=> $1::vector AS distance FROM memories AS m WHERE m.run_id=$2 AND m.agent_id=$3 AND m.embedding_model=$4 AND m.created_tick <= $5 AND (m.retired_tick IS NULL OR m.retired_tick > $5) AND (NOT m.pinned OR EXISTS (SELECT 1 FROM memory_unpins AS u WHERE u.run_id=m.run_id AND u.memory_id=m.memory_id AND u.agent_id=m.agent_id AND u.unpinned_tick <= $5))",
+        "SELECT m.memory_id, m.agent_id, m.kind, m.text, m.source, m.importance, m.affect, m.created_tick, m.pinned, m.retired_tick, m.last_used_tick, m.embedding_model, COALESCE(e.embedding, CASE WHEN m.embedding_model=$4 THEN m.embedding END) <=> $1::vector AS distance FROM memories AS m LEFT JOIN memory_embeddings AS e ON e.run_id=m.run_id AND e.memory_id=m.memory_id AND e.embedding_model=$4 WHERE m.run_id=$2 AND m.agent_id=$3 AND m.created_tick <= $5 AND (m.retired_tick IS NULL OR m.retired_tick > $5) AND (NOT m.pinned OR EXISTS (SELECT 1 FROM memory_unpins AS u WHERE u.run_id=m.run_id AND u.memory_id=m.memory_id AND u.agent_id=m.agent_id AND u.unpinned_tick <= $5))",
     )
     .bind(&query_literal)
     .bind(&data.run_id)
     .bind(&data.agent_id)
-    .bind(EMBEDDING_MODEL)
+    .bind(&model)
     .bind(data.tick)
     .fetch_all(&mut *conn)
     .await
@@ -1405,7 +1461,7 @@ async fn retrieve_memories(
         tick: data.tick,
         top_k: data.top_k,
         ticks_per_day: data.ticks_per_day,
-        embedding_model: EMBEDDING_MODEL.to_string(),
+        embedding_model: model,
         weights: Weights {
             similarity: 0.40,
             importance: 0.25,
@@ -2277,8 +2333,15 @@ async fn reflect_memory(
     if data.run_id != run {
         return Err(StatusCode::CONFLICT);
     }
-    let embedding = embed(&data.text).ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
-    let embedding_literal = vector_literal(&embedding);
+    let mut conn = db.acquire().await.map_err(unavailable)?;
+    let config = embedding_models::run_config(&mut conn, &data.run_id).await?;
+    let vector =
+        embedding_models::embed_texts(&mut conn, &config, std::slice::from_ref(&data.text))
+            .await?
+            .remove(0);
+    drop(conn);
+    let model = embedding_models::model_key(&config);
+    let embedding_literal = embedding_models::lexical_literal(&config, &vector);
     let mut tx = db.begin().await.map_err(unavailable)?;
     let mut sources: Vec<String> = Vec::new();
     let mut evidence_set: BTreeSet<String> = BTreeSet::new();
@@ -2336,7 +2399,7 @@ async fn reflect_memory(
         pinned: false,
         retired_tick: None,
         last_used_tick: None,
-        embedding_model: EMBEDDING_MODEL.to_string(),
+        embedding_model: model.clone(),
     };
     if let Some(view) = reflection_existing(
         &mut tx,
@@ -2369,8 +2432,8 @@ async fn reflect_memory(
     .bind(data.importance)
     .bind(data.affect)
     .bind(data.created_tick)
-    .bind(EMBEDDING_MODEL)
-    .bind(embedding_literal)
+    .bind(&model)
+    .bind(&embedding_literal)
     .execute(&mut *tx)
     .await
     .map_err(unavailable)?;
@@ -2418,6 +2481,10 @@ async fn reflect_memory(
         .execute(&mut *tx)
         .await
         .map_err(unavailable)?;
+    }
+    if embedding_literal.is_none() {
+        embedding_models::store_vector(&mut tx, &data.run_id, &data.memory_id, &config, &vector)
+            .await?;
     }
     let view = load_memory_by_id(&mut tx, &data.run_id, &data.memory_id)
         .await
@@ -3706,8 +3773,7 @@ async fn runtime_create_memory(
     created_tick: i32,
     pinned: bool,
 ) -> Result<(), StatusCode> {
-    let embedding = embed(text).ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
-    let embedding_literal = vector_literal(&embedding);
+    let (model, embedding_literal) = embedding_models::creation_vector(conn, run_id, text).await?;
     let mut sorted_evidence = evidence.to_vec();
     sorted_evidence.sort();
     sqlx::query(
@@ -3723,8 +3789,8 @@ async fn runtime_create_memory(
     .bind(affect)
     .bind(created_tick)
     .bind(pinned)
-    .bind(EMBEDDING_MODEL)
-    .bind(embedding_literal)
+    .bind(&model)
+    .bind(&embedding_literal)
     .execute(&mut *conn)
     .await
     .map_err(unavailable)?;
@@ -5127,6 +5193,7 @@ async fn process_tick(
     }
     world_tick(conn, &run_id, scenario, tick).await?;
     subsystem_runtime::step_all(conn, run_row, scenario, tick).await?;
+    embedding_models::flush_pending(conn, &run_id).await?;
     let retired = runtime_maintenance(conn, &run_id, tick, run_row.4).await?;
     append_stream(
         conn,
@@ -5208,12 +5275,18 @@ async fn create_run(
     {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
+    let requested_embedding = data
+        .embedding
+        .as_ref()
+        .map(embedding_models::parse_config)
+        .transpose()?;
     let scenario = load_scenario(&data.scenario)?;
     if data.scenario != scenario.id || !scenario.branches.contains_key(&data.branch) {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
     let disabled =
         subsystem_runtime::normalize_disabled(&scenario, data.disabled_subsystems.as_ref())?;
+    let embedding = embedding_models::check_config(requested_embedding)?;
     let mut tx = db.begin().await.map_err(unavailable)?;
     if let Some(existing) = get_run_row(&mut tx, &data.run_id)
         .await
@@ -5227,6 +5300,7 @@ async fn create_run(
             && existing.7.is_none()
             && existing.9.is_none()
             && subsystem_runtime::same_disabled(&existing, disabled.as_ref())
+            && embedding_models::same_primary(&mut tx, &data.run_id, &embedding).await?
         {
             let agents = get_run_agents(&mut tx, &data.run_id)
                 .await
@@ -5269,6 +5343,7 @@ async fn create_run(
             && existing.7.is_none()
             && existing.9.is_none()
             && subsystem_runtime::same_disabled(&existing, disabled.as_ref())
+            && embedding_models::same_primary(&mut tx, &data.run_id, &embedding).await?
         {
             let agents = get_run_agents(&mut tx, &data.run_id)
                 .await
@@ -5337,6 +5412,7 @@ async fn create_run(
             .map_err(unavailable)?;
     }
     subsystem_runtime::initialize_run(&mut tx, &data.run_id, &scenario, disabled.as_ref()).await?;
+    embedding_models::register_primary(&mut tx, &data.run_id, &embedding).await?;
     let run_row = get_run_row(&mut tx, &data.run_id)
         .await
         .map_err(unavailable)?
@@ -6076,6 +6152,7 @@ async fn run_command(
         )
         .await?;
     }
+    embedding_models::flush_pending(&mut tx, &run).await?;
     let snapshot = build_snapshot(&mut tx, &run_row, tick)
         .await
         .map_err(unavailable)?;
@@ -6443,8 +6520,12 @@ async fn create_fork_run(
     if let Some(items) = snapshot.get("memories").and_then(Value::as_array) {
         for item in items {
             let text = val_str(item, "text");
-            let embedding = embed(&text).ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-            let embedding_literal = vector_literal(&embedding);
+            let embedding_literal = if val_str(item, "embedding_model") == EMBEDDING_MODEL {
+                let embedding = embed(&text).ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+                Some(vector_literal(&embedding))
+            } else {
+                None
+            };
             sqlx::query(
                 "INSERT INTO memories (run_id, memory_id, agent_id, kind, text, source, importance, affect, created_tick, pinned, retired_tick, last_used_tick, embedding_model, embedding) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::vector)",
             )
@@ -6467,6 +6548,7 @@ async fn create_fork_run(
             .map_err(unavailable)?;
         }
     }
+    embedding_models::copy_for_fork(conn, run, &data.fork_run_id).await?;
     if let Some(items) = snapshot.get("memory_evidence").and_then(Value::as_array) {
         for item in items {
             sqlx::query(
@@ -7911,6 +7993,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/runs/{run}/memories", post(create_memory))
         .route("/runs/{run}/memories/retrieve", post(retrieve_memories))
         .route("/runs/{run}/memories/maintenance", post(maintain_memories))
+        .route(
+            "/runs/{run}/embeddings/query",
+            post(embedding_models::query),
+        )
+        .route(
+            "/runs/{run}/embeddings/backfill",
+            post(embedding_models::backfill),
+        )
         .route("/runs/{run}/memories/reflect", post(reflect_memory))
         .route("/runs/{run}/beliefs/revise", post(revise_belief))
         .route("/runs/{run}/beliefs/query", post(query_belief))
