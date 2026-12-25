@@ -2,9 +2,9 @@
   "format": "anga-experiment-result",
   "version": 1,
   "experiment": "baseline",
-  "manifest_sha256": "13273e98c1bb91adc83a59917e00f4a0b82c4c565bae3e9dc13b0f159857a142",
+  "manifest_sha256": "d6f2583386794a9d3aa6754df121e6eb7fa681a139f9c0065c0ed26e53c86a54",
   "commit": {
-    "sha": "406e6a7fb463e09e9e8b42f77eedc4289b93a021",
+    "sha": "1a6dc60ac3ed5c316961c2b14c06cab146ae9c81",
     "dirty": false
   },
   "environment": {
@@ -25,7 +25,7 @@
         "postgres": 19
       }
     },
-    "schema_sha256": "95539e9eb4a81424aab3708670212ab47d43bdfa0ac00737a87a70720f8ab0d1",
+    "schema_sha256": "2c78be4c88da92cee0db57228e209c824475491df41582427eb5aef7bd353643",
     "rust_binary": "engines/rust/target/debug/anga-rust",
     "locks": {
       "engines/rust/Cargo.lock": "ef4e812bb3fa4dbd3380748fa9ef706ca143ad53ecc16167f4967a19ba49b8c4",
@@ -34,6 +34,7 @@
     "scenarios": {
       "escrow-relay.json": "35a31525f3c88df9280aed338874e6a433028b1b457ae396fe3a6f46c7f32132",
       "evening-school.json": "cac05051c9ab27fae45ca50f3d4b69c86a3ff96fc37cb3e6e03b31c8007f8db8",
+      "footbridge.json": "eefdfb35c5ffac6bb1de68ef02354ef7765aa7bf43555752cff5eefbecab1013",
       "forgotten-debt.json": "c9b6ffaf9709384345a8cf8c1348915024cda2067d2395b979757e879550f497",
       "harbor-fever.json": "f3f11608a89657e961bf50f7198fccfba9966336f3f680752a03330ba4fa2d6f",
       "harbor-vote.json": "89bb352320410724887b25f2114c90e23fdc09500c06a1a597ffa6f37cb07459",
@@ -211,6 +212,90 @@
         "rust": {
           "final_digest": "ffee6339d843ed897a2a9585a58f49accaa0c927cba081bbfe21a0be2894f04b",
           "trajectory_sha256": "cce3b6e209d70cf535f96ab483e528bd43fd6a9dc08e1927810215d801117192"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "footbridge/closed",
+      "run_id": "exp-footbridge-closed",
+      "scenario": "footbridge",
+      "branch": "closed",
+      "ticks": 24,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "a00f104c511350c74d674767defbfa80918f86c8f7731e82d701c65f2797d0cd",
+          "trajectory_sha256": "46c97b71483de3eea686b9a248a542771a15bdbc3e504dcd904114ffa1f0f604"
+        },
+        "rust": {
+          "final_digest": "a00f104c511350c74d674767defbfa80918f86c8f7731e82d701c65f2797d0cd",
+          "trajectory_sha256": "46c97b71483de3eea686b9a248a542771a15bdbc3e504dcd904114ffa1f0f604"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "footbridge/closed/restart",
+      "run_id": "exp-footbridge-closed-restart",
+      "scenario": "footbridge",
+      "branch": "closed",
+      "ticks": 24,
+      "restart_at": 12,
+      "engines": {
+        "python": {
+          "final_digest": "a00f104c511350c74d674767defbfa80918f86c8f7731e82d701c65f2797d0cd",
+          "trajectory_sha256": "46c97b71483de3eea686b9a248a542771a15bdbc3e504dcd904114ffa1f0f604"
+        },
+        "rust": {
+          "final_digest": "a00f104c511350c74d674767defbfa80918f86c8f7731e82d701c65f2797d0cd",
+          "trajectory_sha256": "46c97b71483de3eea686b9a248a542771a15bdbc3e504dcd904114ffa1f0f604"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "footbridge/open",
+      "run_id": "exp-footbridge-open",
+      "scenario": "footbridge",
+      "branch": "open",
+      "ticks": 24,
+      "restart_at": null,
+      "engines": {
+        "python": {
+          "final_digest": "685079fae67f0b4d662c606a1f811e830358d4dedc73ea04328e1ca534e980ed",
+          "trajectory_sha256": "f2c0c365545cb347925b4ac448f8f49ad5d7215ff10d5bfc7a95e91ea540846a"
+        },
+        "rust": {
+          "final_digest": "685079fae67f0b4d662c606a1f811e830358d4dedc73ea04328e1ca534e980ed",
+          "trajectory_sha256": "f2c0c365545cb347925b4ac448f8f49ad5d7215ff10d5bfc7a95e91ea540846a"
+        }
+      },
+      "parity": true,
+      "first_divergent_tick": null,
+      "expected_match": true
+    },
+    {
+      "id": "footbridge/open/restart",
+      "run_id": "exp-footbridge-open-restart",
+      "scenario": "footbridge",
+      "branch": "open",
+      "ticks": 24,
+      "restart_at": 12,
+      "engines": {
+        "python": {
+          "final_digest": "685079fae67f0b4d662c606a1f811e830358d4dedc73ea04328e1ca534e980ed",
+          "trajectory_sha256": "f2c0c365545cb347925b4ac448f8f49ad5d7215ff10d5bfc7a95e91ea540846a"
+        },
+        "rust": {
+          "final_digest": "685079fae67f0b4d662c606a1f811e830358d4dedc73ea04328e1ca534e980ed",
+          "trajectory_sha256": "f2c0c365545cb347925b4ac448f8f49ad5d7215ff10d5bfc7a95e91ea540846a"
         }
       },
       "parity": true,
@@ -1160,6 +1245,14 @@
       "equal": true
     },
     {
+      "id": "footbridge/closed/restart",
+      "equal": true
+    },
+    {
+      "id": "footbridge/open/restart",
+      "equal": true
+    },
+    {
       "id": "forgotten-debt/receipt/restart",
       "equal": true
     },
@@ -1250,10 +1343,10 @@
   ],
   "uncovered": [],
   "summary": {
-    "runs": 52,
-    "parity": 52,
-    "expected": 52,
-    "restart_equivalent": 26,
+    "runs": 56,
+    "parity": 56,
+    "expected": 56,
+    "restart_equivalent": 28,
     "passed": true
   }
 }
