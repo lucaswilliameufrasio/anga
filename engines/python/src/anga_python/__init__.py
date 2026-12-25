@@ -21,7 +21,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from . import cognition_merge, missed_payments, paired, subsystem_runtime
+from . import cognition_merge, missed_payments, paired, stream_live, subsystem_runtime
 from . import world as world_model
 from .embedding import EMBEDDING_MODEL, embed, vector_literal
 
@@ -584,6 +584,9 @@ async def lifespan(app: FastAPI):
         os.environ["ANGA_DB_URL"], min_size=1, max_size=4
     ) as pool:
         app.state.pool = pool
+        hub = stream_live.StreamHub(os.environ["ANGA_DB_URL"])
+        hub.start()
+        app.state.stream_hub = hub
 
         async def lookup(state: ReplayState):
             return await replay(state.input.model_dump(), pool)
@@ -593,7 +596,10 @@ async def lifespan(app: FastAPI):
         builder.add_edge(START, "replay")
         builder.add_edge("replay", END)
         app.state.graph = builder.compile()
-        yield
+        try:
+            yield
+        finally:
+            await hub.stop()
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -4225,6 +4231,11 @@ async def query_stream(run_id: str, request: Request):
         return await stream_batch(conn, run_id, data.after_seq, data.limit)
 
 
+@app.get("/stream/subscribers")
+async def stream_subscribers(request: Request):
+    return request.app.state.stream_hub.stats()
+
+
 @app.websocket("/runs/{run_id}/stream/ws")
 async def stream_websocket(websocket: WebSocket, run_id: str):
     await websocket.accept()
@@ -4256,34 +4267,13 @@ async def stream_websocket(websocket: WebSocket, run_id: str):
                 separators=(",", ":"),
             )
         )
-        cursor = after_seq
-        while True:
+
+        async def read(cursor: int) -> dict[str, Any]:
             async with pool.connection() as conn:
-                packet = await stream_batch(conn, run_id, cursor, 100)
-            if packet["entries"]:
-                cursor = int(packet["next_seq"])
-                frame = {
-                    "version": 1,
-                    "run_id": run_id,
-                    "type": "entries",
-                    "after_seq": packet["after_seq"],
-                    "next_seq": packet["next_seq"],
-                    "has_more": packet["has_more"],
-                    "entries": packet["entries"],
-                }
-                await websocket.send_text(
-                    json.dumps(frame, ensure_ascii=False, separators=(",", ":"))
-                )
-                if packet["has_more"]:
-                    continue
-            try:
-                message = await asyncio.wait_for(websocket.receive(), timeout=0.1)
-            except TimeoutError:
-                continue
-            if message["type"] == "websocket.disconnect":
-                break
-            if message["type"] == "websocket.receive" and message.get("text") == "ping":
-                await websocket.send_text("pong")
+                return await stream_batch(conn, run_id, cursor, 100)
+
+        hub = websocket.app.state.stream_hub
+        await stream_live.follow(websocket, hub, run_id, after_seq, read)
     except WebSocketDisconnect:
         return
 
