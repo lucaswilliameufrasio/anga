@@ -22,6 +22,7 @@ import websockets
 from psycopg.types.json import Jsonb
 from websockets.exceptions import ConnectionClosed
 
+import model_budget_checks
 import paired_checks
 import population_checks
 import subsystem_checks
@@ -5661,6 +5662,7 @@ def main():
             model_snapshots = verify_model_all(instances, fake_model)
             profile_snapshots = verify_model_profile_all(instances, fake_model)
             auto_snapshots = verify_auto_reply_all(instances, fake_model)
+            budget_snapshots = model_budget_checks.verify_all(instances, fake_model)
             verify_ws_all(instances)
             paired_snapshots = paired_checks.verify_paired_all(instances)
             verify_init_db(commands)
@@ -5681,6 +5683,7 @@ def main():
             verify_model_after_restart(instances, model_snapshots)
             verify_model_profile_after_restart(instances, profile_snapshots, fake_model)
             verify_auto_reply_after_restart(instances, auto_snapshots, fake_model)
+            model_budget_checks.verify_after_restart(instances, budget_snapshots)
             paired_checks.verify_paired_after_restart(instances, paired_snapshots)
         else:
             while all(process.poll() is None for process in processes.values()):
