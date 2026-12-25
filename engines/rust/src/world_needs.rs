@@ -148,6 +148,7 @@ pub fn episodes(
         }
         let prior = *previous.get(agent.as_str()).ok_or(WorldError)?;
         for (need, threshold, since_key, feeling, verb) in needs {
+            // A missing key (flag added after the run started) counts as null.
             let since = match &prior[since_key] {
                 Value::Null => None,
                 value => Some(value.as_i64().ok_or(WorldError)?),

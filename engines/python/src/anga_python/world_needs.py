@@ -108,7 +108,8 @@ def episodes(
         prior = previous[agent]
         for need, threshold_key, since_key, feeling, verb in NEEDS:
             threshold = config["needs"][threshold_key]
-            since = prior[since_key]
+            # A missing key (flag added after the run started) counts as null.
+            since = prior.get(since_key)
             value = resident[need]
             need_id = f"need_{agent}_{need}_{tick}"
             if since is not None and value >= threshold:
