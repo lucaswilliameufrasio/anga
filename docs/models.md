@@ -374,10 +374,11 @@ while the used tokens are below the limit, so the last admitted call may end
 above it, and no call is admitted after that. A limit of `0` refuses every
 provider call.
 
-Each provider call opens its own PostgreSQL connection and, in one
-transaction, takes `pg_advisory_xact_lock(hashtextextended('anga.model_budget.'
-|| run_id, 0))`, checks the budgets, charges the attempt, calls the provider,
-charges the tokens and commits. Provider calls of one run are therefore
+Each provider call opens its own PostgreSQL connection and takes the session
+lock `pg_advisory_lock(hashtextextended('anga.model_budget.' || run_id, 0))`.
+Then, for each attempt, it checks the budgets, commits the charge for the
+attempt, calls the provider and commits the tokens. Closing the connection
+releases the lock, also when the client disconnects mid-call. Provider calls of one run are therefore
 serialized: concurrent requests cannot both spend the last call, and the
 spend survives a failed request or a rolled-back tick. `model_spend` has no
 foreign key on purpose: a tick holds the `runs` row lock while it calls the
@@ -516,8 +517,9 @@ engines.
 Limits: provider calls of one run are serialized while budgets are checked,
 so a slow provider delays other provider calls of the same run (not offline
 or replay calls). The token limit can be passed by the usage of the last
-admitted call. A process crash between charging and committing loses that
-attempt's charge.
+admitted call. When an engine stops, or a client leaves the Rust engine, while
+the provider is answering, the attempt stays charged but its tokens are not
+known, so they are not counted.
 
 Remaining work: model-generated mutations beyond dialogue replies,
 streaming/WebSocket delivery, semantic embedding providers, and a second

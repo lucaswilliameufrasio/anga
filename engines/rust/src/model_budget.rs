@@ -6,10 +6,11 @@
 //! `packages/fixtures/model-budget-validation.json`. Everything is integer.
 //!
 //! `call_with_budget` applies the one exhaustion rule before every provider
-//! attempt on a separate connection: it serializes the run's provider calls
-//! under a transaction advisory lock, charges each attempt (retries included)
-//! and the returned tokens, and commits even when the caller's transaction
-//! later rolls back. See docs/models.md.
+//! attempt on a separate autocommit connection: it serializes the run's
+//! provider calls under a session advisory lock (released when the connection
+//! closes, however that happens) and commits the charge for each attempt,
+//! retries included, before calling the provider. An abandoned request or a
+//! rolled-back tick stays charged. See docs/models.md.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::env;
@@ -25,8 +26,7 @@ use crate::unavailable;
 
 pub const POLICY_REVISION: &str = "respond-v1";
 pub const MAX_LIMIT: i64 = 9_007_199_254_740_991;
-const LOCK_SQL: &str =
-    "SELECT pg_advisory_xact_lock(hashtextextended('anga.model_budget.' || $1, 0))";
+const LOCK_SQL: &str = "SELECT pg_advisory_lock(hashtextextended('anga.model_budget.' || $1, 0))";
 
 pub fn exhausted_output() -> Value {
     json!({
@@ -453,15 +453,14 @@ pub async fn call_with_budget(
 ) -> Result<Outcome, StatusCode> {
     let url = env::var("ANGA_DB_URL").map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let mut conn = PgConnection::connect(&url).await.map_err(unavailable)?;
-    let mut tx = conn.begin().await.map_err(unavailable)?;
     sqlx::query(LOCK_SQL)
         .bind(run_id)
-        .execute(&mut *tx)
+        .execute(&mut conn)
         .await
         .map_err(unavailable)?;
     let mut outcome = Outcome::Failed;
     for index in 0..attempts {
-        let views = budget_views(&mut tx, run_id, agent_id)
+        let views = budget_views(&mut conn, run_id, agent_id)
             .await
             .map_err(unavailable)?;
         if is_exhausted(&views) {
@@ -477,7 +476,7 @@ pub async fn call_with_budget(
         .bind(agent_id)
         .bind(provider)
         .bind(model)
-        .execute(&mut *tx)
+        .execute(&mut conn)
         .await
         .map_err(unavailable)?;
         if let Some((text, (input_tokens, output_tokens))) =
@@ -492,7 +491,7 @@ pub async fn call_with_budget(
             .bind(agent_id)
             .bind(provider)
             .bind(model)
-            .execute(&mut *tx)
+            .execute(&mut conn)
             .await
             .map_err(unavailable)?;
             outcome = Outcome::Ok(text, (input_tokens, output_tokens));
@@ -502,7 +501,7 @@ pub async fn call_with_budget(
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
     }
-    tx.commit().await.map_err(unavailable)?;
+    conn.close().await.map_err(unavailable)?;
     Ok(outcome)
 }
 

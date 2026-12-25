@@ -7,10 +7,10 @@ Mirrored by ``engines/rust/src/model_budget.rs``; the pure helpers
 
 One rule decides whether a provider may be called (``is_exhausted``), and one
 function (``call_with_budget``) applies it before every provider attempt on a
-separate connection: it serializes the run's provider calls under a
-transaction advisory lock, charges each attempt (retries included) and the
-returned tokens, and commits even when the caller's transaction later rolls
-back. See docs/models.md, "Budgets, cost accounting and policy snapshots".
+separate autocommit connection: it serializes the run's provider calls under
+a session advisory lock (released when the connection closes, however that
+happens) and commits the charge for each attempt, retries included, before
+calling the provider. An abandoned request or a rolled-back tick stays charged. See docs/models.md, "Budgets, cost accounting and policy snapshots".
 """
 
 from __future__ import annotations
@@ -31,9 +31,7 @@ EXHAUSTED_OUTPUT = {
     "loan_belief": "unknown",
     "evidence_memory_ids": [],
 }
-LOCK_SQL = (
-    "SELECT pg_advisory_xact_lock(hashtextextended('anga.model_budget.' || %s, 0))"
-)
+LOCK_SQL = "SELECT pg_advisory_lock(hashtextextended('anga.model_budget.' || %s, 0))"
 OK = "ok"
 EXHAUSTED = "exhausted"
 FAILED = "failed"
@@ -278,8 +276,8 @@ async def call_with_budget(
     ``(OK, (text, usage))`` otherwise. Spend is committed in every case.
     """
     outcome: tuple[str, tuple[str, dict[str, int]] | None] = (FAILED, None)
-    conn = await psycopg.AsyncConnection.connect(db_url)
-    async with conn, conn.transaction():
+    conn = await psycopg.AsyncConnection.connect(db_url, autocommit=True)
+    async with conn:
         await conn.execute(LOCK_SQL, (run_id,))
         key = (run_id, agent_id, provider, model)
         for index in range(attempts):

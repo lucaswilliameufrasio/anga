@@ -74,6 +74,8 @@ class FakeModelServer:
                 messages = body.get("messages", [])
                 with outer.lock:
                     outer.requests.append({"model": model, "messages": messages})
+                if model == "slow-model":
+                    time.sleep(1)
                 if model == "retry-model":
                     with outer.lock:
                         fail = outer.retry_fail_remaining > 0

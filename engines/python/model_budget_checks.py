@@ -335,6 +335,26 @@ def verify_retries(url, fake_model):
     return {"first": first, "second": second}
 
 
+def verify_abandoned(url, fake_model):
+    """A client that leaves mid-call has still spent the attempt."""
+    create(url, "mb-gone", 10)
+    budget(url, "mb-gone", call_limit=1)
+    before = fake_model.count("slow-model")
+    body = json.dumps(respond_payload("mb-gone", model="slow-model")).encode()
+    path = "/runs/mb-gone/agents/carlos/respond"
+    request = Request(url + path, data=body, headers=HEADERS)
+    try:
+        build_opener(ProxyHandler({})).open(request, timeout=0.5).close()
+    except TimeoutError:
+        pass
+    else:
+        raise AssertionError("slow provider answered before the client left")
+    respond(url, "mb-gone", 429, model="slow-model")
+    require(fake_model.count("slow-model") - before == 1, "abandoned call was free")
+    # Python finishes the abandoned call and counts tokens; Rust drops it.
+    return accounting(url, "mb-gone")["budget"]["calls_used"]
+
+
 def concurrent(url, run_id, count):
     with ThreadPoolExecutor(max_workers=count) as pool:
         statuses = list(
@@ -642,6 +662,7 @@ def verify_all(instances, fake_model):
             "errors": verify_limits_and_errors(url),
             "respond": verify_respond_budget(url, fake_model),
             "retries": verify_retries(url, fake_model),
+            "abandoned": verify_abandoned(url, fake_model),
             "concurrency": verify_concurrency(url, fake_model),
             "tick": verify_tick_exhausted(url, fake_model),
             "policy": verify_policy_snapshots(url, fake_model),
