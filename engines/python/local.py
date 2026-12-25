@@ -25,6 +25,7 @@ from websockets.exceptions import ConnectionClosed
 import embedding_checks
 import paired_checks
 import population_checks
+import stream_checks
 import subsystem_checks
 from anga_python.schema import apply_schema
 from dist_checks import verify_init_db, verify_portable
@@ -5672,6 +5673,7 @@ def main():
             verify_init_db(commands)
             verify_portable(instances, commands, start, stack, http, free_port)
             population_checks.verify(commands, start, stack, free_port)
+            stream_checks.verify(commands, start, stop, stack, free_port)
             for engine, (command, db, port) in commands.items():
                 stop(processes[engine])
                 process, url = start(engine, command, db, port, stack, model_env)

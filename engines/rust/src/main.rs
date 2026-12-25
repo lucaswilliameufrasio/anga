@@ -5,6 +5,7 @@ mod missed_payments;
 mod paired;
 mod schema;
 mod society_effects;
+mod stream_live;
 #[macro_use]
 mod subsystem_runtime;
 mod subsystems;
@@ -13,11 +14,10 @@ mod world;
 use axum::{
     Json, Router,
     extract::{
-        DefaultBodyLimit, Path, Query, State,
-        ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
+        DefaultBodyLimit, Path, State,
+        ws::{CloseFrame, Message, WebSocket},
     },
     http::{HeaderMap, StatusCode},
-    response::Response,
     routing::{get, post},
 };
 use embedding::{EMBEDDING_MODEL, embed, vector_literal};
@@ -5766,109 +5766,6 @@ async fn close_ws(socket: &mut WebSocket, code: u16, reason: &'static str) {
         .await;
 }
 
-async fn stream_ws_connection(
-    mut socket: WebSocket,
-    db: PgPool,
-    run: String,
-    query: HashMap<String, String>,
-) {
-    let raw_after = query.get("after_seq").map_or("0", String::as_str);
-    let Ok(after_seq) = raw_after.parse::<i32>() else {
-        close_ws(&mut socket, 4400, "invalid after_seq").await;
-        return;
-    };
-    if after_seq < 0 {
-        close_ws(&mut socket, 4400, "invalid after_seq").await;
-        return;
-    }
-    let exists = {
-        let mut conn = match db.acquire().await {
-            Ok(connection) => connection,
-            Err(_) => {
-                close_ws(&mut socket, 1011, "database unavailable").await;
-                return;
-            }
-        };
-        match get_run_row(&mut conn, &run).await {
-            Ok(row) => row.is_some(),
-            Err(_) => {
-                close_ws(&mut socket, 1011, "database unavailable").await;
-                return;
-            }
-        }
-    };
-    if !exists {
-        close_ws(&mut socket, 4404, "run not found").await;
-        return;
-    }
-    if !send_ws_frame(
-        &mut socket,
-        &json!({
-            "version": 1,
-            "run_id": run,
-            "type": "ready",
-            "after_seq": after_seq,
-        }),
-    )
-    .await
-    {
-        return;
-    }
-    let mut cursor = after_seq;
-    loop {
-        let packet = match stream_batch(&db, &run, cursor, 100).await {
-            Ok(value) => value,
-            Err(_) => {
-                close_ws(&mut socket, 1011, "database unavailable").await;
-                return;
-            }
-        };
-        if packet["entries"]
-            .as_array()
-            .is_some_and(|entries| !entries.is_empty())
-        {
-            cursor = packet["next_seq"].as_i64().unwrap_or(i64::from(cursor)) as i32;
-            let frame = json!({
-                "version": 1,
-                "run_id": run,
-                "type": "entries",
-                "after_seq": packet["after_seq"],
-                "next_seq": packet["next_seq"],
-                "has_more": packet["has_more"],
-                "entries": packet["entries"],
-            });
-            if !send_ws_frame(&mut socket, &frame).await {
-                return;
-            }
-            if packet["has_more"].as_bool().unwrap_or(false) {
-                continue;
-            }
-        }
-        tokio::select! {
-            incoming = socket.recv() => {
-                match incoming {
-                    Some(Ok(Message::Close(_))) | None => return,
-                    Some(Err(_)) => return,
-                    Some(Ok(Message::Text(text))) if text.as_str() == "ping" => {
-                        let _ = socket.send(Message::Text("pong".into())).await;
-                    }
-                    _ => {}
-                }
-            }
-            _ = tokio::time::sleep(Duration::from_millis(100)) => {}
-        }
-    }
-}
-
-async fn stream_ws(
-    State(db): State<PgPool>,
-    Path(run): Path<String>,
-    Query(query): Query<HashMap<String, String>>,
-    ws: WebSocketUpgrade,
-) -> Response {
-    ws.on_upgrade(move |socket| stream_ws_connection(socket, db, run, query))
-}
-
 fn command_payload_matches(existing_kind: &str, payload: &Value, data: &CommandRequest) -> bool {
     if payload.get("source").and_then(Value::as_str) != Some("participant") {
         return false;
@@ -7986,6 +7883,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .max_connections(4)
         .connect(&env::var("ANGA_DB_URL")?)
         .await?;
+    let stream_hub = stream_live::StreamHub::new();
+    stream_hub.spawn_listener(env::var("ANGA_DB_URL")?);
     let app = Router::new()
         .route("/ready", get(ready))
         .route("/runs/{run}/decisions", post(decide))
@@ -8021,7 +7920,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/runs/{run}/checkpoints", post(create_current_checkpoint))
         .route("/runs/{run}/checkpoints/query", post(query_checkpoint))
         .route("/runs/{run}/stream", post(query_stream))
-        .route("/runs/{run}/stream/ws", get(stream_ws))
+        .route("/runs/{run}/stream/ws", get(stream_live::stream_ws))
+        .route("/stream/subscribers", get(stream_live::subscribers))
         .route("/runs/{run}/commands", post(run_command))
         .route("/runs/{run}/slots/claim", post(claim_slot))
         .route("/runs/{run}/slots/release", post(release_slot))
@@ -8040,6 +7940,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .route("/runs/{run}/models/usage", post(query_model_usage))
         .layer(DefaultBodyLimit::max(65536))
+        .layer(axum::Extension(stream_hub))
         .with_state(db);
     let port: u16 = env::var("ANGA_PORT")
         .unwrap_or_else(|_| "8102".into())
