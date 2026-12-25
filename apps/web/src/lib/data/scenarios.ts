@@ -82,6 +82,20 @@ export const SCENARIOS: Record<string, ScenarioSpec> = {
 			{ id: 'noemi', name: 'Noemi', roleKey: 'roleNoemi', avatar: '/avatars/noemi.svg' }
 		]
 	},
+	footbridge: {
+		id: 'footbridge',
+		nameKey: 'scenarioFootbridge',
+		spatial: false,
+		seed: 23,
+		lastTick: 24,
+		branches: ['open', 'closed'],
+		defaultBranch: 'open',
+		responderAgentId: 'caua',
+		agents: [
+			{ id: 'caua', name: 'Cauã', roleKey: 'roleCauaBuilder', avatar: '/avatars/caua.svg' },
+			{ id: 'bia', name: 'Bia', roleKey: 'roleBiaCook', avatar: '/avatars/bia.svg' }
+		]
+	},
 	'evening-school': {
 		id: 'evening-school',
 		nameKey: 'scenarioEveningSchool',
