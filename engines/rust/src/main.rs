@@ -2790,6 +2790,11 @@ fn scenario_root() -> PathBuf {
     PathBuf::from(env::var("ANGA_ROOT").unwrap_or_else(|_| ".".to_string()))
 }
 
+/// Population cap for new runs, unborn and absent residents included.
+fn max_residents() -> usize {
+    usize::try_from(env_i32("ANGA_MAX_RESIDENTS", 256, 1, 100_000)).unwrap_or(256)
+}
+
 fn load_scenario(name: &str) -> Result<Scenario, StatusCode> {
     if name.is_empty()
         || name.len() > 64
@@ -5231,6 +5236,9 @@ async fn create_run(
         }
         return Err(StatusCode::CONFLICT);
     }
+    if scenario.agents.len() > max_residents() {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
     for agent in &scenario.agents {
         if agent.balance < 0 {
             return Err(StatusCode::UNPROCESSABLE_ENTITY);
@@ -7071,7 +7079,7 @@ async fn run_benchmark(
 
 const MODEL_SYSTEM_TEXT: &str = "You are an Anga resident. Answer using only your own memories and beliefs. Return JSON with keys action, text, loan_belief, evidence_memory_ids. action is say or wait; loan_belief is unknown, open, overdue or paid; evidence_memory_ids must be IDs from the provided memories.";
 
-fn model_env_i32(name: &str, default: i32, minimum: i32, maximum: i32) -> i32 {
+fn env_i32(name: &str, default: i32, minimum: i32, maximum: i32) -> i32 {
     let value = env::var(name)
         .ok()
         .and_then(|raw| raw.parse::<i32>().ok())
@@ -7274,8 +7282,8 @@ async fn call_rig_provider(
     user_text: &str,
 ) -> Result<(String, (i64, i64)), StatusCode> {
     let timeout = model_timeout();
-    let retries = model_env_i32("ANGA_MODEL_MAX_RETRIES", 1, 0, 5);
-    let max_tokens = model_env_i32("ANGA_MODEL_MAX_OUTPUT_TOKENS", 512, 1, 4096);
+    let retries = env_i32("ANGA_MODEL_MAX_RETRIES", 1, 0, 5);
+    let max_tokens = env_i32("ANGA_MODEL_MAX_OUTPUT_TOKENS", 512, 1, 4096);
     let (base_url, api_key) = match provider {
         "openai-compatible" => {
             let base = env::var("ANGA_OPENAI_BASE_URL")

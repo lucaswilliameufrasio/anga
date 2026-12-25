@@ -39,6 +39,19 @@ digest-bound checkpoint at every tick. No LLM or paid inference is used.
   appends maintenance and checkpoint entries. Transfers conserve total
   balance and reject insufficient funds with `409`.
 
+### Population cap
+
+`POST /runs` returns `422` when the scenario declares more residents than
+`ANGA_MAX_RESIDENTS` (default 256, clamped to 1..100000; a value that is not a
+number falls back to the default). Residents declared with `"active": false`
+count, because births and arrivals only activate declared residents, so a run
+can never grow past its scenario. Set the same value on both engines.
+
+The cap applies to new runs only: existing runs keep advancing, forking and
+answering a repeated create after it is lowered. Offline `import` does not
+check it. The default comes from the
+[population measurements](society-family.md#population-cost).
+
 ## Deterministic policy (`forgotten-debt` v1)
 
 Event visibility is `visible_to`; events and memories use stable IDs of the

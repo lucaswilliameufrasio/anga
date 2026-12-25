@@ -1935,6 +1935,11 @@ def scenario_root() -> Path:
     return Path(os.environ.get("ANGA_ROOT", "."))
 
 
+def max_residents() -> int:
+    """Population cap for new runs, unborn and absent residents included."""
+    return env_int("ANGA_MAX_RESIDENTS", 256, 1, 100_000)
+
+
 SCENARIO_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 
 
@@ -3898,6 +3903,8 @@ async def create_run(request: Request):
             ):
                 return run_view(existing, await get_run_agents(conn, data.run_id))
             raise HTTPException(409)
+        if len(scenario["agents"]) > max_residents():
+            raise HTTPException(422)
         for agent in scenario["agents"]:
             balance = int(agent["balance"])
             if balance < 0:
@@ -5223,7 +5230,7 @@ MODEL_SYSTEM_TEXT = (
 )
 
 
-def model_env_int(name: str, default: int, minimum: int, maximum: int) -> int:
+def env_int(name: str, default: int, minimum: int, maximum: int) -> int:
     try:
         value = int(os.environ.get(name, str(default)))
     except ValueError:
@@ -5401,8 +5408,8 @@ async def call_langchain_provider(
     user_text: str,
 ) -> tuple[str, dict[str, int]]:
     timeout = model_timeout()
-    retries = model_env_int("ANGA_MODEL_MAX_RETRIES", 1, 0, 5)
-    max_tokens = model_env_int("ANGA_MODEL_MAX_OUTPUT_TOKENS", 512, 1, 4096)
+    retries = env_int("ANGA_MODEL_MAX_RETRIES", 1, 0, 5)
+    max_tokens = env_int("ANGA_MODEL_MAX_OUTPUT_TOKENS", 512, 1, 4096)
     if provider == "openai-compatible":
         base_url = os.environ.get("ANGA_OPENAI_BASE_URL", "https://api.openai.com/v1")
         api_key = os.environ.get("ANGA_OPENAI_API_KEY", "unused") or "unused"

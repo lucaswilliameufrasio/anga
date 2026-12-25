@@ -23,6 +23,7 @@ from psycopg.types.json import Jsonb
 from websockets.exceptions import ConnectionClosed
 
 import paired_checks
+import population_checks
 import subsystem_checks
 from anga_python.schema import apply_schema
 from dist_checks import verify_init_db, verify_portable
@@ -5664,6 +5665,7 @@ def main():
             paired_snapshots = paired_checks.verify_paired_all(instances)
             verify_init_db(commands)
             verify_portable(instances, commands, start, stack, http, free_port)
+            population_checks.verify(commands, start, stack, free_port)
             for engine, (command, db, port) in commands.items():
                 stop(processes[engine])
                 process, url = start(engine, command, db, port, stack, model_env)

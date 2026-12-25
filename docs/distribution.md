@@ -56,6 +56,8 @@ make dist-down      # stop (volumes kept)
   and the engine entrypoint builds `ANGA_DB_URL` from the same Docker secret,
   so the password never appears in the Compose environment. Override the
   path with `ANGA_DB_PASSWORD_FILE`.
+- **Population:** `ANGA_MAX_RESIDENTS` (default 256) reaches both engines; see
+  [runtime.md](runtime.md#population-cap).
 - **Images:** engines run as UID 10001, web as `node` (UID 1000), all with
   `read_only`, `cap_drop: ALL` and `no-new-privileges`; the stores use the
   upstream image, whose entrypoint drops to the `postgres` user.

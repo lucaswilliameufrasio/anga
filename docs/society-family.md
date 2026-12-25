@@ -162,7 +162,7 @@ rollbacks on a second birth and a second death (409, run stays at the
 previous tick); Python/Rust parity; the paired runner; and restart
 persistence.
 
-## Population cost (evidence for a future limit)
+## Population cost
 
 Measured with `scripts/family_population.py --sizes 16,64,256,1024 --ticks
 16 --rust-binary engines/rust/target/release/anga-rust` on 2026-12-24.
@@ -201,10 +201,10 @@ Readings:
   proven one. Sampling `pg_stat_activity` in one of those runs rarely caught
   an active statement and never a long one, which points to engine work and
   many short round trips rather than one slow query. No CPU profile exists.
-- Suggested starting point for a future cap: about 256 residents per run
-  for interactive Lab use, and no more than a few dozen births or deaths in
-  one tick. This was not enforced here; the config caps above are only
-  structural bounds.
+- These numbers set the default population cap of 256 residents per run (see
+  [runtime.md](runtime.md#population-cap)); this script raises it for its own
+  engines. Births and deaths per tick are not capped: keep them to a few dozen
+  for interactive use.
 
 ## Decisions
 

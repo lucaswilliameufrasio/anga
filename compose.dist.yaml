@@ -59,6 +59,7 @@ services:
       dockerfile: deploy/docker/python.Dockerfile
     environment:
       ANGA_DB_HOST: python-db
+      ANGA_MAX_RESIDENTS: ${ANGA_MAX_RESIDENTS:-256}
     depends_on:
       python-db:
         condition: service_healthy
@@ -70,6 +71,7 @@ services:
       dockerfile: deploy/docker/rust.Dockerfile
     environment:
       ANGA_DB_HOST: rust-db
+      ANGA_MAX_RESIDENTS: ${ANGA_MAX_RESIDENTS:-256}
     depends_on:
       rust-db:
         condition: service_healthy

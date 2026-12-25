@@ -715,6 +715,5 @@ participant-command or Phase 13–14 society/control tracks (including the
 slot-gating, market/rent, multi-event intervention and benchmark-runner
 limits), Phases 11–12 (world simulation and map), Phase 15 (paired runs) or
 Phase 16 (society subsystems). Follow-up work that is not started: world
-obstacles and pathfinding, needs feeding memory, an enforced population cap,
-semantic embeddings, model budgets and policy snapshots, and LISTEN/NOTIFY
-streaming. The roadmap is in [jandaia.md](jandaia.md).
+obstacles and pathfinding, needs feeding memory, semantic embeddings, model
+budgets and policy snapshots, and LISTEN/NOTIFY streaming. The roadmap is in [jandaia.md](jandaia.md).

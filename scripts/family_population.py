@@ -221,6 +221,7 @@ def main() -> int:
                     "ANGA_DB_URL": db,
                     "ANGA_PORT": str(port := local.free_port()),
                     "ANGA_ROOT": str(root),
+                    "ANGA_MAX_RESIDENTS": str(max(sizes) + 5),
                 },
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
