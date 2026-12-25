@@ -23,6 +23,18 @@ export const TILES = {
 	shore: tile(7)
 } as const;
 
+const riverTile = (index: number): Frame => ({ x: index * TILE, y: 80, w: TILE, h: TILE });
+
+/** River, footbridge and barrier pieces for world obstacles (row y=80). */
+export const RIVER = {
+	/** Transparent bank overlays, laid on water where that side is land. */
+	bank: { n: riverTile(0), s: riverTile(1), w: riverTile(2), e: riverTile(3) },
+	/** Footbridge decks by walking direction. */
+	bridge: { ew: riverTile(4), ns: riverTile(5) },
+	/** Transparent closed-crossing barrier overlay. */
+	barrier: riverTile(6)
+} as const;
+
 export const BUILDINGS: Record<string, Frame> = {
 	home: { x: 0, y: 16, w: 32, h: 32 },
 	market: { x: 32, y: 16, w: 32, h: 32 },
@@ -31,12 +43,17 @@ export const BUILDINGS: Record<string, Frame> = {
 	other: { x: 0, y: 48, w: 32, h: 32 }
 };
 
-/** Resident palettes in sheet order; unknown residents use the last one. */
-export const RESIDENT_ORDER = ['rosa', 'davi', 'noemi'];
+/** Resident palette column in the sheet; unknown residents use column 3. */
+export const RESIDENT_COLUMNS: Record<string, number> = {
+	rosa: 0,
+	davi: 1,
+	noemi: 2,
+	caua: 4,
+	bia: 5
+};
 
 export function residentFrames(agentId: string): [Frame, Frame] {
-	const known = RESIDENT_ORDER.indexOf(agentId);
-	const column = known >= 0 ? known : 3;
+	const column = RESIDENT_COLUMNS[agentId] ?? 3;
 	const x = 32 + column * TILE;
 	return [
 		{ x, y: 48, w: TILE, h: TILE },

@@ -2,14 +2,23 @@
 	import { onMount } from 'svelte';
 	import type { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
 	import {
+		alongPath,
+		bridgeCells,
 		cameraFor,
+		cellPixel,
+		cellRoute,
 		lerpPosition,
+		obstacleCells,
+		obstacleTiles,
+		pixelCell,
 		residentPixelPositions,
-		roadCells,
+		roadCellsAround,
+		type WorldObstacle,
 		type WorldSnapshot
 	} from '#lib/world/model';
 	import {
 		BUILDINGS,
+		RIVER,
 		SPRITE_SHEET,
 		TILE,
 		TILES,
@@ -25,6 +34,8 @@
 
 	interface Props {
 		world: WorldSnapshot | null;
+		/** Obstacles at tick 0: water; cells closed later are drawn as barriers. */
+		initialObstacles?: WorldObstacle[];
 		selectedId: string;
 		follow: boolean;
 		names: Record<string, string>;
@@ -34,8 +45,17 @@
 		onUnavailable?: () => void;
 	}
 
-	let { world, selectedId, follow, names, label, selectLabel, onSelect, onUnavailable }: Props =
-		$props();
+	let {
+		world,
+		initialObstacles,
+		selectedId,
+		follow,
+		names,
+		label,
+		selectLabel,
+		onSelect,
+		onUnavailable
+	}: Props = $props();
 
 	let host: HTMLDivElement;
 	let canvas: HTMLCanvasElement;
@@ -56,6 +76,8 @@
 		shade?: Graphics;
 		sprites: Map<string, Sprite>;
 		from: Map<string, { x: number; y: number }>;
+		/** Pixel polyline per resident around obstacles (only when the world has any). */
+		routes: Map<string, Array<{ x: number; y: number }>>;
 		shown: Map<string, { x: number; y: number }>;
 		target?: WorldSnapshot;
 		layoutKey: string;
@@ -66,6 +88,7 @@
 		frames: new Map(),
 		sprites: new Map(),
 		from: new Map(),
+		routes: new Map(),
 		shown: new Map(),
 		layoutKey: '',
 		started: 0,
@@ -92,7 +115,7 @@
 
 	/** Pixel centre of a world cell (the map has a one-tile water margin). */
 	function cellCentre(x: number, y: number) {
-		return { x: (x + 1) * TILE + TILE / 2, y: (y + 1) * TILE + TILE / 2 };
+		return cellPixel({ x, y }, TILE);
 	}
 
 	function targetPositions(next: WorldSnapshot) {
@@ -102,12 +125,27 @@
 	function buildStatic(next: WorldSnapshot) {
 		const { pixi, ground, buildings } = scene;
 		if (!pixi || !ground || !buildings) return;
-		const key = JSON.stringify([next.width, next.height, next.places]);
+		const initial = initialObstacles ?? next.obstacles;
+		const key = JSON.stringify([next.width, next.height, next.places, next.obstacles, initial]);
 		if (key === scene.layoutKey) return;
 		scene.layoutKey = key;
 		ground.removeChildren().forEach((child) => child.destroy());
 		buildings.removeChildren().forEach((child) => child.destroy());
-		const roads = roadCells(next.places);
+		// Roads follow the shortest paths around the tick-0 obstacles, so a
+		// closed footbridge still shows the road that used to cross it.
+		const roads = roadCellsAround(next.width, next.height, next.places, initial);
+		const blocked = obstacleTiles(next.obstacles, initial);
+		const bridges = bridgeCells(initial, next.width, next.height);
+		const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < next.width && y < next.height;
+		const addTile = (frame: Frame, column: number, row: number, label: string) => {
+			const tex = texture(frame);
+			if (!pixi || !tex) return;
+			const tile = new pixi.Sprite(tex);
+			tile.x = column * TILE;
+			tile.y = row * TILE;
+			tile.label = label;
+			ground.addChild(tile);
+		};
 		const docks = new Set(
 			next.places.filter((place) => place.kind === 'work').map((place) => `${place.x},${place.y}`)
 		);
@@ -118,6 +156,31 @@
 				const x = column - 1;
 				const y = row - 1;
 				const edge = column === 0 || row === 0 || column === columns - 1 || row === rows - 1;
+				const cell = `${x},${y}`;
+				const bridge = bridges.get(cell);
+				if (!edge && (bridge || blocked.has(cell))) {
+					if (bridge) {
+						addTile(RIVER.bridge[bridge], column, row, 'ground');
+					} else if (blocked.get(cell) === 'water') {
+						addTile(TILES.water[0], column, row, 'water');
+						// Banks on every side that is open land inside the map.
+						for (const [side, dx, dy] of [
+							['n', 0, -1],
+							['s', 0, 1],
+							['w', -1, 0],
+							['e', 1, 0]
+						] as const) {
+							const near = `${x + dx},${y + dy}`;
+							if (inside(x + dx, y + dy) && blocked.get(near) !== 'water' && !bridges.has(near)) {
+								addTile(RIVER.bank[side], column, row, 'ground');
+							}
+						}
+					} else {
+						addTile(roads.has(cell) ? TILES.path : TILES.grass, column, row, 'ground');
+					}
+					if (blocked.get(cell) === 'barrier') addTile(RIVER.barrier, column, row, 'ground');
+					continue;
+				}
 				let frame: Frame;
 				if (edge) {
 					frame =
@@ -156,6 +219,8 @@
 		const { pixi, people } = scene;
 		if (!pixi || !people) return;
 		const targets = targetPositions(next);
+		const blocked = obstacleCells(next.obstacles);
+		scene.routes.clear();
 		for (const resident of next.residents) {
 			let sprite = scene.sprites.get(resident.agent_id);
 			if (!sprite) {
@@ -166,8 +231,22 @@
 				people.addChild(sprite);
 				scene.sprites.set(resident.agent_id, sprite);
 			}
-			const shown = scene.shown.get(resident.agent_id);
-			scene.from.set(resident.agent_id, shown ?? targets.get(resident.agent_id)!);
+			const goal = targets.get(resident.agent_id)!;
+			const from = scene.shown.get(resident.agent_id) ?? goal;
+			scene.from.set(resident.agent_id, from);
+			// With obstacles a straight slide could cross the river: walk the
+			// engines' shortest path cell by cell instead.
+			if (blocked.size > 0) {
+				const start = pixelCell(from, TILE);
+				if (start.x !== resident.x || start.y !== resident.y) {
+					const cells = cellRoute(next.width, next.height, blocked, start, resident);
+					scene.routes.set(resident.agent_id, [
+						from,
+						...cells.slice(1, -1).map((cell) => cellPixel(cell, TILE)),
+						goal
+					]);
+				}
+			}
 		}
 		scene.target = next;
 		scene.started = performance.now();
@@ -199,7 +278,10 @@
 			const sprite = scene.sprites.get(resident.agent_id);
 			const goal = targets.get(resident.agent_id);
 			if (!sprite || !goal) continue;
-			const pos = lerpPosition(scene.from.get(resident.agent_id), goal, progress);
+			const route = scene.routes.get(resident.agent_id);
+			const pos = route
+				? alongPath(route, progress)
+				: lerpPosition(scene.from.get(resident.agent_id), goal, progress);
 			scene.shown.set(resident.agent_id, pos);
 			sprite.x = Math.round(pos.x);
 			sprite.y = Math.round(pos.y);
