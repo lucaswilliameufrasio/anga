@@ -4520,6 +4520,9 @@
 
 	.fork-modal {
 		width: min(440px, 100%);
+		/* The scenario catalog can outgrow short viewports: scroll, never clip. */
+		max-height: 100%;
+		overflow-y: auto;
 		padding: 20px;
 		display: flex;
 		flex-direction: column;
