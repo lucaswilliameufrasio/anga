@@ -795,7 +795,7 @@ async fn apply_effect(
                     return Err(StatusCode::CONFLICT);
                 }
             }
-            if crate::embed(text).is_none() {
+            if !crate::embedding_models::accepts_text(conn, run_id, text).await? {
                 return Err(broken());
             }
             crate::runtime_create_memory(
