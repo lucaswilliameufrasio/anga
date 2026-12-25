@@ -32,6 +32,13 @@ CASSETTE_SOURCES = {
     CASSETTE_TABLE: ("agent_model_profiles", "model_calls"),
     "embedding_cassettes": ("run_embedding_models",),
 }
+# Model policy and spend rows covered by the per-run `model_state_sha256`.
+MODEL_STATE_TABLES = (
+    "agent_model_profiles",
+    "run_model_budgets",
+    "agent_model_budgets",
+    "model_spend",
+)
 
 
 class PortableError(Exception):
@@ -124,6 +131,17 @@ def select_rows(conn, table: str, entry: dict[str, Any], where: sql.Composable, 
     return [row[0] for row in conn.execute(query, params).fetchall()]
 
 
+def model_state_digest(conn, tables: dict[str, dict[str, Any]], run_id: str) -> str:
+    """SHA-256 of a run's model policy, limits and spend rows as stored."""
+    where = sql.SQL("t.run_id = %s")
+    state = {
+        table: select_rows(conn, table, tables[table], where, (run_id,))
+        for table in MODEL_STATE_TABLES
+        if table in tables
+    }
+    return hashlib.sha256(canonical_bytes(state)).hexdigest()
+
+
 def run_tables(tables: dict[str, dict[str, Any]]) -> list[str]:
     return sorted(
         name for name, entry in tables.items() if "run_id" in entry["columns"]
@@ -205,6 +223,7 @@ def export_document(db_url: str, root: Path, requested: list[str] | None) -> dic
             digests[row["run_id"]] = {
                 "tick": row["current_tick"],
                 "state_digest": checkpoint[0] if checkpoint else None,
+                "model_state_sha256": model_state_digest(conn, tables, row["run_id"]),
             }
     document: dict[str, Any] = {
         "format": FORMAT,
@@ -293,6 +312,7 @@ def import_document(
                     (table, column),
                 )
         verify_stored_digests(conn, document)
+        verify_model_state(conn, tables, document)
     return {"version": 1, "run_ids": run_ids, "rows": imported}
 
 
@@ -325,6 +345,18 @@ def verify_stored_digests(conn, document):
         if (row[0] if row else None) != expected["state_digest"]:
             raise PortableError(
                 "digest_mismatch", f"imported digest differs for {run_id}"
+            )
+
+
+def verify_model_state(conn, tables, document):
+    """Files exported before model budgets carry no digest and are accepted."""
+    for run_id, expected in document["digests"].items():
+        if "model_state_sha256" not in expected:
+            continue
+        if model_state_digest(conn, tables, run_id) != expected["model_state_sha256"]:
+            raise PortableError(
+                "digest_mismatch",
+                f"imported model policy or spend differs for {run_id}",
             )
 
 

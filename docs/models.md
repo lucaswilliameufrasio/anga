@@ -1,8 +1,8 @@
-# Model providers, structured responses, cassettes, profiles and automatic replies · Phases 7–9 implemented
+# Model providers, structured responses, cassettes, profiles, automatic replies and budgets · Phases 7–9 implemented
 
 This layer adds a provider abstraction with a deterministic offline policy, two
 live OpenAI-compatible transports implemented through the project's comparison
-stacks, structured response validation, budgets/retries, durable record/replay
+stacks, structured response validation, retries, call/token budgets, durable record/replay
 cassettes, persisted per-agent model profiles, a model-call usage audit and
 automatic tick-time replies written into world-visible dialogue memories. It
 does not require a paid provider in local tests.
@@ -338,10 +338,191 @@ rollback of a failed `broken-model` tick (502, state remains tick 9) followed by
 successful retry, canonical Python/Rust parity, and persistence of profiles,
 usage, checkpoints and cassette auto-replay across engine restarts.
 
-Remaining work: policy snapshots for arbitrary fork/policy changes beyond
-model profiles, model-generated mutations beyond dialogue replies, fork
-copying of `model_calls` telemetry, per-profile budgets/cost accounting,
-streaming/WebSocket delivery and UI surfaces.
+## Budgets, cost accounting and policy snapshots
+
+`database/model_budget.sql` adds three tables. The pure rules live in
+`engines/python/src/anga_python/model_budget.py` and
+`engines/rust/src/model_budget.rs` and are checked by both engines against
+`packages/fixtures/model-budget-validation.json`.
+
+| Relation | Key | Data |
+|---|---|---|
+| run_model_budgets | `run_id` | nullable `call_limit`, `token_limit` (bigint ≥ 0, at least one set) |
+| agent_model_budgets | `(run_id, agent_id)` | same limits; references `agent_model_profiles`, so a limit belongs to a profile |
+| model_spend | `(run_id, agent_id, provider, model)` | `calls` (provider attempts, retries included), `input_tokens`, `output_tokens` |
+
+### What counts
+
+Only a provider attempt counts: `openai-compatible` or `ollama` in `live` or
+`record` mode, through `/respond`, `/reply` or an automatic tick reply.
+`local-policy-v1` (any mode) and cassette `replay` never read or consume a
+budget and keep working when a budget is exhausted. Every attempt adds one
+call, including failed attempts and retries (`ANGA_MODEL_MAX_RETRIES`); a
+successful attempt adds its input and output tokens. Spend is recorded for
+every provider attempt, with or without limits, so a limit set later counts
+earlier calls.
+
+### One rule, before every attempt
+
+A budget view is `call_limit`, `token_limit`, `calls_used`, `tokens_used`
+(input + output), `calls_remaining`, `tokens_remaining` (null without a limit)
+and `exhausted`. A budget is exhausted when `calls_used >= call_limit` or
+`tokens_used >= token_limit`. Before each attempt the engine checks the run
+budget and the agent's profile budget (if any); if either is exhausted the
+provider is not called. The token limit is admission-based: a call is admitted
+while the used tokens are below the limit, so the last admitted call may end
+above it, and no call is admitted after that. A limit of `0` refuses every
+provider call.
+
+Each provider call opens its own PostgreSQL connection and takes the session
+lock `pg_advisory_lock(hashtextextended('anga.model_budget.' || run_id, 0))`.
+Then, for each attempt, it checks the budgets, commits the charge for the
+attempt, calls the provider and commits the tokens. Closing the connection
+releases the lock, also when the client disconnects mid-call. Provider calls
+of one run are therefore serialized: concurrent requests cannot both spend
+the last call, and the spend survives a failed request or a rolled-back tick. `model_spend` has no
+foreign key on purpose: a tick holds the `runs` row lock while it calls the
+provider, and a key-share lock taken from the spend connection would wait on
+it forever.
+
+### What an exhausted budget does
+
+- `/respond` and `/reply`: `429` with no body. No provider call, no cassette
+  write, no `model_calls` row.
+- Automatic tick reply: the tick completes. The `dialogue` event is written
+  with the profile's provider/model/mode/cassette, the request digest,
+  `action: "wait"`, empty `text`, `loan_belief: "unknown"`, no evidence,
+  `from_cassette: false`, zero `usage` and an extra `budget_exhausted: true`
+  field (present only in this case, so older dialogue payloads keep their
+  bytes). No memories are written, as for any `wait`.
+- If the budget runs out between a failed attempt and its retry, the request
+  fails with `502` as before (the provider was called and failed). A tick that
+  failed this way rolls back; the next advance finds the budget exhausted and
+  completes with the `budget_exhausted` dialogue. With a budget, a broken
+  provider can therefore stop a run only for a bounded number of attempts.
+
+### Endpoints
+
+`POST /runs/{run_id}/models/budget` with
+`{version, run_id, agent_id?, call_limit?, token_limit?}` sets the run budget
+(`agent_id` null or absent) or the budget of the agent's model profile; both
+limits null clears it. Limits are integers `0..9007199254740991`. It returns
+`{version, run_id, agent_id, call_limit, token_limit}`. Missing run or agent
+`404`, an agent without a model profile `409`, invalid body `422`, path/body
+mismatch `409`. Limits enter checkpoints like profiles: at the next processed
+tick or `POST /runs/{run_id}/checkpoints`.
+
+`POST /runs/{run_id}/models/accounting` with `{version, run_id, prices?}`
+returns provider usage and the active policy:
+
+```json
+{
+  "version": 1, "run_id": "mb-respond", "tick": 10, "revision": "respond-v1",
+  "budget": {"call_limit": 2, "token_limit": null, "calls_used": 2, "tokens_used": 30,
+             "calls_remaining": 0, "tokens_remaining": null, "exhausted": true},
+  "agents": [{"agent_id": "carlos",
+              "profile": {"provider": "openai-compatible", "model": "fake-model",
+                          "mode": "live", "cassette_id": null, "updated_tick": 10},
+              "budget": {"call_limit": null, "...": "..."},
+              "calls": 2, "input_tokens": 20, "output_tokens": 10, "cost_micros": 9}],
+  "usage": [{"agent_id": "carlos", "provider": "openai-compatible", "model": "fake-model",
+             "calls": 2, "input_tokens": 20, "output_tokens": 10, "cost_micros": 9}],
+  "models": [{"provider": "openai-compatible", "model": "fake-model",
+              "calls": 2, "input_tokens": 20, "output_tokens": 10, "cost_micros": 9}],
+  "total": {"calls": 2, "input_tokens": 20, "output_tokens": 10, "cost_micros": 9}
+}
+```
+
+`agents` lists every resident (profile null means the offline default and no
+automatic replies). Usage comes from `model_spend`; `/models/usage` still
+reports `model_calls` (successful responses, replays included).
+
+Prices are optional and always supplied by the caller; the engines know no
+provider price. Each entry is `{provider, model, input_micros_per_million,
+output_micros_per_million}` (integers `0..9007199254740991`, at most 100,
+unique per provider/model, otherwise `422`). A usage row costs
+`floor((input_tokens × input_price + output_tokens × output_price) / 1000000)`
+micro-units, saturated at `9223372036854775807`. Without a price for its
+provider/model a row's `cost_micros` is null; a group total is null when any
+of its rows is null, otherwise the sum of its rows.
+
+### Policy snapshots
+
+The policy that decides a reply is the agent's model profile (provider,
+model, mode, cassette), the prompt/schema revision and the limits. The
+revision is `respond-v1`: the system message and response schema above. It is
+the only revision; requests cannot choose it.
+
+- Checkpoints already carry `model_profiles`. A run with a run or agent limit
+  also gets `model_policy`:
+  `{revision, run_limits: {call_limit, token_limit} | null, agent_limits:
+  [{agent_id, call_limit, token_limit}]}` (sorted by agent). Runs that never
+  set a limit have no `model_policy` key, so their snapshots and digests are
+  unchanged; clearing every limit removes the key again.
+- Fork restores `model_profiles` and `model_policy` from the checkpoint at the
+  fork tick, so the fork runs the policy active at that tick, not the
+  parent's later changes.
+- Fork may switch policy explicitly with an optional `policy`:
+  `{profiles: [{agent_id, provider, model, mode, cassette_id?}],
+  budgets: [{agent_id?, call_limit?, token_limit?}]}`. Profiles are replaced
+  with `updated_tick` = fork tick; budgets follow the budget endpoint rules
+  (null `agent_id` is the run, both limits null clears). The switch is applied
+  to the fork's snapshot, so the fork's checkpoint and stream checkpoint entry
+  at the fork tick are rewritten with the new digest; the parent is not
+  touched. Validation: unknown fields, bad IDs or limits, duplicate agents or
+  scopes and invalid provider/mode/cassette combinations `422`; unknown
+  resident `404`; a budget for a resident without a profile after the switch
+  `409`. A retry with the same `policy` returns the existing fork; a retry
+  with another policy returns `409`. A retry without `policy` keeps the
+  earlier behaviour.
+- Spend (`model_spend`) and `model_calls` are not copied to forks. They record
+  provider calls that one run really made: copying them would count the same
+  paid call twice when spend is summed across runs. A fork therefore starts
+  with zero spend against the limits it inherits.
+
+### Export and import
+
+Portable exports carry the new tables (they have `run_id`). Each run in
+`digests` also gets `model_state_sha256`: SHA-256 of the canonical JSON of the
+run's `agent_model_profiles`, `run_model_budgets`, `agent_model_budgets` and
+`model_spend` rows. Import recomputes it from the inserted rows and refuses a
+mismatch with `digest_mismatch`, even when the file's payload hash was
+recomputed. Files without the field (exports made before budgets) are
+accepted unchanged; no existing table changed its columns.
+
+### Lab
+
+The Lab shows a "Modelos"/"Models" panel for evaluators (and local mode):
+run budget, total usage, per-resident policy, usage and remaining budget, and
+a form to set or clear run and resident limits. Participants are redirected
+away from `/lab`, the web proxy denies them every `/models/*` path, and
+`model_policy` is removed from their checkpoint snapshots.
+
+### Verification and limits (budgets)
+
+`engines/python/model_budget_checks.py` runs against both engines with the
+in-process fake provider only and compares results across engines: endpoint
+errors, offline and replay calls that ignore an exhausted budget, `429` on
+`/respond` and `/reply`, prices and null costs, a retry charged even when it
+fails, concurrent bursts (8 requests against 3 calls; 6 requests against 20
+tokens at 15 per call; 4 requests against an agent limit of 1) that never
+exceed the limit or call the fake provider more often, an exhausted automatic
+reply that completes the tick, a broken provider resolved by its budget,
+checkpoints holding the policy active at each tick, plain and policy-switching
+forks with untouched parents and cassette replay, export/import of the new
+state (current file, pre-budget file, edited spend refused) and persistence
+across restarts. `apps/web/e2e/models.spec.ts` covers the Lab panel on both
+engines.
+
+Limits: provider calls of one run are serialized while budgets are checked,
+so a slow provider delays other provider calls of the same run (not offline
+or replay calls). The token limit can be passed by the usage of the last
+admitted call. When an engine stops, or a client leaves the Rust engine, while
+the provider is answering, the attempt stays charged but its tokens are not
+known, so they are not counted.
+
+Remaining work: model-generated mutations beyond dialogue replies, budgets for
+embedding calls, and a second prompt/schema revision.
 
 ## Embedding models
 
@@ -350,4 +531,5 @@ Semantic embedding models reuse this layer's provider environment
 `live`/`record`/`replay` vocabulary, but are chosen per run (`POST /runs`
 `embedding`) rather than per agent, store quantized vectors in their own
 `embedding_cassettes` keyed by a content digest, and are not counted in
-`model_calls`. See [embeddings.md](embeddings.md).
+`model_calls` or `model_spend`: **budgets cap chat calls only**, so a semantic run
+still calls its embedding provider after a chat budget is exhausted. See [embeddings.md](embeddings.md).

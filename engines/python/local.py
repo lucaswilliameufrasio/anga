@@ -23,6 +23,7 @@ from psycopg.types.json import Jsonb
 from websockets.exceptions import ConnectionClosed
 
 import embedding_checks
+import model_budget_checks
 import paired_checks
 import population_checks
 import stream_checks
@@ -79,6 +80,8 @@ class FakeModelServer:
                 messages = body.get("messages", [])
                 with outer.lock:
                     outer.requests.append({"model": model, "messages": messages})
+                if model == "slow-model":
+                    time.sleep(1)
                 if model == "retry-model":
                     with outer.lock:
                         fail = outer.retry_fail_remaining > 0
@@ -5668,6 +5671,7 @@ def main():
             profile_snapshots = verify_model_profile_all(instances, fake_model)
             auto_snapshots = verify_auto_reply_all(instances, fake_model)
             embedding_snapshots = embedding_checks.verify_all(instances, fake_model)
+            budget_snapshots = model_budget_checks.verify_all(instances, fake_model)
             verify_ws_all(instances)
             paired_snapshots = paired_checks.verify_paired_all(instances)
             verify_init_db(commands)
@@ -5692,6 +5696,7 @@ def main():
             embedding_checks.verify_after_restart(
                 instances, fake_model, embedding_snapshots
             )
+            model_budget_checks.verify_after_restart(instances, budget_snapshots)
             paired_checks.verify_paired_after_restart(instances, paired_snapshots)
         else:
             while all(process.poll() is None for process in processes.values()):
