@@ -98,6 +98,50 @@
       }
     },
     {
+      "id": "footbridge/closed",
+      "scenario": "footbridge",
+      "branch": "closed",
+      "ticks": 24,
+      "restart_at": null,
+      "expected": {
+        "final_digest": "a00f104c511350c74d674767defbfa80918f86c8f7731e82d701c65f2797d0cd",
+        "trajectory_sha256": "46c97b71483de3eea686b9a248a542771a15bdbc3e504dcd904114ffa1f0f604"
+      }
+    },
+    {
+      "id": "footbridge/closed/restart",
+      "scenario": "footbridge",
+      "branch": "closed",
+      "ticks": 24,
+      "restart_at": 12,
+      "expected": {
+        "final_digest": "a00f104c511350c74d674767defbfa80918f86c8f7731e82d701c65f2797d0cd",
+        "trajectory_sha256": "46c97b71483de3eea686b9a248a542771a15bdbc3e504dcd904114ffa1f0f604"
+      }
+    },
+    {
+      "id": "footbridge/open",
+      "scenario": "footbridge",
+      "branch": "open",
+      "ticks": 24,
+      "restart_at": null,
+      "expected": {
+        "final_digest": "685079fae67f0b4d662c606a1f811e830358d4dedc73ea04328e1ca534e980ed",
+        "trajectory_sha256": "f2c0c365545cb347925b4ac448f8f49ad5d7215ff10d5bfc7a95e91ea540846a"
+      }
+    },
+    {
+      "id": "footbridge/open/restart",
+      "scenario": "footbridge",
+      "branch": "open",
+      "ticks": 24,
+      "restart_at": 12,
+      "expected": {
+        "final_digest": "685079fae67f0b4d662c606a1f811e830358d4dedc73ea04328e1ca534e980ed",
+        "trajectory_sha256": "f2c0c365545cb347925b4ac448f8f49ad5d7215ff10d5bfc7a95e91ea540846a"
+      }
+    },
+    {
       "id": "forgotten-debt/receipt",
       "scenario": "forgotten-debt",
       "branch": "receipt",

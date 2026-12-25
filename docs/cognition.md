@@ -195,5 +195,6 @@ rejected, and belief/relationship/reflection state survives engine restarts.
 Python and Rust responses are compared canonically. Not yet implemented:
 LLM-generated dialogue and reflection text, personality traits, emotions,
 friendships beyond directed trust intervals, rivalry/romance, and automatic
-event-to-belief/trust policy inference. Semantic embedding providers are also
-still future work; the local deterministic embedder remains `local-hash-v1`.
+event-to-belief/trust policy inference. The default embedder is the local
+deterministic `local-hash-v1`; semantic models are optional
+([embeddings.md](embeddings.md)).

@@ -478,5 +478,5 @@ state/query endpoints rather than expanded individually inside stream event
 payloads; the world is a tile grid with straight X-then-Y movement unless it
 declares obstacles (then shortest paths), two needs and scripted/scheduled
 goals; only worlds with `need_memories` turn need episodes into perceptions
-and memories, and no derived world event feeds dialogue directly; and semantic
-embeddings and LLM dialogue/policies remain future work.
+and memories, and no derived world event feeds dialogue directly; and a
+model can only write replies ([models.md](models.md)), not policies.

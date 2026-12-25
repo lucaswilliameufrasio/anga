@@ -708,12 +708,29 @@ state digests on Python and Rust (`9895224d…`).
 - **Town Year**: all eight panels at once, checked for horizontal overflow at
   1440, 768 and 390 px.
 
+### Slice 16 — footbridge world and model budgets (2026-12-25)
+
+- **`/world`**: a scenario switch (Quay Days stays the default). Footbridge
+  draws the river, the bridge and its barrier from script-generated sprites,
+  walks residents along the shortest path and shows hunger memories with their
+  evidence and emotion in the inspector.
+- **Lab**: a budget panel with calls and tokens used and limits per run and
+  per resident. The new-run dialog scrolls when the catalog is taller than the window.
+
 ## Remaining work
 
-No open work from the design-system, hardening, scenario/fork, auth,
-participant-command or Phase 13–14 society/control tracks (including the
-slot-gating, market/rent, multi-event intervention and benchmark-runner
-limits), Phases 11–12 (world simulation and map), Phase 15 (paired runs) or
-Phase 16 (society subsystems). Follow-up work that is not started: world
-obstacles and pathfinding, needs feeding memory, semantic embeddings, model
-budgets and policy snapshots, and LISTEN/NOTIFY streaming. The roadmap is in [jandaia.md](jandaia.md).
+Every roadmap phase and the follow-ups from 2026-12-24 (world obstacles and
+paths, needs feeding memory, semantic embeddings, model budgets and policy
+snapshots, notification-driven streams) have a local baseline. Known limits:
+
+- **World**: a closed cell cannot reopen and residents do not block each
+  other. See [world-paths.md](world-paths.md).
+- **Embeddings**: no real model has been measured, only a local fake. See
+  [embeddings.md](embeddings.md).
+- **Budgets**: they cap chat calls, not embedding calls. Estimated cost is in
+  the API only; the Lab has no field for prices. See [models.md](models.md).
+- **Models**: replies are the only thing a model can generate.
+- **Platforms**: only linux-x86_64 is tested. See
+  [distribution.md](distribution.md).
+
+The roadmap is in [jandaia.md](jandaia.md).

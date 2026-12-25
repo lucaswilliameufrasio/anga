@@ -131,7 +131,7 @@ jq '.request' packages/contracts/example.json | curl -sS --json @- http://127.0.
   PostgreSQL 19 + pgvector store; the schema lives in `database/` and both
   engines initialize it with `init-db`.
 - **Scenarios:** JSON files in `packages/scenarios/` (such as Forgotten
-  Debt, Harbor Works, Quay Days and Town Year). Ticks run atomically, write a
+  Debt, Harbor Works, Quay Days, Footbridge and Town Year). Ticks run atomically, write a
   checkpoint with a canonical SHA-256 digest and append to an ordered stream.
 - **Web:** `apps/web` is SvelteKit + TypeScript + PixiJS with the "Costa
   clara" design ([docs/design-system.md](docs/design-system.md)). Its Node
@@ -143,9 +143,13 @@ jq '.request' packages/contracts/example.json | curl -sS --json @- http://127.0.
   (quay map with needs, movement and ending comparison), `/lab` (Python ×
   Rust timelines, runs, stream, forks and interventions).
 
-The embedder is a dependency-free lexical baseline for offline parity, not a
-semantic model. No provider keys or paid inference are used by the checks;
-model tests use a local fake OpenAI-compatible server.
+The default embedder is a dependency-free lexical baseline for offline
+parity, not a semantic model. A run can choose a semantic model from an
+OpenAI-compatible or Ollama server instead
+([docs/embeddings.md](docs/embeddings.md)), and chat calls can be capped per
+run and per resident ([docs/models.md](docs/models.md)). No provider keys or
+paid inference are used by the checks: both features are tested only against a
+local fake server, so retrieval quality with a real model is unmeasured.
 
 ## Delivery history
 
@@ -161,14 +165,15 @@ model tests use a local fake OpenAI-compatible server.
 | 15 | Retry-safe advance, human/model/policy ownership per resident, the paired Python × Rust view and per-tick timings ([docs/paired-runs.md](docs/paired-runs.md)) |
 | 16 | Eight optional society subsystems, each with a disabled control and shown in a small scenario: education, residency, family, health, disasters, elections and laws, reputation, and culture; the Town Year scenario runs all of them together ([docs/subsystems.md](docs/subsystems.md)) |
 | 17–18 | Reproducible experiments, idempotent schema initialization, portable export/import, Compose distribution with backup/restore, native Rust tarball, desktop feasibility study |
+| Follow-ups | World obstacles, shortest paths and memories of hunger and tiredness ([docs/world-paths.md](docs/world-paths.md)); optional semantic embeddings; model budgets, cost accounting and policy snapshots; stream delivery by PostgreSQL notifications ([docs/stream-notify.md](docs/stream-notify.md)) |
 
-All roadmap phases have a local baseline; follow-up work is listed in
+All roadmap phases have a local baseline; known limits are listed in
 [docs/design-system.md](docs/design-system.md#remaining-work).
 
 ## Documentation
 
 1. [Product and delivery plan](docs/jandaia.md) · [architecture decisions](docs/architecture.md)
-2. [Memory](docs/memory.md) · [cognition](docs/cognition.md) · [runtime](docs/runtime.md) · [models](docs/models.md) · [WebSocket](docs/websocket.md)
+2. [Memory](docs/memory.md) · [cognition](docs/cognition.md) · [runtime](docs/runtime.md) · [world paths](docs/world-paths.md) · [embeddings](docs/embeddings.md) · [models](docs/models.md) · [WebSocket](docs/websocket.md)
 3. [Engine contract](docs/contract.md) and [sample exchange](packages/contracts/example.json)
 4. [Evaluation protocol and reproducible experiments](docs/evaluation.md) · [held-out checks](evaluations/forgotten-debt.json)
 5. [Workspaces](docs/design.md) · [design system](docs/design-system.md)

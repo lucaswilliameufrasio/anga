@@ -6,7 +6,8 @@ a `run_id` column contributes the rows of the selected runs, ancestors of
 forks are included, and `model_cassettes` / `embedding_cassettes` contribute
 the cassettes those runs reference. Partitions are read through their parent
 table (`memory_embeddings`), never on their own. Both engines share one
-schema, so a file exported from either engine imports into an empty database of either engine. See docs/portable.md.
+schema, so a file exported from either engine imports into an empty database
+of either engine. See docs/portable.md.
 """
 
 import argparse
