@@ -444,8 +444,9 @@ Responses and snapshots are compared canonically between Python and Rust.
 
 Limits: scenario files must stay under `packages/scenarios/` and use the
 shared event vocabulary; the stream is also available over WebSocket
-([websocket.md](websocket.md)), which polls PostgreSQL rather than using
-LISTEN/NOTIFY; branch-changing forks preserve parent state and only switch
+([websocket.md](websocket.md)), woken by PostgreSQL LISTEN/NOTIFY through
+one shared listener per engine with a 5 s safety poll
+([stream-notify.md](stream-notify.md)); branch-changing forks preserve parent state and only switch
 future events (earlier branch events are not replayed); participant commands
 are point-in-time messages/transfers gated while a slot is actively
 controlled (a vacant slot returns to baseline/evaluator access, while the BFF

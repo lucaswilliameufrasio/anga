@@ -420,8 +420,18 @@ Protocol details, close codes and frame examples are in
   closes with `4404`; database failure closes with `1011`; client close ends
   the loop. Client text `ping` receives `pong`; other text/binary frames are
   ignored.
-- Both engines share `stream_batch` with the HTTP stream and implement live
-  updates by polling PostgreSQL every 100 ms (no LISTEN/NOTIFY yet).
+- Both engines share `stream_batch` with the HTTP stream. Live updates are
+  woken by PostgreSQL LISTEN/NOTIFY: the `run_stream_notify` statement
+  trigger (database/stream_notify.sql, installed by `init-db`) sends
+  `NOTIFY anga_stream, '<run_id>'` on commit, once per run per transaction,
+  for every writer (advance, commands, fork, portable import). Each engine
+  process keeps one shared listener connection outside its request pool,
+  reconnects with backoff, wakes every client on (re)connect and re-reads by
+  cursor after every wake-up, with a 5 s safety poll
+  ([stream-notify.md](stream-notify.md)). Frames are unchanged.
+- `GET /stream/subscribers` returns
+  `{"version": 1, "subscribers": <live WebSocket subscriptions>, "listening": <bool>}`
+  (engine-local diagnostics, identical shape in both engines).
 
 Profiles/dialogue memories/checkpoints/fork survive restarts; model calls
 usage audit does not copy on fork. Model-generated mutations beyond dialogue

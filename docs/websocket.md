@@ -1,4 +1,4 @@
-# Live stream WebSocket · Phase 10 implemented
+# Live stream WebSocket · Phase 10 implemented, LISTEN/NOTIFY wake-ups
 
 The existing HTTP stream can be polled with `POST /runs/{run_id}/stream`. For
 clients that need push-style updates, both engines expose the same committed
@@ -73,12 +73,15 @@ more than 100 rows were available (the server immediately continues with
 another batch). If there are no historical entries after `after_seq`, only the
 ready frame is sent until new entries commit.
 
-3. While connected, the server polls PostgreSQL every 100 ms for rows with
-   `seq > cursor` and sends an `entries` frame whenever new rows appear. Live
-   frames use the same fields; `after_seq` is the previous cursor, `next_seq`
-   advances to the latest committed entry and `has_more` is false unless more
-   than 100 new rows are waiting. Each entry is exactly the corresponding
-   HTTP stream entry (`event`, `dialogue`, `maintenance`, `checkpoint`).
+3. While connected, the server waits for a wake-up and then reads rows with
+   `seq > cursor`, sending an `entries` frame whenever new rows appear.
+   Wake-ups come from PostgreSQL `LISTEN/NOTIFY` (a commit that adds stream
+   rows for this run), from the engine's listener (re)connecting, or from a
+   5 s safety poll; see [stream-notify.md](stream-notify.md). Live frames use
+   the same fields; `after_seq` is the previous cursor, `next_seq` advances to
+   the latest committed entry and `has_more` is false unless more than 100
+   new rows are waiting. Each entry is exactly the corresponding HTTP stream
+   entry (`event`, `dialogue`, `maintenance`, `checkpoint`).
 
 4. A client text frame equal to `ping` receives a text frame `pong`. Other
    client text frames are ignored. Binary frames are ignored; close frames end
@@ -86,21 +89,31 @@ ready frame is sent until new entries commit.
 
 ## Implementation and tests
 
-- Python uses FastAPI/Starlette WebSocket with the psycopg pool and a 100 ms
-  receive/projection cycle; `stream_batch` is shared with the HTTP stream.
-- Rust uses Axum's WebSocket upgrade (`ws` feature) with the SQLx pool and a
-  100 ms `tokio::select!` cycle; `stream_batch` is shared with the HTTP stream.
+- Python uses FastAPI/Starlette WebSocket with the psycopg pool; Rust uses
+  Axum's WebSocket upgrade (`ws` feature) with the SQLx pool. Both share
+  `stream_batch` with the HTTP stream and the live loop lives in
+  `stream_live.py` / `stream_live.rs`.
+- A statement trigger on `run_stream` notifies channel `anga_stream` with the
+  run ID on commit. Each engine process keeps one dedicated listener
+  connection (outside the 4-connection request pool) and fans wake-ups out to
+  its subscribed sockets. A socket subscribes before its first read and always
+  re-reads by cursor, so a notification is only a hint and none can be lost
+  between the history drain and the first wait. Design, failure handling and
+  measurements: [stream-notify.md](stream-notify.md).
+- `GET /stream/subscribers` reports the live subscription count and whether
+  the listener is connected.
 - The local suite verifies, for both engines: connection to a completed tick-5
   run with `after_seq=0`, ready frame, history frame matching HTTP stream
   entries exactly, live connection after the latest sequence, `ping`/`pong`,
   an advance to tick 6 delivering event/maintenance/checkpoint entries, an
   advance to tick 7 delivering maintenance/checkpoint entries, close code
   `4400` for negative `after_seq`, close code `4404` for an unknown run, and
-  canonical Python/Rust frame parity.
+  canonical Python/Rust frame parity. `engines/python/stream_checks.py` adds
+  the LISTEN/NOTIFY checks listed in [stream-notify.md](stream-notify.md).
 
-Limits: the WebSocket currently awaits live updates by polling PostgreSQL every
-100 ms rather than `LISTEN/NOTIFY`; the engines have no per-kind subscription
-filters or WebSocket-level authentication of their own (the OIDC-mode web proxy
-authenticates upgrades and filters participant frames); clients resume with
-`after_seq` from either HTTP or WebSocket streams. Frontend Jandaia/Angá Lab
-consumption remains future work.
+Limits: the engines have no per-kind subscription filters or WebSocket-level
+authentication of their own (the OIDC-mode web proxy authenticates upgrades
+and filters participant frames); clients resume with `after_seq` from either
+HTTP or WebSocket streams. A listener connection that dies silently (no TCP
+reset) is only noticed by the operating system's TCP timeouts; meanwhile
+clients still see new rows through the 5 s safety poll.
