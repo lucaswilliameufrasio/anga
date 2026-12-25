@@ -26,6 +26,18 @@ export interface WorldResident {
 	hold_until: number | null;
 	satiety: number;
 	energy: number;
+	/** Tick the current hunger episode began (only with `need_memories`). */
+	hungry_since?: number | null;
+	/** Tick the current exhaustion episode began (only with `need_memories`). */
+	tired_since?: number | null;
+}
+
+/** Blocked rectangle of cells; present only when the world has obstacles. */
+export interface WorldObstacle {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
 }
 
 export interface WorldClock {
@@ -43,6 +55,7 @@ export interface WorldSnapshot {
 	places: WorldPlace[];
 	residents: WorldResident[];
 	clock: WorldClock;
+	obstacles?: WorldObstacle[];
 }
 
 export interface WorldEventRow {
@@ -52,7 +65,7 @@ export interface WorldEventRow {
 	payload: Record<string, unknown>;
 }
 
-export const WORLD_EVENT_KINDS = new Set(['need', 'depart', 'arrive', 'move']);
+export const WORLD_EVENT_KINDS = new Set(['need', 'relief', 'depart', 'arrive', 'move', 'block']);
 
 export function isWorldSnapshot(value: unknown): value is WorldSnapshot {
 	if (!value || typeof value !== 'object') return false;
@@ -108,6 +121,13 @@ export function placeById(world: WorldSnapshot | null, placeId: string | null) {
 	return world.places.find((place) => place.place_id === placeId);
 }
 
+/** A `block` event has no single agent: it belongs to whoever sees it. */
+function blockSeenBy(event: WorldEventRow, agentId: string): boolean {
+	if (event.kind !== 'block') return false;
+	const visible = event.payload.visible_to;
+	return !Array.isArray(visible) || visible.includes(agentId);
+}
+
 /** World events involving one resident up to (and including) a tick, newest first. */
 export function residentWorldEvents(
 	events: WorldEventRow[],
@@ -120,7 +140,7 @@ export function residentWorldEvents(
 			(event) =>
 				event.tick <= throughTick &&
 				WORLD_EVENT_KINDS.has(event.kind) &&
-				event.payload.agent === agentId
+				(event.payload.agent === agentId || blockSeenBy(event, agentId))
 		)
 		.sort((left, right) => right.tick - left.tick || right.event_id.localeCompare(left.event_id))
 		.slice(0, limit);
@@ -259,4 +279,276 @@ export function worldFingerprint(world: WorldSnapshot | null): string | null {
 				`${resident.goal}:${resident.satiety}:${resident.energy}`
 		)
 		.join('|');
+}
+
+// --- Obstacles and shortest paths -------------------------------------------
+// Ports of engines/python/src/anga_python/world_path.py so the map draws the
+// routes residents actually walk: 4-neighbour moves, ties east, west, south,
+// north.
+
+/** East, west, south, north: the engines' fixed tie-breaking order. */
+const NEIGHBOURS: ReadonlyArray<readonly [number, number]> = [
+	[1, 0],
+	[-1, 0],
+	[0, 1],
+	[0, -1]
+];
+
+const cellKey = (x: number, y: number) => `${x},${y}`;
+
+/** Every cell covered by an obstacle rectangle, as `"x,y"` keys. */
+export function obstacleCells(obstacles: WorldObstacle[] | undefined): Set<string> {
+	const cells = new Set<string>();
+	for (const rect of obstacles ?? []) {
+		for (let y = rect.y; y < rect.y + rect.height; y += 1) {
+			for (let x = rect.x; x < rect.x + rect.width; x += 1) cells.add(cellKey(x, y));
+		}
+	}
+	return cells;
+}
+
+/** Steps from every cell to `target` (-1 when blocked or cut off). */
+export function distanceField(
+	width: number,
+	height: number,
+	blocked: Set<string>,
+	target: { x: number; y: number }
+): Int32Array {
+	const field = new Int32Array(width * height).fill(-1);
+	if (blocked.has(cellKey(target.x, target.y))) return field;
+	const queue = [target.y * width + target.x];
+	field[queue[0]] = 0;
+	for (let head = 0; head < queue.length; head += 1) {
+		const index = queue[head];
+		const x = index % width;
+		const y = (index - x) / width;
+		for (const [dx, dy] of NEIGHBOURS) {
+			const nx = x + dx;
+			const ny = y + dy;
+			if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+			const next = ny * width + nx;
+			if (field[next] >= 0 || blocked.has(cellKey(nx, ny))) continue;
+			field[next] = field[index] + 1;
+			queue.push(next);
+		}
+	}
+	return field;
+}
+
+/** One step toward the field's target, exactly like the engines' `next_cell`. */
+function nextCell(
+	field: Int32Array,
+	width: number,
+	height: number,
+	from: { x: number; y: number },
+	to: { x: number; y: number }
+): { x: number; y: number } {
+	let best: { x: number; y: number } | null = null;
+	let bestValue = -1;
+	for (const [dx, dy] of NEIGHBOURS) {
+		const nx = from.x + dx;
+		const ny = from.y + dy;
+		if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+		const value = field[ny * width + nx];
+		if (value >= 0 && (best === null || value < bestValue)) {
+			best = { x: nx, y: ny };
+			bestValue = value;
+		}
+	}
+	if (best) return best;
+	if (from.x !== to.x) return { x: from.x + (to.x > from.x ? 1 : -1), y: from.y };
+	return { x: from.x, y: from.y + (to.y > from.y ? 1 : -1) };
+}
+
+/**
+ * Cells walked from `from` to `to` (both included) along the engines' shortest
+ * path. Cut off from the target it steps X first, then Y, like the engines;
+ * if that still does not arrive, it returns just the two end cells.
+ */
+export function cellRoute(
+	width: number,
+	height: number,
+	blocked: Set<string>,
+	from: { x: number; y: number },
+	to: { x: number; y: number },
+	field: Int32Array = distanceField(width, height, blocked, to)
+): Array<{ x: number; y: number }> {
+	const route = [{ x: from.x, y: from.y }];
+	let here = route[0];
+	for (let steps = 0; steps < width * height; steps += 1) {
+		if (here.x === to.x && here.y === to.y) return route;
+		here = nextCell(field, width, height, here, to);
+		route.push(here);
+	}
+	return [
+		{ x: from.x, y: from.y },
+		{ x: to.x, y: to.y }
+	];
+}
+
+/**
+ * Road cells between every pair of places. Without obstacles this is the
+ * legacy X-then-Y rule (`roadCells`), so worlds without obstacles draw exactly
+ * as before. With obstacles the roads follow the engines' shortest paths
+ * around the tick-0 obstacles and never cover a blocked cell.
+ */
+export function roadCellsAround(
+	width: number,
+	height: number,
+	places: WorldPlace[],
+	obstacles: WorldObstacle[] | undefined
+): Set<string> {
+	if (!obstacles?.length) return roadCells(places);
+	const blocked = obstacleCells(obstacles);
+	const cells = new Set<string>();
+	for (const to of places) {
+		const field = distanceField(width, height, blocked, to);
+		for (const from of places) {
+			if (from.place_id >= to.place_id) continue;
+			for (const cell of cellRoute(width, height, blocked, from, to, field)) {
+				if (!blocked.has(cellKey(cell.x, cell.y))) cells.add(cellKey(cell.x, cell.y));
+			}
+		}
+	}
+	for (const place of places) cells.delete(cellKey(place.x, place.y));
+	return cells;
+}
+
+export type ObstacleTile = 'water' | 'barrier';
+
+/**
+ * How each blocked cell is drawn: obstacles already present at tick 0 are
+ * water (a river or channel); cells closed later (a `block` event) are a
+ * barrier.
+ */
+export function obstacleTiles(
+	current: WorldObstacle[] | undefined,
+	initial: WorldObstacle[] | undefined
+): Map<string, ObstacleTile> {
+	const original = obstacleCells(initial);
+	const tiles = new Map<string, ObstacleTile>();
+	for (const key of obstacleCells(current)) tiles.set(key, original.has(key) ? 'water' : 'barrier');
+	return tiles;
+}
+
+/**
+ * Footbridges: one open cell inside a straight channel of tick-0 water, with
+ * two water cells (or the map edge) on each side. A gap in a north-south
+ * channel is walked east-west (`ew`); a gap in an east-west channel is walked
+ * north-south (`ns`). Land between two separate ponds is not a bridge.
+ */
+export function bridgeCells(
+	initial: WorldObstacle[] | undefined,
+	width: number,
+	height: number
+): Map<string, 'ew' | 'ns'> {
+	const water = obstacleCells(initial);
+	const wet = (x: number, y: number) =>
+		x < 0 || y < 0 || x >= width || y >= height || water.has(cellKey(x, y));
+	const bridges = new Map<string, 'ew' | 'ns'>();
+	for (let y = 0; y < height; y += 1) {
+		for (let x = 0; x < width; x += 1) {
+			if (water.has(cellKey(x, y))) continue;
+			const ns = water.has(cellKey(x, y - 1)) && water.has(cellKey(x, y + 1));
+			if (ns && wet(x, y - 2) && wet(x, y + 2)) bridges.set(cellKey(x, y), 'ew');
+			const we = water.has(cellKey(x - 1, y)) && water.has(cellKey(x + 1, y));
+			if (we && wet(x - 2, y) && wet(x + 2, y)) bridges.set(cellKey(x, y), 'ns');
+		}
+	}
+	return bridges;
+}
+
+/** Pixel centre of a world cell on a map with a one-tile margin. */
+export function cellPixel(cell: { x: number; y: number }, tile: number): { x: number; y: number } {
+	return { x: (cell.x + 1) * tile + tile / 2, y: (cell.y + 1) * tile + tile / 2 };
+}
+
+/** Nearest world cell of a pixel position (inverse of `cellPixel`). */
+export function pixelCell(pos: { x: number; y: number }, tile: number): { x: number; y: number } {
+	return {
+		x: Math.round((pos.x - tile / 2) / tile) - 1,
+		y: Math.round((pos.y - tile / 2) / tile) - 1
+	};
+}
+
+/** Point at `progress` (0..1) of the way along a polyline, by length. */
+export function alongPath(
+	points: Array<{ x: number; y: number }>,
+	progress: number
+): { x: number; y: number } {
+	const last = points[points.length - 1];
+	if (points.length < 2) return { x: last.x, y: last.y };
+	const lengths = points
+		.slice(1)
+		.map((point, index) => Math.hypot(point.x - points[index].x, point.y - points[index].y));
+	const total = lengths.reduce((sum, value) => sum + value, 0);
+	const t = Math.min(1, Math.max(0, progress));
+	if (total === 0 || t === 1) return { x: last.x, y: last.y };
+	let remaining = t * total;
+	for (let index = 0; index < lengths.length; index += 1) {
+		if (remaining <= lengths[index] && lengths[index] > 0) {
+			return lerpPosition(points[index], points[index + 1], remaining / lengths[index]);
+		}
+		remaining -= lengths[index];
+	}
+	return { x: last.x, y: last.y };
+}
+
+// --- Need memories ----------------------------------------------------------
+
+export interface NeedMemory {
+	memoryId: string;
+	kind: 'need' | 'relief';
+	need: 'satiety' | 'energy';
+	tick: number;
+	text: string;
+	evidence: string[];
+	appraisal: string | null;
+}
+
+interface MemoryLike {
+	memory_id: string;
+	agent_id: string;
+	text: string;
+	created_tick: number;
+}
+
+/**
+ * The resident's own need memories (`need_…` and `relief_…` ids written by
+ * `world.need_memories`), newest first, with their evidence events and the
+ * appraisal of the emotion they caused, if any.
+ */
+export function needMemories(
+	snapshot: {
+		memories?: MemoryLike[];
+		memory_evidence?: Array<Record<string, unknown>>;
+		emotions?: Array<Record<string, unknown>>;
+	},
+	agentId: string
+): NeedMemory[] {
+	const rows: NeedMemory[] = [];
+	for (const memory of snapshot.memories ?? []) {
+		if (memory.agent_id !== agentId) continue;
+		const match = /^(need|relief)_.+_(satiety|energy)_\d+_/.exec(memory.memory_id);
+		if (!match) continue;
+		const evidence = (snapshot.memory_evidence ?? [])
+			.filter((row) => row.memory_id === memory.memory_id && row.agent_id === agentId)
+			.map((row) => String(row.event_id))
+			.sort();
+		const emotion = (snapshot.emotions ?? []).find(
+			(row) => row.source_memory_id === memory.memory_id && row.agent_id === agentId
+		);
+		rows.push({
+			memoryId: memory.memory_id,
+			kind: match[1] as 'need' | 'relief',
+			need: match[2] as 'satiety' | 'energy',
+			tick: memory.created_tick,
+			text: memory.text,
+			evidence,
+			appraisal: typeof emotion?.appraisal === 'string' ? emotion.appraisal : null
+		});
+	}
+	return rows.sort(
+		(left, right) => right.tick - left.tick || right.memoryId.localeCompare(left.memoryId)
+	);
 }

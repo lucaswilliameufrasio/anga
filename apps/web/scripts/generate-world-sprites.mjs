@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Generates the original "quay block" pixel-art spritesheet used by the
-// Jandaia world map, plus avatars for the quay-days residents. Everything is
+// Jandaia world map (terrain, buildings, residents and the river, footbridge
+// and barrier pieces for world obstacles), plus avatars for the quay-days
+// residents. Everything is
 // drawn programmatically from rectangles and a seeded generator, so the output
 // is reproducible and contains no third-party art.
 //
@@ -206,6 +208,80 @@ residents.forEach((palette, index) => {
 	resident(32 + index * 16, 48, palette, 0);
 	resident(32 + index * 16, 64, palette, 1);
 });
+
+// Footbridge residents: two more palettes in the free columns of the resident
+// rows (x 96 and 112). Drawn after everything above, so earlier frames keep
+// their exact pixels.
+const footbridgeResidents = [
+	{ hair: C.hairBrown, top: '#3a86c8', bottom: '#264653', accent: '#fff4e0' },
+	{ hair: C.hairDark, top: '#f4a261', bottom: '#5b3a6e', accent: '#fff4e0' }
+];
+footbridgeResidents.forEach((palette, index) => {
+	resident(96 + index * 16, 48, palette, 0);
+	resident(96 + index * 16, 64, palette, 1);
+});
+
+// Row y=80: river pieces for world obstacles.
+// Banks are transparent overlays laid on a water tile wherever the next cell
+// is land: a sand lip and a line of foam.
+function bank(x, side) {
+	for (let i = 0; i < 16; i += 1) {
+		const lip = 3 + (i % 5 === 0 ? 1 : 0);
+		for (let d = 0; d < lip; d += 1) {
+			const color = d === lip - 1 ? C.sandDark : C.sand;
+			if (side === 'n') px(x + i, 80 + d, color);
+			if (side === 's') px(x + i, 95 - d, color);
+			if (side === 'w') px(x + d, 80 + i, color);
+			if (side === 'e') px(x + 15 - d, 80 + i, color);
+		}
+		if (i % 2 === 0) {
+			if (side === 'n') px(x + i, 80 + lip, C.foam);
+			if (side === 's') px(x + i, 95 - lip, C.foam);
+			if (side === 'w') px(x + lip, 80 + i, C.foam);
+			if (side === 'e') px(x + 15 - lip, 80 + i, C.foam);
+		}
+	}
+}
+bank(0, 'n');
+bank(16, 's');
+bank(32, 'w');
+bank(48, 'e');
+
+// Footbridges over open water: a plank deck with rails. `ew` is walked
+// east-west (boards run north-south), `ns` is walked north-south.
+function bridge(x, walk) {
+	speckle(x, 80, 16, 16, C.sea, [C.seaLight], 0.18);
+	for (let a = 0; a < 16; a += 1) {
+		for (let b = 3; b < 13; b += 1) {
+			const seam = a % 4 === 3;
+			const color = seam ? C.plankDark : C.plank;
+			if (walk === 'ew') px(x + a, 80 + b, color);
+			else px(x + b, 80 + a, color);
+		}
+		const rail = a % 5 === 0 ? C.outline : C.plankDark;
+		if (walk === 'ew') {
+			px(x + a, 82, rail);
+			px(x + a, 93, rail);
+		} else {
+			px(x + 2, 80 + a, rail);
+			px(x + 13, 80 + a, rail);
+		}
+	}
+}
+bridge(64, 'ew');
+bridge(80, 'ns');
+
+// Closed-crossing barrier (transparent overlay): two posts, a striped bar
+// and a small warning board.
+rect(98, 85, 2, 9, C.outline);
+rect(108, 85, 2, 9, C.outline);
+for (let i = 0; i < 14; i += 1)
+	rect(97 + i, 86, 1, 3, Math.floor(i / 2) % 2 === 0 ? C.roofCoral : C.awningB);
+rect(97, 89, 14, 1, C.roofCoralDark);
+rect(101, 81, 6, 4, C.lantern);
+rect(101, 81, 6, 1, C.outline);
+px(104, 82, C.outline);
+px(104, 83, C.outline);
 
 function crc32(buffer) {
 	let crc = 0xffffffff;

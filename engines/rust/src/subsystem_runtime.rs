@@ -667,7 +667,7 @@ async fn owned_memory(
     Ok(())
 }
 
-async fn apply_effect(
+pub(crate) async fn apply_effect(
     conn: &mut PgConnection,
     run: &RunTuple,
     name: &str,

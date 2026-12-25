@@ -22,12 +22,14 @@ import websockets
 from psycopg.types.json import Jsonb
 from websockets.exceptions import ConnectionClosed
 
+import combined_checks
 import embedding_checks
 import model_budget_checks
 import paired_checks
 import population_checks
 import stream_checks
 import subsystem_checks
+import world_path_checks
 from anga_python.schema import apply_schema
 from dist_checks import verify_init_db, verify_portable
 
@@ -5666,18 +5668,21 @@ def main():
             society_snapshots = verify_society_all(instances)
             verify_benchmark_runner(instances)
             world_snapshots = verify_world_all(instances)
+            world_path_snapshots = world_path_checks.verify_all(instances)
             subsystem_snapshots = subsystem_checks.verify_all(instances)
             model_snapshots = verify_model_all(instances, fake_model)
             profile_snapshots = verify_model_profile_all(instances, fake_model)
             auto_snapshots = verify_auto_reply_all(instances, fake_model)
             embedding_snapshots = embedding_checks.verify_all(instances, fake_model)
             budget_snapshots = model_budget_checks.verify_all(instances, fake_model)
+            combined_checks.verify_all(instances)
             verify_ws_all(instances)
             paired_snapshots = paired_checks.verify_paired_all(instances)
             verify_init_db(commands)
             verify_portable(instances, commands, start, stack, http, free_port)
             population_checks.verify(commands, start, stack, free_port)
             stream_checks.verify(commands, start, stop, stack, free_port)
+            world_path_checks.verify_cost(commands, start, stack, free_port)
             for engine, (command, db, port) in commands.items():
                 stop(processes[engine])
                 process, url = start(engine, command, db, port, stack, model_env)
@@ -5689,6 +5694,7 @@ def main():
             verify_runtime_after_restart(instances, runtime_snapshots)
             verify_society_after_restart(instances, society_snapshots)
             verify_world_after_restart(instances, world_snapshots)
+            world_path_checks.verify_after_restart(instances, world_path_snapshots)
             subsystem_checks.verify_after_restart(instances, subsystem_snapshots)
             verify_model_after_restart(instances, model_snapshots)
             verify_model_profile_after_restart(instances, profile_snapshots, fake_model)

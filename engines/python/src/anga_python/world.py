@@ -10,7 +10,10 @@ from __future__ import annotations
 import copy
 from typing import Any, TypeGuard
 
+from . import world_path
+
 MINUTES_PER_DAY = 1440
+MAX_OBSTACLES = 256
 PLACE_KINDS = ("home", "work", "market", "square", "other")
 NEED_KEYS = ("satiety", "energy")
 NEED_DEFAULTS = {
@@ -62,7 +65,17 @@ def validate_world(scenario: dict[str, Any]) -> dict[str, Any] | None:
         raise WorldError("world must be an object")
     only_keys(
         raw,
-        {"width", "height", "start_minute", "speed", "needs", "places", "residents"},
+        {
+            "width",
+            "height",
+            "start_minute",
+            "speed",
+            "needs",
+            "places",
+            "residents",
+            "obstacles",
+            "need_memories",
+        },
     )
     ticks_per_day = scenario.get("ticks_per_day")
     if (
@@ -124,6 +137,14 @@ def validate_world(scenario: dict[str, Any]) -> dict[str, Any] | None:
             }
         )
     places.sort(key=lambda place: place["place_id"])
+    obstacles_raw = raw.get("obstacles", [])
+    if not isinstance(obstacles_raw, list) or len(obstacles_raw) > MAX_OBSTACLES:
+        raise WorldError("obstacles must be a list")
+    obstacles = [validate_rect(item, width, height) for item in obstacles_raw]
+    check_open(width, height, obstacles, places)
+    need_memories = raw.get("need_memories", False)
+    if not isinstance(need_memories, bool):
+        raise WorldError("need_memories must be a boolean")
     agents = {agent["id"] for agent in scenario["agents"]}
     residents_raw = raw.get("residents")
     if not isinstance(residents_raw, list) or not residents_raw:
@@ -181,12 +202,41 @@ def validate_world(scenario: dict[str, Any]) -> dict[str, Any] | None:
         "needs": needs,
         "places": places,
         "residents": residents,
+        "obstacles": obstacles,
+        "need_memories": need_memories,
     }
+
+
+def validate_rect(item: Any, width: int, height: int) -> dict[str, int]:
+    """A blocked rectangle ``{x, y, width=1, height=1}`` inside the grid."""
+    if not isinstance(item, dict):
+        raise WorldError("obstacle must be an object")
+    only_keys(item, {"x", "y", "width", "height"})
+    x = bounded(item.get("x"), 0, width - 1)
+    y = bounded(item.get("y"), 0, height - 1)
+    rect_width = bounded(item.get("width", 1), 1, width - x)
+    rect_height = bounded(item.get("height", 1), 1, height - y)
+    return {"x": x, "y": y, "width": rect_width, "height": rect_height}
+
+
+def check_open(
+    width: int,
+    height: int,
+    obstacles: list[dict[str, int]],
+    places: list[dict[str, Any]],
+) -> None:
+    """Reject a place on a blocked cell or a place unreachable from another."""
+    if not obstacles:
+        return
+    blocked = world_path.blocked_grid(width, height, obstacles)
+    cells = [(place["x"], place["y"]) for place in places]
+    if not world_path.places_connected(width, height, blocked, cells):
+        raise WorldError("blocked or unreachable place")
 
 
 def initial_state(config: dict[str, Any]) -> dict[str, Any]:
     cells = {place["place_id"]: place for place in config["places"]}
-    return {
+    state = {
         "width": config["width"],
         "height": config["height"],
         "start_minute": config["start_minute"],
@@ -209,6 +259,15 @@ def initial_state(config: dict[str, Any]) -> dict[str, Any]:
             for resident in config["residents"]
         ],
     }
+    # Optional keys appear only when used, so worlds without obstacles or need
+    # memories keep their original snapshots and digests.
+    if config["obstacles"]:
+        state["obstacles"] = copy.deepcopy(config["obstacles"])
+    if config["need_memories"]:
+        for resident in state["residents"]:
+            resident["hungry_since"] = None
+            resident["tired_since"] = None
+    return state
 
 
 def clock(state: dict[str, Any], tick: int) -> dict[str, Any]:
@@ -253,6 +312,32 @@ def validate_move_event(event: dict[str, Any], config: dict[str, Any] | None) ->
         raise WorldError("invalid until_tick")
 
 
+def validate_block_event(event: dict[str, Any], config: dict[str, Any] | None) -> None:
+    """A ``block`` event closes a rectangle; it must keep every place open."""
+    if config is None:
+        raise WorldError("scenario has no world")
+    rect = {key: event[key] for key in ("x", "y", "width", "height") if key in event}
+    obstacles = [
+        *config["obstacles"],
+        validate_rect(rect, config["width"], config["height"]),
+    ]
+    check_open(config["width"], config["height"], obstacles, config["places"])
+
+
+def apply_block(state: dict[str, Any], event: dict[str, Any]) -> dict[str, Any]:
+    next_state = copy.deepcopy(state)
+    rect = {key: event[key] for key in ("x", "y", "width", "height") if key in event}
+    obstacles = [
+        *next_state.get("obstacles", []),
+        validate_rect(rect, next_state["width"], next_state["height"]),
+    ]
+    check_open(
+        next_state["width"], next_state["height"], obstacles, next_state["places"]
+    )
+    next_state["obstacles"] = obstacles
+    return next_state
+
+
 def apply_move(state: dict[str, Any], event: dict[str, Any]) -> dict[str, Any]:
     next_state = copy.deepcopy(state)
     places = {place["place_id"] for place in next_state["places"]}
@@ -289,6 +374,25 @@ def step(
     }
     needs = config["needs"]
     hour = clock(next_state, tick)["hour"]
+    width, height = next_state["width"], next_state["height"]
+    obstacles = next_state.get("obstacles", [])
+    blocked = world_path.blocked_grid(width, height, obstacles) if obstacles else None
+    fields: dict[str, list[int]] = {}
+
+    def field(place: dict[str, Any]) -> list[int]:
+        if place["place_id"] not in fields:
+            fields[place["place_id"]] = world_path.distance_field(
+                width, height, blocked or bytearray(), (place["x"], place["y"])
+            )
+        return fields[place["place_id"]]
+
+    def distance(place: dict[str, Any], x: int, y: int) -> int:
+        manhattan = abs(place["x"] - x) + abs(place["y"] - y)
+        if blocked is None:
+            return manhattan
+        steps = world_path.path_distance(field(place), width, height, x, y)
+        return manhattan if steps is None else steps
+
     events: list[dict[str, Any]] = []
     for resident in next_state["residents"]:
         agent_id = resident["agent_id"]
@@ -332,7 +436,7 @@ def step(
             nearest = min(
                 food,
                 key=lambda place: (
-                    abs(place["x"] - resident["x"]) + abs(place["y"] - resident["y"]),
+                    distance(place, resident["x"], resident["y"]),
                     place["place_id"],
                 ),
             )
@@ -368,7 +472,11 @@ def step(
             resident["place_id"] = None
         remaining = config["speed"]
         while remaining > 0 and (x, y) != (tx, ty):
-            if x != tx:
+            if blocked is not None:
+                x, y = world_path.next_cell(
+                    field(destination), width, height, x, y, tx, ty
+                )
+            elif x != tx:
                 x += 1 if tx > x else -1
             else:
                 y += 1 if ty > y else -1

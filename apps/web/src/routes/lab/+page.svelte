@@ -564,7 +564,18 @@
 	);
 
 	const jandaiaHref = $derived(resolve(`/?${stateQuerySuffix}`));
-	const worldHref = $derived(resolve((locale === 'en' ? '/world?lang=en' : '/world') as '/world'));
+	// /world opens Quay Days by default; other world scenarios go in the query.
+	const worldHref = $derived(
+		resolve(
+			`/world${
+				selectedScenario.id === 'footbridge'
+					? `?scenario=footbridge${locale === 'en' ? '&lang=en' : ''}`
+					: locale === 'en'
+						? '?lang=en'
+						: ''
+			}` as '/world'
+		)
+	);
 	const pairedHref = $derived(
 		resolve((locale === 'en' ? '/lab/paired?lang=en' : '/lab/paired') as '/lab/paired')
 	);
@@ -1438,7 +1449,7 @@
 						/>
 					</svg>
 				</a>
-			{:else if selectedScenario.id === 'quay-days'}
+			{:else if selectedScenario.id === 'quay-days' || selectedScenario.id === 'footbridge'}
 				<a class="jump-btn" href={worldHref}>
 					{t('openWorld')}
 					<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
@@ -4517,6 +4528,9 @@
 
 	.fork-modal {
 		width: min(440px, 100%);
+		/* The scenario catalog can outgrow short viewports: scroll, never clip. */
+		max-height: 100%;
+		overflow-y: auto;
 		padding: 20px;
 		display: flex;
 		flex-direction: column;

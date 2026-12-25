@@ -5,26 +5,33 @@
 	import { replaceState } from '$app/navigation';
 	import { localeFromUrl, translate, type MessageKey } from '#lib/i18n';
 	import { auth } from '#lib/auth.svelte';
-	import { scenarioAgents } from '#lib/data/scenarios';
+	import { scenarioAgents, scenarioSpec } from '#lib/data/scenarios';
 	import {
+		DEFAULT_WORLD_SCENARIO,
 		EngineError,
-		WORLD_BRANCHES,
+		WORLD_SCENARIOS,
+		WORLD_SCENARIO_IDS,
 		engineLabel,
 		ensureWorldRuns,
 		isEngineId,
 		isWorldBranch,
+		isWorldScenario,
 		loadCheckpoint,
 		loadCheckpoints,
 		loadRunState,
 		worldRunId,
-		type WorldBranch
+		type WorldBranch,
+		type WorldScenarioId
 	} from '#lib/engine/client';
 	import type { CheckpointResponse, EngineId } from '#lib/engine/types';
 	import {
+		bridgeCells,
 		compareWorlds,
 		firstDivergentTick,
 		formatClock,
 		isWorldSnapshot,
+		needMemories,
+		obstacleTiles,
 		placeById,
 		residentById,
 		residentWorldEvents,
@@ -39,24 +46,33 @@
 	const params = page.url.searchParams;
 	const initialTick = Number(params.get('tick'));
 
+	const initialScenario: WorldScenarioId = isWorldScenario(params.get('scenario'))
+		? (params.get('scenario') as WorldScenarioId)
+		: DEFAULT_WORLD_SCENARIO;
+	const initialAgents = scenarioAgents(initialScenario);
+
+	let scenario = $state<WorldScenarioId>(initialScenario);
 	let engine = $state<EngineId>(
 		isEngineId(params.get('engine')) ? (params.get('engine') as EngineId) : 'python'
 	);
 	let branch = $state<WorldBranch>(
-		isWorldBranch(params.get('branch')) ? (params.get('branch') as WorldBranch) : 'ordinary'
+		isWorldBranch(initialScenario, params.get('branch'))
+			? (params.get('branch') as WorldBranch)
+			: WORLD_SCENARIOS[initialScenario].branches[0]
 	);
 	let tick = $state(Number.isInteger(initialTick) && initialTick >= 0 ? initialTick : 0);
-	let selectedId = $state(params.get('resident') ?? 'rosa');
+	let selectedId = $state(
+		initialAgents.some((agent) => agent.id === params.get('resident'))
+			? (params.get('resident') as string)
+			: initialAgents[0].id
+	);
 	let follow = $state(params.get('follow') === '1');
 	let status = $state<'loading' | 'ready' | 'empty' | 'error'>('loading');
 	let preparing = $state(false);
 	let errorText = $state('');
 	let playing = $state(false);
 	let mapUnavailable = $state(false);
-	let checkpoints = $state<Record<WorldBranch, Array<CheckpointResponse | null>>>({
-		ordinary: [],
-		festival: []
-	});
+	let checkpoints = $state<Record<WorldBranch, Array<CheckpointResponse | null>>>({});
 	let lastTick = $state(0);
 	let parity = $state<{ key: string; state: 'pending' | 'ok' | 'diff' | 'unavailable' }>({
 		key: '',
@@ -69,9 +85,12 @@
 		translate(locale, key, vars);
 
 	const isParticipant = $derived(auth.mode === 'oidc' && auth.membership?.role === 'participant');
-	const agents = scenarioAgents('quay-days');
-	const names = Object.fromEntries(agents.map((agent) => [agent.id, agent.name]));
-	const current = $derived(checkpoints[branch][tick] ?? null);
+	const branches = $derived(WORLD_SCENARIOS[scenario].branches);
+	const agents = $derived(scenarioAgents(scenario));
+	const names = $derived(Object.fromEntries(agents.map((agent) => [agent.id, agent.name])));
+	const scenarioName = $derived(t(scenarioSpec(scenario).nameKey));
+	const current = $derived(checkpoints[branch]?.[tick] ?? null);
+	const initialObstacles = $derived(worldOf(checkpoints[branch]?.[0])?.obstacles);
 	const world = $derived<WorldSnapshot | null>(
 		current && isWorldSnapshot(current.snapshot.world) ? current.snapshot.world : null
 	);
@@ -91,18 +110,34 @@
 				)
 			: []
 	);
-	const worldsAtTick = $derived({
-		ordinary: worldOf(checkpoints.ordinary[tick]),
-		festival: worldOf(checkpoints.festival[tick])
+	const memories = $derived(current ? needMemories(current.snapshot, selectedId) : []);
+	const tracksNeeds = $derived(selected !== undefined && 'hungry_since' in selected);
+	const legend = $derived.by(() => {
+		const tiles = obstacleTiles(world?.obstacles, initialObstacles);
+		const bridges = world
+			? bridgeCells(initialObstacles, world.width, world.height)
+			: new Map<string, string>();
+		const kinds = [...tiles.values()];
+		return {
+			river: kinds.includes('water'),
+			bridge: [...bridges.keys()].some((key) => !tiles.has(key)),
+			closed: kinds.includes('barrier')
+		};
 	});
-	const comparison = $derived(compareWorlds(worldsAtTick.ordinary, worldsAtTick.festival));
+	const worldsAtTick = $derived(
+		branches.map((item) => worldOf(checkpoints[item]?.[tick])) as [
+			WorldSnapshot | null,
+			WorldSnapshot | null
+		]
+	);
+	const comparison = $derived(compareWorlds(worldsAtTick[0], worldsAtTick[1]));
 	const divergence = $derived(
 		firstDivergentTick(
-			checkpoints.ordinary.map((item) => worldFingerprint(worldOf(item))),
-			checkpoints.festival.map((item) => worldFingerprint(worldOf(item)))
+			(checkpoints[branches[0]] ?? []).map((item) => worldFingerprint(worldOf(item))),
+			(checkpoints[branches[1]] ?? []).map((item) => worldFingerprint(worldOf(item)))
 		)
 	);
-	const parityKey = $derived(`${engine}:${branch}:${tick}`);
+	const parityKey = $derived(`${scenario}:${engine}:${branch}:${tick}`);
 
 	function worldOf(checkpoint: CheckpointResponse | null | undefined): WorldSnapshot | null {
 		return checkpoint && isWorldSnapshot(checkpoint.snapshot.world)
@@ -145,8 +180,27 @@
 		}
 	}
 
+	const BRANCH_KEYS: Record<WorldBranch, MessageKey> = {
+		ordinary: 'branchOrdinary',
+		festival: 'branchFestival',
+		open: 'branchBridgeOpen',
+		closed: 'branchBridgeClosed'
+	};
+
 	function branchLabel(value: WorldBranch): string {
-		return value === 'ordinary' ? t('branchOrdinary') : t('branchFestival');
+		return BRANCH_KEYS[value] ? t(BRANCH_KEYS[value]) : value;
+	}
+
+	function appraisalLabel(appraisal: string): string {
+		if (appraisal === 'hardship') return t('appraisalHardship');
+		if (appraisal === 'relief') return t('appraisalRelief');
+		return appraisal;
+	}
+
+	function waitLabel(minutes: number): string {
+		return minutes % 60 === 0
+			? t('worldHours', { count: minutes / 60 })
+			: t('worldMinutes', { count: minutes });
 	}
 
 	function eventText(event: WorldEventRow): string {
@@ -167,6 +221,16 @@
 				});
 			case 'arrive':
 				return t('worldEventArrive', { place: placeTitle(world, text('place')) });
+			case 'relief':
+				return t(text('need') === 'energy' ? 'worldEventReliefEnergy' : 'worldEventRelief', {
+					place: placeTitle(world, text('place')),
+					wait: waitLabel(typeof payload.waited_minutes === 'number' ? payload.waited_minutes : 0)
+				});
+			case 'block':
+				return t('worldEventBlock', {
+					x: typeof payload.x === 'number' ? payload.x : '',
+					y: typeof payload.y === 'number' ? payload.y : ''
+				});
 			default:
 				return t('worldEventMove', { place: placeTitle(world, text('place')) });
 		}
@@ -174,6 +238,7 @@
 
 	function stateHref(lang: 'pt-BR' | 'en'): string {
 		const parts = [
+			['scenario', scenario],
 			['engine', engine],
 			['branch', branch],
 			['tick', String(tick)],
@@ -188,30 +253,36 @@
 	const jandaiaHref = $derived(resolve((locale === 'en' ? '/?lang=en' : '/') as '/'));
 	const labHref = $derived(resolve((locale === 'en' ? '/lab?lang=en' : '/lab') as '/lab'));
 
+	// Each load gets a token so a slow answer for a previous scenario or engine
+	// never overwrites the current one.
+	let loadToken = 0;
+
 	async function load() {
+		const token = (loadToken += 1);
+		const target = scenario;
 		status = 'loading';
 		errorText = '';
 		try {
-			const loaded: Record<WorldBranch, Array<CheckpointResponse | null>> = {
-				ordinary: [],
-				festival: []
-			};
+			const loaded: Record<WorldBranch, Array<CheckpointResponse | null>> = {};
 			let last = 0;
-			for (const item of WORLD_BRANCHES) {
-				const runId = worldRunId(item, engine);
+			for (const item of WORLD_SCENARIOS[target].branches) {
+				const runId = worldRunId(target, item, engine);
 				const state = await loadRunState(engine, runId);
+				if (token !== loadToken) return;
 				if (!state || state.current_tick < state.last_tick) {
 					status = 'empty';
 					return;
 				}
 				last = state.last_tick;
 				loaded[item] = await loadCheckpoints(engine, runId, state.current_tick);
+				if (token !== loadToken) return;
 			}
 			checkpoints = loaded;
 			lastTick = last;
 			if (tick > last) tick = last;
 			status = 'ready';
 		} catch (error) {
+			if (token !== loadToken) return;
 			if (error instanceof EngineError && error.status === 403) {
 				status = 'empty';
 				return;
@@ -225,7 +296,7 @@
 		preparing = true;
 		errorText = '';
 		try {
-			await ensureWorldRuns();
+			await ensureWorldRuns(scenario);
 			await load();
 		} catch (error) {
 			errorText = error instanceof Error ? error.message : String(error);
@@ -240,6 +311,17 @@
 
 	function selectResident(id: string) {
 		selectedId = id;
+	}
+
+	function switchScenario(next: WorldScenarioId) {
+		if (next === scenario) return;
+		scenario = next;
+		playing = false;
+		branch = WORLD_SCENARIOS[next].branches[0];
+		const nextAgents = scenarioAgents(next);
+		if (!nextAgents.some((agent) => agent.id === selectedId)) selectedId = nextAgents[0].id;
+		checkpoints = {};
+		void load();
 	}
 
 	function switchEngine(next: EngineId) {
@@ -287,7 +369,7 @@
 		const key = parityKey;
 		const digest = current.state_digest;
 		const other: EngineId = engine === 'python' ? 'rust' : 'python';
-		const runId = worldRunId(branch, other);
+		const runId = worldRunId(scenario, branch, other);
 		const cacheKey = `${other}:${runId}:${tick}`;
 		const compare = (otherDigest: string | null | undefined) => {
 			if (key !== parityKey) return;
@@ -332,6 +414,21 @@
 	/>
 </svelte:head>
 
+{#snippet scenarioSwitch()}
+	<div class="scenario-switch" role="group" aria-label={t('worldScenario')}>
+		{#each WORLD_SCENARIO_IDS as item (item)}
+			<button
+				type="button"
+				class={{ active: scenario === item }}
+				aria-pressed={scenario === item}
+				onclick={() => switchScenario(item)}
+			>
+				{t(scenarioSpec(item).nameKey)}
+			</button>
+		{/each}
+	</div>
+{/snippet}
+
 <div class="world-page" data-theme="jandaia">
 	<header class="topbar">
 		<div class="brand glass">
@@ -340,7 +437,13 @@
 			<span class="vrule" aria-hidden="true"></span>
 			<div class="crumb">
 				<b>{t('world')}</b>
-				<em>{t('worldCrumb', { branch: branchLabel(branch), engine: engineLabel(engine) })}</em>
+				<em>
+					{t('worldCrumb', {
+						scenario: scenarioName,
+						branch: branchLabel(branch),
+						engine: engineLabel(engine)
+					})}
+				</em>
 			</div>
 		</div>
 		<div class="top-right">
@@ -365,6 +468,7 @@
 			{#if status === 'ready'}
 				<WorldMap
 					{world}
+					{initialObstacles}
 					{selectedId}
 					{follow}
 					{names}
@@ -381,6 +485,19 @@
 						</span>
 					</div>
 				{/if}
+				{#if world?.obstacles?.length}
+					<ul class="legend glass" aria-label={t('worldLegend')} data-testid="world-legend">
+						{#if legend.river}<li data-kind="river">
+								<i aria-hidden="true"></i>{t('worldLegendRiver')}
+							</li>{/if}
+						{#if legend.bridge}<li data-kind="bridge">
+								<i aria-hidden="true"></i>{t('worldLegendBridge')}
+							</li>{/if}
+						{#if legend.closed}<li data-kind="closed">
+								<i aria-hidden="true"></i>{t('worldLegendClosed')}
+							</li>{/if}
+					</ul>
+				{/if}
 				{#if mapUnavailable}
 					<p class="map-note glass" role="status">{t('worldMapUnavailable')}</p>
 				{/if}
@@ -391,6 +508,7 @@
 				</div>
 			{:else if status === 'error'}
 				<div class="state-card glass" role="alert">
+					{@render scenarioSwitch()}
 					<h2>{t('engineUnavailableTitle')}</h2>
 					<p>{t('engineUnavailableBody', { engine: engineLabel(engine) })}</p>
 					{#if errorText}<p class="detail">{errorText}</p>{/if}
@@ -398,11 +516,18 @@
 				</div>
 			{:else}
 				<div class="state-card glass" role="status">
+					{@render scenarioSwitch()}
 					<h2>{t('noRunTitle')}</h2>
 					{#if isParticipant}
 						<p>{t('participantNoRuns')}</p>
 					{:else}
-						<p>{t('worldEmptyBody')}</p>
+						<p>
+							{t('worldEmptyBody', {
+								scenario: scenarioName,
+								left: branchLabel(branches[0]),
+								right: branchLabel(branches[1])
+							})}
+						</p>
 						<button
 							class="primary"
 							type="button"
@@ -483,8 +608,9 @@
 			</section>
 
 			<aside class="inspector glass" aria-label={t('residentFocus')}>
+				{@render scenarioSwitch()}
 				<div class="segmented" role="group" aria-label={t('worldBranch')}>
-					{#each WORLD_BRANCHES as item (item)}
+					{#each branches as item (item)}
 						<button
 							type="button"
 							class={{ active: branch === item }}
@@ -577,6 +703,12 @@
 								<b class="need-value">{need.value}</b>
 							</div>
 						{/each}
+						{#if typeof selected.hungry_since === 'number'}
+							<p class="episode">{t('worldHungrySince', { tick: selected.hungry_since })}</p>
+						{/if}
+						{#if typeof selected.tired_since === 'number'}
+							<p class="episode">{t('worldTiredSince', { tick: selected.tired_since })}</p>
+						{/if}
 						{#if selected.scripted_to}
 							<p class="scripted">
 								{selected.hold_until !== null
@@ -607,6 +739,30 @@
 					</ol>
 				{/if}
 
+				{#if tracksNeeds || memories.length > 0}
+					<h2 class="section-title">{t('worldNeedMemoriesTitle', { name: selectedAgent.name })}</h2>
+					{#if memories.length === 0}
+						<p class="muted">{t('worldNoNeedMemories')}</p>
+					{:else}
+						<ol class="events need-memories" data-testid="need-memories">
+							{#each memories as memory (memory.memoryId)}
+								<li data-kind={memory.kind}>
+									<span class="ev-tick">{t('tickChip', { tick: memory.tick })}</span>
+									<span class="ev-text">{memory.text}</span>
+									{#each memory.evidence as evidence (evidence)}
+										<small class="mono">{t('worldMemoryEvidence', { event: evidence })}</small>
+									{/each}
+									{#if memory.appraisal}
+										<small class={`appraisal ${memory.appraisal}`}>
+											{t('worldMemoryEmotion', { appraisal: appraisalLabel(memory.appraisal) })}
+										</small>
+									{/if}
+								</li>
+							{/each}
+						</ol>
+					{/if}
+				{/if}
+
 				<h2 class="section-title">{t('worldCompareTitle', { tick })}</h2>
 				<p class="muted">
 					{divergence === null ? t('worldSame') : t('worldDiverge', { tick: divergence })}
@@ -616,8 +772,8 @@
 						<thead>
 							<tr>
 								<th scope="col">{t('worldCompareResident')}</th>
-								<th scope="col">{t('branchOrdinary')}</th>
-								<th scope="col">{t('branchFestival')}</th>
+								<th scope="col">{branchLabel(branches[0])}</th>
+								<th scope="col">{branchLabel(branches[1])}</th>
 								<th scope="col">{t('worldCompareDelta')}</th>
 							</tr>
 						</thead>
@@ -625,7 +781,7 @@
 							{#each comparison as row (row.agentId)}
 								<tr class={{ selected: row.agentId === selectedId }}>
 									<th scope="row">{names[row.agentId] ?? row.agentId}</th>
-									{#each [{ resident: row.left, world: worldsAtTick.ordinary }, { resident: row.right, world: worldsAtTick.festival }] as side, index (index)}
+									{#each [{ resident: row.left, world: worldsAtTick[0] }, { resident: row.right, world: worldsAtTick[1] }] as side, index (index)}
 										<td>
 											{#if side.resident}
 												<span class="cell-place">
@@ -812,6 +968,46 @@
 		color: var(--muted);
 	}
 
+	.legend {
+		position: absolute;
+		right: 14px;
+		top: 14px;
+		margin: 0;
+		padding: 8px 12px;
+		list-style: none;
+		border-radius: var(--radius-inner);
+		display: grid;
+		gap: 5px;
+		font: 600 12px var(--font-ui);
+		pointer-events: none;
+	}
+
+	.legend li {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.legend i {
+		width: 12px;
+		height: 12px;
+		border-radius: 3px;
+		border: 1px solid rgba(255, 255, 255, 0.35);
+	}
+
+	.legend [data-kind='river'] i {
+		background: #0e6e77;
+		box-shadow: inset 0 -3px 0 #7fe3d8;
+	}
+
+	.legend [data-kind='bridge'] i {
+		background: repeating-linear-gradient(90deg, #8a5a35 0 3px, #6a4227 3px 4px);
+	}
+
+	.legend [data-kind='closed'] i {
+		background: repeating-linear-gradient(90deg, #e2553d 0 3px, #fff4e0 3px 6px);
+	}
+
 	.map-note {
 		position: absolute;
 		left: 14px;
@@ -968,7 +1164,8 @@
 		max-height: calc(100dvh - 106px);
 	}
 
-	.segmented {
+	.segmented,
+	.scenario-switch {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 4px;
@@ -977,7 +1174,8 @@
 		background: var(--panel-2);
 	}
 
-	.segmented button {
+	.segmented button,
+	.scenario-switch button {
 		min-height: 44px;
 		border: 0;
 		border-radius: 8px;
@@ -990,6 +1188,11 @@
 	.segmented button.active {
 		background: var(--accent-2);
 		color: #052226;
+	}
+
+	.scenario-switch button.active {
+		background: var(--accent);
+		color: var(--accent-ink);
 	}
 
 	.parity {
@@ -1162,6 +1365,25 @@
 		background: var(--accent);
 	}
 
+	.episode {
+		margin: 0;
+		font: 500 12px var(--font-mono);
+		color: #ffd166;
+	}
+
+	.events small.mono {
+		font-family: var(--font-mono);
+		word-break: break-all;
+	}
+
+	.events small.appraisal.relief {
+		color: var(--accent-2);
+	}
+
+	.events small.appraisal.hardship {
+		color: var(--accent);
+	}
+
 	.scripted {
 		margin: 0;
 		font: 500 12px var(--font-mono);
@@ -1274,6 +1496,15 @@
 
 		.clock {
 			display: none;
+		}
+
+		.legend {
+			top: auto;
+			right: 8px;
+			bottom: 8px;
+			padding: 6px 9px;
+			gap: 3px;
+			font-size: 11px;
 		}
 
 		.clock-inline {

@@ -240,6 +240,19 @@ in [runtime.md](runtime.md).
   `move` events (`agent`, `place`, `until_tick?`) only in world scenarios and
   add `world` (with `clock`) to snapshots of world runs. Validation follows
   `packages/fixtures/world-validation.json`.
+- World obstacles and need memories ([world-paths.md](world-paths.md)):
+  `world.obstacles` (at most 256 `{x, y, width?, height?}` rectangles; a
+  place on a blocked cell or unreachable from another is `422`) and the
+  event `block` (`x`, `y`, `width?`, `height?`; world scenarios only, `422`
+  when it covers or cuts off a place, `409` at apply time when combined
+  closures would). Movement then follows a 4-neighbour shortest path, ties
+  east, west, south, north, pinned by `packages/fixtures/world-paths.json`.
+  `world.need_memories: true` adds derived `relief` events
+  (`relief_<agent>_<need>_<tick>`: `need`, `place`, `waited_minutes`,
+  `value`), resident-only perceptions and memories
+  (`need_…_<agent>`, `relief_…_<agent>`) and the appraisals `hardship` and
+  `relief` (also accepted by `emotions/appraise`). Snapshots add
+  `world.obstacles` and resident `hungry_since`/`tired_since` only when used.
 - `POST /runs/{run_id}/slots/claim` and `POST /runs/{run_id}/slots/release`
   take `{version,run_id,agent_id,controller}`. Claim requires a non-completed
   run (tick 0 included), is idempotent for the same controller, fails `409` for another

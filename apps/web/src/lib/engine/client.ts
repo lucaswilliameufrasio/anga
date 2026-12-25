@@ -413,31 +413,55 @@ export function subscribeStream(
 	};
 }
 
-export type WorldBranch = 'ordinary' | 'festival';
-export const WORLD_SCENARIO = 'quay-days';
-export const WORLD_BRANCHES: WorldBranch[] = ['ordinary', 'festival'];
+export type WorldBranch = string;
+export type WorldScenarioId = 'quay-days' | 'footbridge';
 
-export function worldRunId(branch: WorldBranch, engine: EngineId): string {
-	return `qd-${branch}-${engine === 'python' ? 'py' : 'rs'}`;
+/**
+ * Scenarios shown on /world: each compares exactly two branches. The run id
+ * prefix keeps the demo runs distinct per scenario, branch and engine.
+ */
+export const WORLD_SCENARIOS: Record<
+	WorldScenarioId,
+	{ prefix: string; branches: [WorldBranch, WorldBranch] }
+> = {
+	'quay-days': { prefix: 'qd', branches: ['ordinary', 'festival'] },
+	footbridge: { prefix: 'fb', branches: ['open', 'closed'] }
+};
+export const WORLD_SCENARIO_IDS = Object.keys(WORLD_SCENARIOS) as WorldScenarioId[];
+export const DEFAULT_WORLD_SCENARIO: WorldScenarioId = 'quay-days';
+
+export function isWorldScenario(value: string | null | undefined): value is WorldScenarioId {
+	return typeof value === 'string' && value in WORLD_SCENARIOS;
 }
 
-export function isWorldBranch(value: string | null | undefined): value is WorldBranch {
-	return value === 'ordinary' || value === 'festival';
+export function worldRunId(
+	scenario: WorldScenarioId,
+	branch: WorldBranch,
+	engine: EngineId
+): string {
+	return `${WORLD_SCENARIOS[scenario].prefix}-${branch}-${engine === 'python' ? 'py' : 'rs'}`;
 }
 
-/** Creates (idempotently) and completes the four Quay Days demo runs. */
-export async function ensureWorldRuns(): Promise<void> {
+export function isWorldBranch(
+	scenario: WorldScenarioId,
+	value: string | null | undefined
+): value is WorldBranch {
+	return typeof value === 'string' && WORLD_SCENARIOS[scenario].branches.includes(value);
+}
+
+/** Creates (idempotently) and completes the four demo runs of a world scenario. */
+export async function ensureWorldRuns(scenario: WorldScenarioId): Promise<void> {
 	const engines: EngineId[] = ['python', 'rust'];
 	await Promise.all(
-		WORLD_BRANCHES.flatMap((branch) =>
+		WORLD_SCENARIOS[scenario].branches.flatMap((branch) =>
 			engines.map(async (engine) => {
-				const runId = worldRunId(branch, engine);
+				const runId = worldRunId(scenario, branch, engine);
 				let state = await loadRunState(engine, runId);
 				if (!state) {
 					state = await apiPost<RunView>(engine, 'runs', {
 						version: 1,
 						run_id: runId,
-						scenario: WORLD_SCENARIO,
+						scenario,
 						branch
 					});
 				}

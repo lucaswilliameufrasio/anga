@@ -412,6 +412,297 @@
           "value": "other"
         }
       ]
+    },
+    {
+      "name": "obstacles away from places are valid",
+      "valid": true,
+      "set": [
+        {
+          "path": [
+            "obstacles"
+          ],
+          "value": [
+            {
+              "x": 3,
+              "y": 0,
+              "height": 3
+            },
+            {
+              "x": 8,
+              "y": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "empty obstacles are valid",
+      "valid": true,
+      "set": [
+        {
+          "path": [
+            "obstacles"
+          ],
+          "value": []
+        }
+      ]
+    },
+    {
+      "name": "obstacles must be a list",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "obstacles"
+          ],
+          "value": {
+            "x": 3,
+            "y": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "obstacle unknown key",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "obstacles"
+          ],
+          "value": [
+            {
+              "x": 3,
+              "y": 0,
+              "depth": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "obstacle x outside width",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "obstacles"
+          ],
+          "value": [
+            {
+              "x": 12,
+              "y": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "obstacle rectangle past the right edge",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "obstacles"
+          ],
+          "value": [
+            {
+              "x": 10,
+              "y": 0,
+              "width": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "obstacle rectangle past the bottom edge",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "obstacles"
+          ],
+          "value": [
+            {
+              "x": 0,
+              "y": 7,
+              "height": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "obstacle zero height",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "obstacles"
+          ],
+          "value": [
+            {
+              "x": 3,
+              "y": 0,
+              "height": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "obstacle missing y",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "obstacles"
+          ],
+          "value": [
+            {
+              "x": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "obstacle boolean coordinate",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "obstacles"
+          ],
+          "value": [
+            {
+              "x": true,
+              "y": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "obstacle float coordinate",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "obstacles"
+          ],
+          "value": [
+            {
+              "x": 3.5,
+              "y": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "obstacle on a place cell",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "obstacles"
+          ],
+          "value": [
+            {
+              "x": 5,
+              "y": 3,
+              "width": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "obstacles sealing a place make it unreachable",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "obstacles"
+          ],
+          "value": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 3
+            },
+            {
+              "x": 0,
+              "y": 2,
+              "width": 3
+            },
+            {
+              "x": 0,
+              "y": 1
+            },
+            {
+              "x": 2,
+              "y": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "obstacles splitting the grid make places unreachable",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "obstacles"
+          ],
+          "value": [
+            {
+              "x": 4,
+              "y": 0,
+              "height": 8
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "need_memories true is valid",
+      "valid": true,
+      "set": [
+        {
+          "path": [
+            "need_memories"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "need_memories must be a boolean",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "need_memories"
+          ],
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "name": "need_memories integer is invalid",
+      "valid": false,
+      "set": [
+        {
+          "path": [
+            "need_memories"
+          ],
+          "value": 1
+        }
+      ]
     }
   ]
 }
