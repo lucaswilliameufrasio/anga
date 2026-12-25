@@ -186,6 +186,15 @@ everyone to the square until tick 17 (23:00). Hunger delays Noemi until tick
 16, everyone gets home after midnight, and on day 2 at 12:00 Davi and Rosa
 finish with energy 44 and 51 instead of 79 and 82.
 
+Optional `world.obstacles` (blocked rectangles) and the `block` event close
+cells. With obstacles, residents take a 4-neighbour shortest path (ties east,
+west, south, north) and pick the nearest food by path distance. Optional
+`world.need_memories` turns need episodes into the resident's own memories
+and `hardship`/`relief` emotions. Worlds that use neither keep their
+behaviour and digests. [`footbridge`](../packages/scenarios/footbridge.json)
+(branches `open` and `closed`, last tick `24`) shows both. See
+[world-paths.md](world-paths.md).
+
 ### Society subsystems (`evening-school`)
 
 A scenario may declare `subsystems: {"<name>": config}` and residents with
@@ -438,7 +447,8 @@ intervention runs) and the paired benchmark runner (fresh parity + exclusion
 report); the `quay-days` world (initial state, clock, need/depart/arrive
 events, both endings, scripted moves deferred by needs, fork digest equality,
 branch-changing fork convergence, move interventions and their rejections,
-and the shared validation fixture); explicit current checkpoint; and
+and the shared validation fixture); `footbridge` obstacles, paths and need
+memories ([world-paths.md](world-paths.md)); explicit current checkpoint; and
 persistence across engine restarts.
 Responses and snapshots are compared canonically between Python and Rust.
 
@@ -457,7 +467,8 @@ runner (no hosted benchmark service); checkpoints capture state at committed
 ticks (manual API changes can be re-captured with
 `POST /runs/{run_id}/checkpoints`); policy effects are inspectable through
 state/query endpoints rather than expanded individually inside stream event
-payloads; the world is a tile grid with straight X-then-Y movement (no
-obstacles or pathfinding), two needs and scripted/scheduled goals, and its
-derived events do not yet feed perception, memory or dialogue; and semantic
+payloads; the world is a tile grid with straight X-then-Y movement unless it
+declares obstacles (then shortest paths), two needs and scripted/scheduled
+goals; only worlds with `need_memories` turn need episodes into perceptions
+and memories, and no derived world event feeds dialogue directly; and semantic
 embeddings and LLM dialogue/policies remain future work.
