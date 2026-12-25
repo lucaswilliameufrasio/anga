@@ -21,7 +21,13 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from . import cognition_merge, missed_payments, paired, subsystem_runtime
+from . import (
+    cognition_merge,
+    embedding_models,
+    missed_payments,
+    paired,
+    subsystem_runtime,
+)
 from . import world as world_model
 from .embedding import EMBEDDING_MODEL, embed, vector_literal
 
@@ -143,11 +149,19 @@ class RetrieveRequest(Strict):
     query: str = Field(min_length=1, max_length=MAX_TEXT)
     top_k: int = Field(default=5, ge=1, le=100)
     ticks_per_day: int = Field(default=1, ge=1, le=1_000_000)
+    embedding_model: str | None = Field(default=None, min_length=1, max_length=300)
 
     @field_validator("run_id", "agent_id")
     @classmethod
     def validate_ids(cls, value: str) -> str:
         return check_id(value)
+
+    @field_validator("embedding_model")
+    @classmethod
+    def validate_model(cls, value: str | None) -> str | None:
+        if value is not None and not all(33 <= ord(char) <= 126 for char in value):
+            raise ValueError("embedding_model must be printable ASCII")
+        return value
 
 
 class MaintenanceRequest(Strict):
@@ -324,6 +338,7 @@ class RunCreateRequest(Strict):
     scenario: str
     branch: str
     disabled_subsystems: list[str] | None = Field(default=None, max_length=64)
+    embedding: embedding_models.EmbeddingConfig | None = None
 
     @field_validator("run_id", "scenario", "branch")
     @classmethod
@@ -770,6 +785,9 @@ MEMORY_COLUMNS = (
     "memory_id, agent_id, kind, text, source, importance, affect, "
     "created_tick, pinned, retired_tick, last_used_tick, embedding_model"
 )
+QUALIFIED_MEMORY_COLUMNS = ", ".join(
+    f"m.{column.strip()}" for column in MEMORY_COLUMNS.split(",")
+)
 
 
 async def load_memory_by_id(conn, run_id: str, memory_id: str):
@@ -847,9 +865,11 @@ async def create_memory(run_id: str, request: Request):
     data = parse_model(MemoryCreate, payload)
     if data.run_id != run_id:
         raise HTTPException(409)
-    embedding = embed(data.text)
-    if embedding is None:
-        raise HTTPException(422)
+    async with request.app.state.pool.connection() as conn:
+        config = await embedding_models.run_config(conn, data.run_id)
+        embedding = (await embedding_models.embed_texts(conn, config, [data.text]))[0]
+    model = embedding_models.model_key(config)
+    lexical_literal = vector_literal(embedding) if model == EMBEDDING_MODEL else None
     sorted_evidence = sorted(data.evidence)
     expected = {
         "version": 1,
@@ -866,7 +886,7 @@ async def create_memory(run_id: str, request: Request):
         "pinned": data.pinned,
         "retired_tick": None,
         "last_used_tick": None,
-        "embedding_model": EMBEDDING_MODEL,
+        "embedding_model": model,
     }
     async with request.app.state.pool.connection() as conn, conn.transaction():
         for event_id in sorted_evidence:
@@ -895,12 +915,16 @@ async def create_memory(run_id: str, request: Request):
                 data.affect,
                 data.created_tick,
                 data.pinned,
-                EMBEDDING_MODEL,
-                vector_literal(embedding),
+                model,
+                lexical_literal,
             ),
         )
         inserted = await cursor.fetchone()
         if inserted is not None:
+            if lexical_literal is None:
+                await embedding_models.store_vector(
+                    conn, data.run_id, data.memory_id, config, embedding
+                )
             for event_id in sorted_evidence:
                 await conn.execute(
                     "INSERT INTO memory_evidence "
@@ -926,16 +950,25 @@ async def retrieve_memories(run_id: str, request: Request):
     data = parse_model(RetrieveRequest, payload)
     if data.run_id != run_id:
         raise HTTPException(409)
-    query_embedding = embed(data.query)
-    if query_embedding is None:
-        raise HTTPException(422)
-    query_literal = vector_literal(query_embedding)
     async with request.app.state.pool.connection() as conn:
+        config = await embedding_models.retrieval_config(
+            conn, data.run_id, data.embedding_model
+        )
+        model = embedding_models.model_key(config)
+        query_embedding = (
+            await embedding_models.embed_texts(conn, config, [data.query])
+        )[0]
+        query_literal = vector_literal(query_embedding)
+        # Never rank a subset: a model missing any active memory is a 409.
+        if await embedding_models.missing_for_retrieval(
+            conn, data.run_id, data.agent_id, data.tick, model
+        ):
+            raise HTTPException(409)
         evidence = await evidence_map(conn, data.run_id, data.agent_id)
         pinned_rows = await fetch_all(
             conn,
             f"SELECT {MEMORY_COLUMNS} FROM memories AS m "
-            "WHERE m.run_id=%s AND m.agent_id=%s AND m.embedding_model=%s "
+            "WHERE m.run_id=%s AND m.agent_id=%s "
             "AND m.created_tick <= %s AND (m.retired_tick IS NULL OR m.retired_tick > %s) "
             "AND m.pinned AND NOT EXISTS (SELECT 1 FROM memory_unpins AS u "
             "WHERE u.run_id=m.run_id AND u.memory_id=m.memory_id AND u.agent_id=m.agent_id "
@@ -943,7 +976,6 @@ async def retrieve_memories(run_id: str, request: Request):
             (
                 data.run_id,
                 data.agent_id,
-                EMBEDDING_MODEL,
                 data.tick,
                 data.tick,
                 data.tick,
@@ -955,18 +987,21 @@ async def retrieve_memories(run_id: str, request: Request):
         ]
         rows = await fetch_all(
             conn,
-            f"SELECT {MEMORY_COLUMNS}, m.embedding <=> %s::vector AS distance "
-            "FROM memories AS m "
-            "WHERE m.run_id=%s AND m.agent_id=%s AND m.embedding_model=%s "
+            f"SELECT {QUALIFIED_MEMORY_COLUMNS}, COALESCE(e.embedding, CASE WHEN "
+            "m.embedding_model=%s THEN m.embedding END) <=> %s::vector AS distance "
+            "FROM memories AS m LEFT JOIN memory_embeddings AS e "
+            "ON e.run_id=m.run_id AND e.memory_id=m.memory_id AND e.embedding_model=%s "
+            "WHERE m.run_id=%s AND m.agent_id=%s "
             "AND m.created_tick <= %s AND (m.retired_tick IS NULL OR m.retired_tick > %s) "
             "AND (NOT m.pinned OR EXISTS (SELECT 1 FROM memory_unpins AS u "
             "WHERE u.run_id=m.run_id AND u.memory_id=m.memory_id AND u.agent_id=m.agent_id "
             "AND u.unpinned_tick <= %s))",
             (
+                model,
                 query_literal,
+                model,
                 data.run_id,
                 data.agent_id,
-                EMBEDDING_MODEL,
                 data.tick,
                 data.tick,
                 data.tick,
@@ -999,7 +1034,7 @@ async def retrieve_memories(run_id: str, request: Request):
         "tick": data.tick,
         "top_k": data.top_k,
         "ticks_per_day": data.ticks_per_day,
-        "embedding_model": EMBEDDING_MODEL,
+        "embedding_model": model,
         "weights": {
             "similarity": 0.40,
             "importance": 0.25,
@@ -1009,6 +1044,16 @@ async def retrieve_memories(run_id: str, request: Request):
         "pinned": pinned,
         "memories": ranked,
     }
+
+
+@app.post("/runs/{run_id}/embeddings/query")
+async def query_embeddings(run_id: str, request: Request):
+    return await embedding_models.query(run_id, request)
+
+
+@app.post("/runs/{run_id}/embeddings/backfill")
+async def backfill_embeddings(run_id: str, request: Request):
+    return await embedding_models.backfill(run_id, request)
 
 
 def round6(value: float) -> float:
@@ -1471,9 +1516,11 @@ async def reflect_memory(run_id: str, request: Request):
     supporting_ids = sorted(data.supporting_memory_ids)
     if data.memory_id in supporting_ids:
         raise HTTPException(422)
-    embedding = embed(data.text)
-    if embedding is None:
-        raise HTTPException(422)
+    async with request.app.state.pool.connection() as conn:
+        config = await embedding_models.run_config(conn, data.run_id)
+        embedding = (await embedding_models.embed_texts(conn, config, [data.text]))[0]
+    model = embedding_models.model_key(config)
+    lexical_literal = vector_literal(embedding) if model == EMBEDDING_MODEL else None
     async with request.app.state.pool.connection() as conn, conn.transaction():
         sources = []
         evidence_set: set[str] = set()
@@ -1517,7 +1564,7 @@ async def reflect_memory(run_id: str, request: Request):
             "pinned": False,
             "retired_tick": None,
             "last_used_tick": None,
-            "embedding_model": EMBEDDING_MODEL,
+            "embedding_model": model,
         }
         existing = await load_memory_by_id(conn, data.run_id, data.memory_id)
         if existing is not None:
@@ -1549,8 +1596,8 @@ async def reflect_memory(run_id: str, request: Request):
                 data.importance,
                 data.affect,
                 data.created_tick,
-                EMBEDDING_MODEL,
-                vector_literal(embedding),
+                model,
+                lexical_literal,
             ),
         )
         inserted = await cursor.fetchone()
@@ -1583,6 +1630,10 @@ async def reflect_memory(run_id: str, request: Request):
                 "INSERT INTO reflection_sources (run_id, memory_id, agent_id, "
                 "supporting_memory_id) VALUES (%s,%s,%s,%s)",
                 (data.run_id, data.memory_id, data.agent_id, supporting_id),
+            )
+        if lexical_literal is None:
+            await embedding_models.store_vector(
+                conn, data.run_id, data.memory_id, config, embedding
             )
         new_memory = await load_memory_by_id(conn, data.run_id, data.memory_id)
         if new_memory is None:
@@ -2713,9 +2764,7 @@ async def runtime_create_memory(
     created_tick: int,
     pinned: bool,
 ):
-    embedding = embed(text)
-    if embedding is None:
-        raise HTTPException(422)
+    model, lexical_literal = await embedding_models.creation_vector(conn, run_id, text)
     sorted_evidence = sorted(evidence)
     await conn.execute(
         "INSERT INTO memories (run_id, memory_id, agent_id, kind, text, source, "
@@ -2732,8 +2781,8 @@ async def runtime_create_memory(
             affect,
             created_tick,
             pinned,
-            EMBEDDING_MODEL,
-            vector_literal(embedding),
+            model,
+            lexical_literal,
         ),
     )
     for event_id in sorted_evidence:
@@ -3861,6 +3910,7 @@ async def process_tick(
         )
     await world_tick(conn, run_id, scenario, tick)
     await subsystem_runtime.step_all(conn, run_row, scenario, tick)
+    await embedding_models.flush_pending(conn, run_id)
     retired = await runtime_maintenance(conn, run_id, tick, int(run_row[4]))
     await append_stream(
         conn, run_id, tick, "maintenance", {"tick": tick, "retired": retired}
@@ -3888,6 +3938,7 @@ async def create_run(request: Request):
     ticks_per_day = int(scenario["ticks_per_day"])
     last_tick = int(scenario["last_tick"])
     disabled = subsystem_runtime.normalize_disabled(scenario, data.disabled_subsystems)
+    embedding = embedding_models.config_dict(data.embedding)
     async with request.app.state.pool.connection() as conn, conn.transaction():
         existing = await get_run_row(conn, data.run_id)
         if existing is not None:
@@ -3900,6 +3951,7 @@ async def create_run(request: Request):
                 and existing[7] is None
                 and existing[9] is None
                 and subsystem_runtime.same_disabled(existing, disabled)
+                and await embedding_models.same_primary(conn, data.run_id, embedding)
             ):
                 return run_view(existing, await get_run_agents(conn, data.run_id))
             raise HTTPException(409)
@@ -3935,6 +3987,7 @@ async def create_run(request: Request):
                 and existing[7] is None
                 and existing[9] is None
                 and subsystem_runtime.same_disabled(existing, disabled)
+                and await embedding_models.same_primary(conn, data.run_id, embedding)
             ):
                 return run_view(existing, await get_run_agents(conn, data.run_id))
             raise HTTPException(409)
@@ -3992,6 +4045,7 @@ async def create_run(request: Request):
         if config is not None:
             await save_world_state(conn, data.run_id, world_model.initial_state(config))
         await subsystem_runtime.initialize_run(conn, data.run_id, scenario, disabled)
+        await embedding_models.register_primary(conn, data.run_id, embedding)
         run_row = await get_run_row(conn, data.run_id)
         if run_row is None:
             raise HTTPException(503)
@@ -4523,6 +4577,7 @@ async def run_command(run_id: str, request: Request):
                 tick,
                 False,
             )
+        await embedding_models.flush_pending(conn, run_id)
         snapshot = await build_snapshot(conn, run_row, tick)
         digest = state_digest(snapshot)
         cursor = await conn.execute(
@@ -4894,9 +4949,12 @@ async def create_fork_run(
             ),
         )
     for item in snapshot["memories"]:
-        embedding = embed(item["text"])
-        if embedding is None:
-            raise HTTPException(503)
+        lexical_literal = None
+        if item["embedding_model"] == EMBEDDING_MODEL:
+            embedding = embed(item["text"])
+            if embedding is None:
+                raise HTTPException(503)
+            lexical_literal = vector_literal(embedding)
         await conn.execute(
             "INSERT INTO memories (run_id, memory_id, agent_id, kind, text, "
             "source, importance, affect, created_tick, pinned, retired_tick, "
@@ -4916,9 +4974,10 @@ async def create_fork_run(
                 item["retired_tick"],
                 item["last_used_tick"],
                 item["embedding_model"],
-                vector_literal(embedding),
+                lexical_literal,
             ),
         )
+    await embedding_models.copy_for_fork(conn, run_id, fork_run_id)
     for item in snapshot["memory_evidence"]:
         await conn.execute(
             "INSERT INTO memory_evidence (run_id, memory_id, agent_id, "

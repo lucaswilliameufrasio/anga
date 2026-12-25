@@ -593,7 +593,7 @@ async def apply_effect(
             )
             if seen is None:
                 raise HTTPException(409)
-        if core.embed(body) is None:
+        if not await core.embedding_models.accepts_text(conn, run_id, body):
             raise HTTPException(503)
         await core.runtime_create_memory(
             conn,
