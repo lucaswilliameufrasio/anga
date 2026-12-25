@@ -39,6 +39,7 @@
 	import AuthChip from '#lib/components/AuthChip.svelte';
 	import BrandMark from '#lib/components/BrandMark.svelte';
 	import SubsystemPanel from '#lib/components/SubsystemPanel.svelte';
+	import ModelBudgetPanel from '#lib/components/ModelBudgetPanel.svelte';
 	import { buildSubsystemPanels } from '#lib/subsystems/model';
 	import { PRESENTERS } from '#lib/subsystems/presenters';
 
@@ -2119,6 +2120,13 @@
 							{t}
 						/>
 					{/if}
+					<ModelBudgetPanel
+						engine={selectedSpec.engine}
+						runId={selectedSpec.runId}
+						currentTick={selectedState.current_tick}
+						names={Object.fromEntries(agentList.map((agent) => [agent.id, agent.name]))}
+						{t}
+					/>
 				{/if}
 			{/if}
 		</main>

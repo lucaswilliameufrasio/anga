@@ -106,6 +106,7 @@ test('OIDC login, logout, roles and participant-restricted views', async ({ page
 	await expect(page.locator('.lab-root')).toBeVisible();
 	await expect(page.locator('.sidebar')).toContainText('Forgotten Debt');
 	await expect(page.locator('.auth-chip')).toContainText('Ava Evaluator');
+	await expect(page.getByTestId('model-panel')).toBeVisible();
 
 	// Member administration requires step-up MFA, then edits the membership store.
 	const adminBlocked = await page.request.get('/api/admin/members');
@@ -280,7 +281,9 @@ test('OIDC login, logout, roles and participant-restricted views', async ({ page
 				cassette_id: null
 			}
 		],
-		['runs/fd-receipt-py/models/usage', { version: 1, run_id: 'fd-receipt-py' }]
+		['runs/fd-receipt-py/models/usage', { version: 1, run_id: 'fd-receipt-py' }],
+		['runs/fd-receipt-py/models/accounting', { version: 1, run_id: 'fd-receipt-py' }],
+		['runs/fd-receipt-py/models/budget', { version: 1, run_id: 'fd-receipt-py', call_limit: 1 }]
 	] as const) {
 		const response = await apiPost(page.request, 'python', path, body as Record<string, unknown>);
 		expect(response.status, path).toBe(403);

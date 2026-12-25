@@ -117,8 +117,11 @@ export function filterSnapshot(snapshot, agentId) {
 		: [];
 	// Subsystem states describe every resident (skills, health, votes...), so
 	// participants never receive them.
+	// The active model policy (provider, cassette, limits) is evaluator metadata,
+	// like model_profiles below.
 	const visible = { ...source };
 	delete visible.subsystems;
+	delete visible.model_policy;
 	return {
 		...visible,
 		agents: ownRows(source.agents, agentId),
