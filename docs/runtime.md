@@ -18,7 +18,11 @@ digest-bound checkpoint at every tick. No LLM or paid inference is used.
   branches return `422`, unreadable/malformed files `503`. The run starts at
   `current_tick: 0` with the scenario seed, ticks per day, last tick and
   initial agent balances/personas. Identical creation retries are idempotent;
-  a conflicting configuration returns `409`.
+  a conflicting configuration returns `409`. Optional `embedding` chooses the
+  run's embedding model (default `local-hash-v1`); semantic models embed each
+  tick's new memories in one batch at the end of the tick, inside its
+  transaction, so a provider failure rolls the tick back
+  ([embeddings.md](embeddings.md)).
 - The response run view contains `run_id`, `scenario`, `branch`, `seed`,
   `ticks_per_day`, `current_tick`, `last_tick`, `completed`
   (`current_tick == last_tick`), `parent_run_id`, `fork_tick` and sorted

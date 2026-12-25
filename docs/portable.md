@@ -36,8 +36,12 @@ One UTF-8 JSON object, written canonically (sorted keys, no whitespace):
 Rows are discovered from the catalog rather than a fixed table list: every
 public table with a `run_id` column contributes the selected runs' rows, and
 `model_cassettes` contributes the cassettes referenced by the runs' model
-profiles and calls. New tables added by later phases are therefore exported
-without changing the tool, as long as they carry `run_id`.
+profiles and calls, and `embedding_cassettes` those referenced by
+`run_embedding_models`. Partitions are read only through their parent table
+(`memory_embeddings`), so semantic vectors travel once. New tables added by
+later phases are therefore exported without changing the tool, as long as
+they carry `run_id`. Exports made before embedding models existed, and exports
+of `local-hash-v1` runs, have no embedding tables and import unchanged.
 
 ## Import rules
 

@@ -37,12 +37,17 @@ wrong types and out-of-range values return `422`.
   perception of the same run and agent (otherwise `409`); `importance` and
   `affect` are finite numbers in `[0,1]`; `pinned` is a boolean. The response
   is the normalized memory view with sorted evidence, null retirement/access
-  fields and `embedding_model: "local-hash-v1"`. Identical retries are
-  idempotent; conflicts return `409`.
+  fields and the run's `embedding_model` (`"local-hash-v1"` by default).
+  Identical retries are idempotent; conflicts return `409`. In a run with a
+  semantic embedding model any text is accepted; a provider failure is `502`
+  and a replay cassette miss `404`, with nothing written.
 - `POST /runs/{run_id}/memories/retrieve` requests
-  `{version,run_id,agent_id,tick,query,top_k,ticks_per_day}`. `top_k` defaults
-  to 5 (1..100), `ticks_per_day` defaults to 1 (1..1000000); `query` must have
-  at least one ASCII alphanumeric token. The response contains `pinned` memory
+  `{version,run_id,agent_id,tick,query,top_k,ticks_per_day,embedding_model}`.
+  `top_k` defaults to 5 (1..100), `ticks_per_day` defaults to 1 (1..1000000);
+  with `local-hash-v1`, `query` must have at least one ASCII alphanumeric
+  token. Optional `embedding_model` (1..300 printable ASCII, default the run's
+  model) must name a model registered for the run (`404` otherwise); if any
+  active memory of the agent lacks a vector for it the answer is `409`. The response contains `pinned` memory
   views (active pinned commitments, sorted by ID), ranked `memories` with
   `similarity`, `recency` and `score`, the embedding model, requested limits
   and weight values. Only the requested agent's memories are eligible. The
@@ -55,6 +60,29 @@ wrong types and out-of-range values return `422`.
   still see the memory.
 
 Memory retrieval is read-only; `last_used_tick` is not updated in this phase.
+
+### Semantic embedding models
+
+- `POST /runs` accepts optional
+  `embedding: {provider, model, dimension, mode, cassette_id}` with `provider`
+  `local-hash-v1` | `openai-compatible` | `ollama`, `dimension` 1..4096 (`32`
+  for `local-hash-v1`), `mode` `live` (default) | `record` | `replay`, and
+  `cassette_id` null exactly for `live`; otherwise `422`. Absent or null means
+  `local-hash-v1`. A creation retry with another model is `409`. Forks inherit
+  the run's models. The stored name is `local-hash-v1` or
+  `<provider>:<model>:<dimension>`.
+- `POST /runs/{run_id}/embeddings/query` takes `{version,run_id}` and returns
+  `{version,run_id,embedding_model,models}`; each model has `embedding_model`,
+  `provider`, `model`, `dimension`, `mode`, `cassette_id`, `primary`,
+  `memories`, `embedded`, `missing` (missing run `404`).
+- `POST /runs/{run_id}/embeddings/backfill` takes
+  `{version,run_id,embedding,limit}` (`limit` 1..1000, default 64) and returns
+  `{version,run_id,embedding_model,embedded,remaining,unembeddable,complete}`.
+  A different configuration under an existing model name is `409`; provider
+  failure `502`; replay miss `404`.
+- Provider floats are quantized as `sign(f)·floor(|f|·10^6 + 0.5)`, clamped to
+  ±2^24, in both engines; a tick whose embedding call fails rolls back whole.
+  Details in [embeddings.md](embeddings.md).
 The [decision exchange](../packages/contracts/example.json) remains the logical
 boundary inside either worker, not an instruction to expose private memories
 over a public API.
@@ -426,8 +454,8 @@ Protocol details, close codes and frame examples are in
 Profiles/dialogue memories/checkpoints/fork survive restarts; model calls
 usage audit does not copy on fork. Model-generated mutations beyond dialogue
 replies, per-profile budgets/cost, WebSocket authentication/subscription
-filters (handled at the OIDC web proxy boundary) and semantic embedding
-providers remain future work.
+filters (handled at the OIDC web proxy boundary) remain future work;
+semantic embedding providers are described in [embeddings.md](embeddings.md).
 
 ### Phases 17–18: operations commands (not HTTP)
 
