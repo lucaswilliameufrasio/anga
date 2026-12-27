@@ -85,6 +85,62 @@ Limits: both sets are small, the sentences are short and one author wrote both
 the texts and the labels. The results compare these models on these sets; they
 do not predict quality in long runs.
 
+## Context budget (2026-12-27)
+
+When a run limits the context of a reply
+([models.md](../docs/models.md#context-budget)), are the memories needed for
+the answer still in it? `long_memory.py` builds deterministic lives of about
+300, 1,000 and 5,000 memories in Portuguese and English, each with 52 questions: an
+old fact asked in other words, the same across languages, the newest version
+of a fact that changed, what happened yesterday, and "how many times". Each
+question was also asked and remembered before, up to 20 times.
+`context_budget.py` applies the engine's own rules. A question is covered when
+**all** the memories it needs are sent, or counted in a repeat.
+
+Share of questions covered, with `bge-m3`:
+
+| Memories | All of them (est. tokens) | Limit | Newest first | Search weights | Without grouping | `context-v1` |
+|---|---|---|---|---|---|---|
+| 300 | 25,299 | 1,000 | 0.115 | 0.205 | 0.885 | 0.955 |
+| 300 | 25,299 | 2,000 | 0.173 | 0.365 | 1.000 | 1.000 |
+| 300 | 25,299 | 4,000 | 0.269 | 0.660 | 1.000 | 1.000 |
+| 1,000 | 80,590 | 1,000 | 0.071 | 0.179 | 0.385 | 0.891 |
+| 1,000 | 80,590 | 2,000 | 0.154 | 0.353 | 0.929 | 1.000 |
+| 1,000 | 80,590 | 4,000 | 0.154 | 0.628 | 1.000 | 1.000 |
+| 5,000 | 401,064 | 1,000 | 0.090 | 0.154 | 0.006 | 0.846 |
+| 5,000 | 401,064 | 2,000 | 0.154 | 0.346 | 0.013 | 1.000 |
+| 5,000 | 401,064 | 4,000 | 0.154 | 0.429 | 0.699 | 1.000 |
+
+`context-v1` with the default `local-hash-v1`:
+
+| Memories | Limit 1,000 | Limit 2,000 | Limit 4,000 |
+|---|---|---|---|
+| 300 | 0.154 | 0.308 | 0.494 |
+| 1,000 | 0.103 | 0.160 | 0.308 |
+| 5,000 | 0.058 | 0.141 | 0.218 |
+
+- Choosing by meaning decides the result. The lexical default is weak at any
+  limit tested.
+- The weights of memory search (40% similarity) are wrong for this job:
+  importance, emotion and recency fill the space with unrelated memories.
+- Remembered questions match a question better than its answer. Without
+  grouping they filled the context.
+- A first idea, dropping repeats, scored zero on "how many times". Sending one
+  with its count keeps that answer.
+
+Seeds 1 and 2 were used to choose the weights; the table uses seeds 11, 12 and
+13. Data per kind of question is in
+[results/context-budget.json](results/context-budget.json).
+
+Limits: texts come from templates by one author, so real lives will be harder.
+Coverage is not answer quality: no chat model was called.
+
+```sh
+# with the bge-m3 server above
+uv run --project engines/python python retrieval-eval/context_budget.py \
+  --embeddings-url http://127.0.0.1:18181/v1
+```
+
 ## Result with the fake provider
 
 `make test` runs the script against both engines with the suite's fake

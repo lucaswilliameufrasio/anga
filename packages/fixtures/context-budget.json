@@ -1,0 +1,816 @@
+{
+  "description": "Pure context budget rules shared by context_budget.py and context_budget.rs. Expected values were generated from the Python rules and read by hand.",
+  "score": [
+    {
+      "distance": null,
+      "age_ticks": 0,
+      "ticks_per_day": 1,
+      "expected": 0.05
+    },
+    {
+      "distance": 0.0,
+      "age_ticks": 0,
+      "ticks_per_day": 1,
+      "expected": 1.05
+    },
+    {
+      "distance": 2.0,
+      "age_ticks": 0,
+      "ticks_per_day": 24,
+      "expected": 0.05
+    },
+    {
+      "distance": 0.5,
+      "age_ticks": 72,
+      "ticks_per_day": 24,
+      "expected": 0.775
+    },
+    {
+      "distance": 0.31234567,
+      "age_ticks": 1000,
+      "ticks_per_day": 24,
+      "expected": 0.84383
+    },
+    {
+      "distance": 1.0,
+      "age_ticks": 3,
+      "ticks_per_day": 1,
+      "expected": 0.525
+    },
+    {
+      "distance": -1e-07,
+      "age_ticks": 0,
+      "ticks_per_day": 1,
+      "expected": 1.05
+    }
+  ],
+  "select": [
+    {
+      "name": "everything fits, oldest first",
+      "candidates": [
+        {
+          "memory": {
+            "memory_id": "a",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada broke an arm.",
+            "evidence": [
+              "ev-a"
+            ],
+            "created_tick": 3,
+            "pinned": false
+          },
+          "score": 0.5,
+          "pinned": false,
+          "required": false
+        },
+        {
+          "memory": {
+            "memory_id": "b",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Bruno vendeu peixe na praça.",
+            "evidence": [
+              "ev-b"
+            ],
+            "created_tick": 5,
+            "pinned": false
+          },
+          "score": 0.9,
+          "pinned": false,
+          "required": false
+        },
+        {
+          "memory": {
+            "memory_id": "c",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "市場で魚を買った。",
+            "evidence": [
+              "ev-c"
+            ],
+            "created_tick": 1,
+            "pinned": false
+          },
+          "score": 0.7,
+          "pinned": false,
+          "required": false
+        }
+      ],
+      "available": 10000,
+      "expected": {
+        "sent": [
+          {
+            "memory_id": "c",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "市場で魚を買った。",
+            "evidence": [
+              "ev-c"
+            ],
+            "created_tick": 1,
+            "pinned": false
+          },
+          {
+            "memory_id": "a",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada broke an arm.",
+            "evidence": [
+              "ev-a"
+            ],
+            "created_tick": 3,
+            "pinned": false
+          },
+          {
+            "memory_id": "b",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Bruno vendeu peixe na praça.",
+            "evidence": [
+              "ev-b"
+            ],
+            "created_tick": 5,
+            "pinned": false
+          }
+        ],
+        "omitted": 0
+      }
+    },
+    {
+      "name": "best score first",
+      "candidates": [
+        {
+          "memory": {
+            "memory_id": "a",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada broke an arm.",
+            "evidence": [
+              "ev-a"
+            ],
+            "created_tick": 3,
+            "pinned": false
+          },
+          "score": 0.5,
+          "pinned": false,
+          "required": false
+        },
+        {
+          "memory": {
+            "memory_id": "b",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Bruno vendeu peixe na praça.",
+            "evidence": [
+              "ev-b"
+            ],
+            "created_tick": 5,
+            "pinned": false
+          },
+          "score": 0.9,
+          "pinned": false,
+          "required": false
+        },
+        {
+          "memory": {
+            "memory_id": "c",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "市場で魚を買った。",
+            "evidence": [
+              "ev-c"
+            ],
+            "created_tick": 1,
+            "pinned": false
+          },
+          "score": 0.7,
+          "pinned": false,
+          "required": false
+        }
+      ],
+      "available": 288,
+      "expected": {
+        "sent": [
+          {
+            "memory_id": "c",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "市場で魚を買った。",
+            "evidence": [
+              "ev-c"
+            ],
+            "created_tick": 1,
+            "pinned": false
+          },
+          {
+            "memory_id": "b",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Bruno vendeu peixe na praça.",
+            "evidence": [
+              "ev-b"
+            ],
+            "created_tick": 5,
+            "pinned": false
+          }
+        ],
+        "omitted": 1
+      }
+    },
+    {
+      "name": "exactly one byte short",
+      "candidates": [
+        {
+          "memory": {
+            "memory_id": "a",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada broke an arm.",
+            "evidence": [
+              "ev-a"
+            ],
+            "created_tick": 3,
+            "pinned": false
+          },
+          "score": 0.5,
+          "pinned": false,
+          "required": false
+        },
+        {
+          "memory": {
+            "memory_id": "b",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Bruno vendeu peixe na praça.",
+            "evidence": [
+              "ev-b"
+            ],
+            "created_tick": 5,
+            "pinned": false
+          },
+          "score": 0.9,
+          "pinned": false,
+          "required": false
+        }
+      ],
+      "available": 144,
+      "expected": {
+        "sent": [
+          {
+            "memory_id": "a",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada broke an arm.",
+            "evidence": [
+              "ev-a"
+            ],
+            "created_tick": 3,
+            "pinned": false
+          }
+        ],
+        "omitted": 1
+      }
+    },
+    {
+      "name": "ties by memory id",
+      "candidates": [
+        {
+          "memory": {
+            "memory_id": "y",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "same score one",
+            "evidence": [
+              "ev-y"
+            ],
+            "created_tick": 1,
+            "pinned": false
+          },
+          "score": 0.5,
+          "pinned": false,
+          "required": false
+        },
+        {
+          "memory": {
+            "memory_id": "x",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "same score two",
+            "evidence": [
+              "ev-x"
+            ],
+            "created_tick": 1,
+            "pinned": false
+          },
+          "score": 0.5,
+          "pinned": false,
+          "required": false
+        }
+      ],
+      "available": 130,
+      "expected": {
+        "sent": [
+          {
+            "memory_id": "x",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "same score two",
+            "evidence": [
+              "ev-x"
+            ],
+            "created_tick": 1,
+            "pinned": false
+          }
+        ],
+        "omitted": 1
+      }
+    },
+    {
+      "name": "pinned before better scores",
+      "candidates": [
+        {
+          "memory": {
+            "memory_id": "a",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada broke an arm.",
+            "evidence": [
+              "ev-a"
+            ],
+            "created_tick": 3,
+            "pinned": false
+          },
+          "score": 0.1,
+          "pinned": true,
+          "required": false
+        },
+        {
+          "memory": {
+            "memory_id": "b",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Bruno vendeu peixe na praça.",
+            "evidence": [
+              "ev-b"
+            ],
+            "created_tick": 5,
+            "pinned": false
+          },
+          "score": 0.9,
+          "pinned": false,
+          "required": false
+        }
+      ],
+      "available": 133,
+      "expected": {
+        "sent": [
+          {
+            "memory_id": "a",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada broke an arm.",
+            "evidence": [
+              "ev-a"
+            ],
+            "created_tick": 3,
+            "pinned": false
+          }
+        ],
+        "omitted": 1
+      }
+    },
+    {
+      "name": "required above the limit",
+      "candidates": [
+        {
+          "memory": {
+            "memory_id": "a",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada broke an arm.",
+            "evidence": [
+              "ev-a"
+            ],
+            "created_tick": 3,
+            "pinned": false
+          },
+          "score": 0,
+          "pinned": false,
+          "required": true
+        },
+        {
+          "memory": {
+            "memory_id": "b",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Bruno vendeu peixe na praça.",
+            "evidence": [
+              "ev-b"
+            ],
+            "created_tick": 5,
+            "pinned": false
+          },
+          "score": 0.9,
+          "pinned": false,
+          "required": false
+        }
+      ],
+      "available": 0,
+      "expected": {
+        "sent": [
+          {
+            "memory_id": "a",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada broke an arm.",
+            "evidence": [
+              "ev-a"
+            ],
+            "created_tick": 3,
+            "pinned": false
+          }
+        ],
+        "omitted": 1
+      }
+    },
+    {
+      "name": "too large is skipped, smaller enters",
+      "candidates": [
+        {
+          "memory": {
+            "memory_id": "big",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "evidence": [
+              "ev-big"
+            ],
+            "created_tick": 1,
+            "pinned": false
+          },
+          "score": 0.9,
+          "pinned": false,
+          "required": false
+        },
+        {
+          "memory": {
+            "memory_id": "a",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada broke an arm.",
+            "evidence": [
+              "ev-a"
+            ],
+            "created_tick": 3,
+            "pinned": false
+          },
+          "score": 0.2,
+          "pinned": false,
+          "required": false
+        }
+      ],
+      "available": 133,
+      "expected": {
+        "sent": [
+          {
+            "memory_id": "a",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada broke an arm.",
+            "evidence": [
+              "ev-a"
+            ],
+            "created_tick": 3,
+            "pinned": false
+          }
+        ],
+        "omitted": 1
+      }
+    },
+    {
+      "name": "repeats take one place",
+      "candidates": [
+        {
+          "memory": {
+            "memory_id": "r2",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada arrived late.",
+            "evidence": [
+              "ev-r2"
+            ],
+            "created_tick": 2,
+            "pinned": false
+          },
+          "score": 0.72,
+          "pinned": false,
+          "required": false
+        },
+        {
+          "memory": {
+            "memory_id": "r4",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada arrived late.",
+            "evidence": [
+              "ev-r4"
+            ],
+            "created_tick": 4,
+            "pinned": false
+          },
+          "score": 0.74,
+          "pinned": false,
+          "required": false
+        },
+        {
+          "memory": {
+            "memory_id": "r9",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada arrived late.",
+            "evidence": [
+              "ev-r9"
+            ],
+            "created_tick": 9,
+            "pinned": false
+          },
+          "score": 0.7899999999999999,
+          "pinned": false,
+          "required": false
+        },
+        {
+          "memory": {
+            "memory_id": "a",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada broke an arm.",
+            "evidence": [
+              "ev-a"
+            ],
+            "created_tick": 3,
+            "pinned": false
+          },
+          "score": 0.1,
+          "pinned": false,
+          "required": false
+        }
+      ],
+      "available": 10000,
+      "expected": {
+        "sent": [
+          {
+            "memory_id": "a",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada broke an arm.",
+            "evidence": [
+              "ev-a"
+            ],
+            "created_tick": 3,
+            "pinned": false
+          },
+          {
+            "memory_id": "r9",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada arrived late.",
+            "evidence": [
+              "ev-r9"
+            ],
+            "created_tick": 9,
+            "pinned": false,
+            "times": 3,
+            "first_tick": 2
+          }
+        ],
+        "omitted": 0
+      }
+    },
+    {
+      "name": "repeats differ by source",
+      "candidates": [
+        {
+          "memory": {
+            "memory_id": "p",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada left.",
+            "evidence": [
+              "ev-p"
+            ],
+            "created_tick": 1,
+            "pinned": false
+          },
+          "score": 0.5,
+          "pinned": false,
+          "required": false
+        },
+        {
+          "memory": {
+            "memory_id": "q",
+            "kind": "episodic",
+            "source": "reported",
+            "text": "Ada left.",
+            "evidence": [
+              "ev-q"
+            ],
+            "created_tick": 2,
+            "pinned": false
+          },
+          "score": 0.5,
+          "pinned": false,
+          "required": false
+        }
+      ],
+      "available": 10000,
+      "expected": {
+        "sent": [
+          {
+            "memory_id": "p",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada left.",
+            "evidence": [
+              "ev-p"
+            ],
+            "created_tick": 1,
+            "pinned": false
+          },
+          {
+            "memory_id": "q",
+            "kind": "episodic",
+            "source": "reported",
+            "text": "Ada left.",
+            "evidence": [
+              "ev-q"
+            ],
+            "created_tick": 2,
+            "pinned": false
+          }
+        ],
+        "omitted": 0
+      }
+    },
+    {
+      "name": "pinned repeat stays apart",
+      "candidates": [
+        {
+          "memory": {
+            "memory_id": "p",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada left.",
+            "evidence": [
+              "ev-p"
+            ],
+            "created_tick": 1,
+            "pinned": false
+          },
+          "score": 0.5,
+          "pinned": true,
+          "required": false
+        },
+        {
+          "memory": {
+            "memory_id": "q",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada left.",
+            "evidence": [
+              "ev-q"
+            ],
+            "created_tick": 2,
+            "pinned": false
+          },
+          "score": 0.5,
+          "pinned": false,
+          "required": false
+        }
+      ],
+      "available": 10000,
+      "expected": {
+        "sent": [
+          {
+            "memory_id": "p",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada left.",
+            "evidence": [
+              "ev-p"
+            ],
+            "created_tick": 1,
+            "pinned": false
+          },
+          {
+            "memory_id": "q",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada left.",
+            "evidence": [
+              "ev-q"
+            ],
+            "created_tick": 2,
+            "pinned": false
+          }
+        ],
+        "omitted": 0
+      }
+    },
+    {
+      "name": "repeats left out count all",
+      "candidates": [
+        {
+          "memory": {
+            "memory_id": "r2",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada arrived late.",
+            "evidence": [
+              "ev-r2"
+            ],
+            "created_tick": 2,
+            "pinned": false
+          },
+          "score": 0.72,
+          "pinned": false,
+          "required": false
+        },
+        {
+          "memory": {
+            "memory_id": "r4",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada arrived late.",
+            "evidence": [
+              "ev-r4"
+            ],
+            "created_tick": 4,
+            "pinned": false
+          },
+          "score": 0.74,
+          "pinned": false,
+          "required": false
+        },
+        {
+          "memory": {
+            "memory_id": "r9",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Ada arrived late.",
+            "evidence": [
+              "ev-r9"
+            ],
+            "created_tick": 9,
+            "pinned": false
+          },
+          "score": 0.7899999999999999,
+          "pinned": false,
+          "required": false
+        },
+        {
+          "memory": {
+            "memory_id": "b",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Bruno vendeu peixe na praça.",
+            "evidence": [
+              "ev-b"
+            ],
+            "created_tick": 5,
+            "pinned": false
+          },
+          "score": 0.99,
+          "pinned": false,
+          "required": false
+        }
+      ],
+      "available": 145,
+      "expected": {
+        "sent": [
+          {
+            "memory_id": "b",
+            "kind": "episodic",
+            "source": "direct",
+            "text": "Bruno vendeu peixe na praça.",
+            "evidence": [
+              "ev-b"
+            ],
+            "created_tick": 5,
+            "pinned": false
+          }
+        ],
+        "omitted": 3
+      }
+    },
+    {
+      "name": "empty",
+      "candidates": [],
+      "available": 100,
+      "expected": {
+        "sent": [],
+        "omitted": 0
+      }
+    }
+  ]
+}

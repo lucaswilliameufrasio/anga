@@ -1,0 +1,655 @@
+{
+  "seeds": [
+    11,
+    12,
+    13
+  ],
+  "models": {
+    "local-hash-v1": {
+      "300": {
+        "everything_estimated_tokens": 25299,
+        "limits": {
+          "1000": {
+            "recent": {
+              "covered": 0.115,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 0.75
+            },
+            "search": {
+              "covered": 0.135,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.111,
+              "count": 0.0,
+              "recent": 0.708
+            },
+            "no-grouping": {
+              "covered": 0.147,
+              "old": 0.111,
+              "crossed": 0.028,
+              "changed": 0.222,
+              "count": 0.0,
+              "recent": 0.417
+            },
+            "context-v1": {
+              "covered": 0.154,
+              "old": 0.111,
+              "crossed": 0.028,
+              "changed": 0.222,
+              "count": 0.042,
+              "recent": 0.417
+            }
+          },
+          "2000": {
+            "recent": {
+              "covered": 0.173,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.083,
+              "count": 0.0,
+              "recent": 1.0
+            },
+            "search": {
+              "covered": 0.256,
+              "old": 0.167,
+              "crossed": 0.028,
+              "changed": 0.25,
+              "count": 0.0,
+              "recent": 1.0
+            },
+            "no-grouping": {
+              "covered": 0.295,
+              "old": 0.278,
+              "crossed": 0.056,
+              "changed": 0.472,
+              "count": 0.25,
+              "recent": 0.458
+            },
+            "context-v1": {
+              "covered": 0.308,
+              "old": 0.278,
+              "crossed": 0.083,
+              "changed": 0.472,
+              "count": 0.25,
+              "recent": 0.5
+            }
+          },
+          "4000": {
+            "recent": {
+              "covered": 0.269,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.5,
+              "count": 0.0,
+              "recent": 1.0
+            },
+            "search": {
+              "covered": 0.378,
+              "old": 0.278,
+              "crossed": 0.194,
+              "changed": 0.5,
+              "count": 0.0,
+              "recent": 1.0
+            },
+            "no-grouping": {
+              "covered": 0.442,
+              "old": 0.444,
+              "crossed": 0.278,
+              "changed": 0.5,
+              "count": 0.458,
+              "recent": 0.583
+            },
+            "context-v1": {
+              "covered": 0.494,
+              "old": 0.472,
+              "crossed": 0.306,
+              "changed": 0.5,
+              "count": 0.708,
+              "recent": 0.583
+            }
+          }
+        }
+      },
+      "1000": {
+        "everything_estimated_tokens": 80590,
+        "limits": {
+          "1000": {
+            "recent": {
+              "covered": 0.071,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 0.458
+            },
+            "search": {
+              "covered": 0.109,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 0.708
+            },
+            "no-grouping": {
+              "covered": 0.013,
+              "old": 0.028,
+              "crossed": 0.0,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 0.042
+            },
+            "context-v1": {
+              "covered": 0.103,
+              "old": 0.056,
+              "crossed": 0.028,
+              "changed": 0.167,
+              "count": 0.0,
+              "recent": 0.292
+            }
+          },
+          "2000": {
+            "recent": {
+              "covered": 0.154,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 1.0
+            },
+            "search": {
+              "covered": 0.186,
+              "old": 0.056,
+              "crossed": 0.056,
+              "changed": 0.111,
+              "count": 0.0,
+              "recent": 0.875
+            },
+            "no-grouping": {
+              "covered": 0.122,
+              "old": 0.056,
+              "crossed": 0.028,
+              "changed": 0.25,
+              "count": 0.0,
+              "recent": 0.292
+            },
+            "context-v1": {
+              "covered": 0.16,
+              "old": 0.111,
+              "crossed": 0.056,
+              "changed": 0.306,
+              "count": 0.0,
+              "recent": 0.333
+            }
+          },
+          "4000": {
+            "recent": {
+              "covered": 0.154,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 1.0
+            },
+            "search": {
+              "covered": 0.288,
+              "old": 0.167,
+              "crossed": 0.111,
+              "changed": 0.306,
+              "count": 0.0,
+              "recent": 1.0
+            },
+            "no-grouping": {
+              "covered": 0.192,
+              "old": 0.111,
+              "crossed": 0.083,
+              "changed": 0.306,
+              "count": 0.125,
+              "recent": 0.375
+            },
+            "context-v1": {
+              "covered": 0.308,
+              "old": 0.194,
+              "crossed": 0.139,
+              "changed": 0.528,
+              "count": 0.167,
+              "recent": 0.542
+            }
+          }
+        }
+      },
+      "5000": {
+        "everything_estimated_tokens": 401064,
+        "limits": {
+          "1000": {
+            "recent": {
+              "covered": 0.09,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 0.583
+            },
+            "search": {
+              "covered": 0.141,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 0.917
+            },
+            "no-grouping": {
+              "covered": 0.006,
+              "old": 0.028,
+              "crossed": 0.0,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 0.0
+            },
+            "context-v1": {
+              "covered": 0.058,
+              "old": 0.056,
+              "crossed": 0.0,
+              "changed": 0.083,
+              "count": 0.0,
+              "recent": 0.167
+            }
+          },
+          "2000": {
+            "recent": {
+              "covered": 0.154,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 1.0
+            },
+            "search": {
+              "covered": 0.147,
+              "old": 0.028,
+              "crossed": 0.0,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 0.917
+            },
+            "no-grouping": {
+              "covered": 0.0,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 0.0
+            },
+            "context-v1": {
+              "covered": 0.141,
+              "old": 0.139,
+              "crossed": 0.083,
+              "changed": 0.194,
+              "count": 0.042,
+              "recent": 0.25
+            }
+          },
+          "4000": {
+            "recent": {
+              "covered": 0.154,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 1.0
+            },
+            "search": {
+              "covered": 0.179,
+              "old": 0.028,
+              "crossed": 0.028,
+              "changed": 0.056,
+              "count": 0.0,
+              "recent": 1.0
+            },
+            "no-grouping": {
+              "covered": 0.071,
+              "old": 0.111,
+              "crossed": 0.0,
+              "changed": 0.139,
+              "count": 0.0,
+              "recent": 0.083
+            },
+            "context-v1": {
+              "covered": 0.218,
+              "old": 0.194,
+              "crossed": 0.167,
+              "changed": 0.222,
+              "count": 0.167,
+              "recent": 0.375
+            }
+          }
+        }
+      }
+    },
+    "bge-m3": {
+      "300": {
+        "everything_estimated_tokens": 25299,
+        "limits": {
+          "1000": {
+            "recent": {
+              "covered": 0.115,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 0.75
+            },
+            "search": {
+              "covered": 0.205,
+              "old": 0.028,
+              "crossed": 0.0,
+              "changed": 0.222,
+              "count": 0.0,
+              "recent": 0.958
+            },
+            "no-grouping": {
+              "covered": 0.885,
+              "old": 0.972,
+              "crossed": 0.944,
+              "changed": 0.972,
+              "count": 0.417,
+              "recent": 1.0
+            },
+            "context-v1": {
+              "covered": 0.955,
+              "old": 0.972,
+              "crossed": 0.944,
+              "changed": 0.972,
+              "count": 0.875,
+              "recent": 1.0
+            }
+          },
+          "2000": {
+            "recent": {
+              "covered": 0.173,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.083,
+              "count": 0.0,
+              "recent": 1.0
+            },
+            "search": {
+              "covered": 0.365,
+              "old": 0.278,
+              "crossed": 0.222,
+              "changed": 0.417,
+              "count": 0.0,
+              "recent": 1.0
+            },
+            "no-grouping": {
+              "covered": 1.0,
+              "old": 1.0,
+              "crossed": 1.0,
+              "changed": 1.0,
+              "count": 1.0,
+              "recent": 1.0
+            },
+            "context-v1": {
+              "covered": 1.0,
+              "old": 1.0,
+              "crossed": 1.0,
+              "changed": 1.0,
+              "count": 1.0,
+              "recent": 1.0
+            }
+          },
+          "4000": {
+            "recent": {
+              "covered": 0.269,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.5,
+              "count": 0.0,
+              "recent": 1.0
+            },
+            "search": {
+              "covered": 0.66,
+              "old": 0.694,
+              "crossed": 0.694,
+              "changed": 0.722,
+              "count": 0.125,
+              "recent": 1.0
+            },
+            "no-grouping": {
+              "covered": 1.0,
+              "old": 1.0,
+              "crossed": 1.0,
+              "changed": 1.0,
+              "count": 1.0,
+              "recent": 1.0
+            },
+            "context-v1": {
+              "covered": 1.0,
+              "old": 1.0,
+              "crossed": 1.0,
+              "changed": 1.0,
+              "count": 1.0,
+              "recent": 1.0
+            }
+          }
+        }
+      },
+      "1000": {
+        "everything_estimated_tokens": 80590,
+        "limits": {
+          "1000": {
+            "recent": {
+              "covered": 0.071,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 0.458
+            },
+            "search": {
+              "covered": 0.179,
+              "old": 0.083,
+              "crossed": 0.028,
+              "changed": 0.056,
+              "count": 0.0,
+              "recent": 0.917
+            },
+            "no-grouping": {
+              "covered": 0.385,
+              "old": 0.472,
+              "crossed": 0.5,
+              "changed": 0.333,
+              "count": 0.0,
+              "recent": 0.542
+            },
+            "context-v1": {
+              "covered": 0.891,
+              "old": 0.861,
+              "crossed": 0.944,
+              "changed": 0.806,
+              "count": 0.917,
+              "recent": 0.958
+            }
+          },
+          "2000": {
+            "recent": {
+              "covered": 0.154,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 1.0
+            },
+            "search": {
+              "covered": 0.353,
+              "old": 0.194,
+              "crossed": 0.25,
+              "changed": 0.417,
+              "count": 0.0,
+              "recent": 1.0
+            },
+            "no-grouping": {
+              "covered": 0.929,
+              "old": 0.917,
+              "crossed": 0.972,
+              "changed": 0.944,
+              "count": 0.833,
+              "recent": 0.958
+            },
+            "context-v1": {
+              "covered": 1.0,
+              "old": 1.0,
+              "crossed": 1.0,
+              "changed": 1.0,
+              "count": 1.0,
+              "recent": 1.0
+            }
+          },
+          "4000": {
+            "recent": {
+              "covered": 0.154,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 1.0
+            },
+            "search": {
+              "covered": 0.628,
+              "old": 0.667,
+              "crossed": 0.528,
+              "changed": 0.722,
+              "count": 0.208,
+              "recent": 1.0
+            },
+            "no-grouping": {
+              "covered": 1.0,
+              "old": 1.0,
+              "crossed": 1.0,
+              "changed": 1.0,
+              "count": 1.0,
+              "recent": 1.0
+            },
+            "context-v1": {
+              "covered": 1.0,
+              "old": 1.0,
+              "crossed": 1.0,
+              "changed": 1.0,
+              "count": 1.0,
+              "recent": 1.0
+            }
+          }
+        }
+      },
+      "5000": {
+        "everything_estimated_tokens": 401064,
+        "limits": {
+          "1000": {
+            "recent": {
+              "covered": 0.09,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 0.583
+            },
+            "search": {
+              "covered": 0.154,
+              "old": 0.0,
+              "crossed": 0.028,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 0.958
+            },
+            "no-grouping": {
+              "covered": 0.006,
+              "old": 0.028,
+              "crossed": 0.0,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 0.0
+            },
+            "context-v1": {
+              "covered": 0.846,
+              "old": 0.889,
+              "crossed": 0.917,
+              "changed": 0.833,
+              "count": 0.625,
+              "recent": 0.917
+            }
+          },
+          "2000": {
+            "recent": {
+              "covered": 0.154,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 1.0
+            },
+            "search": {
+              "covered": 0.346,
+              "old": 0.278,
+              "crossed": 0.278,
+              "changed": 0.25,
+              "count": 0.042,
+              "recent": 1.0
+            },
+            "no-grouping": {
+              "covered": 0.013,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.056,
+              "count": 0.0,
+              "recent": 0.0
+            },
+            "context-v1": {
+              "covered": 1.0,
+              "old": 1.0,
+              "crossed": 1.0,
+              "changed": 1.0,
+              "count": 1.0,
+              "recent": 1.0
+            }
+          },
+          "4000": {
+            "recent": {
+              "covered": 0.154,
+              "old": 0.0,
+              "crossed": 0.0,
+              "changed": 0.0,
+              "count": 0.0,
+              "recent": 1.0
+            },
+            "search": {
+              "covered": 0.429,
+              "old": 0.333,
+              "crossed": 0.472,
+              "changed": 0.361,
+              "count": 0.042,
+              "recent": 1.0
+            },
+            "no-grouping": {
+              "covered": 0.699,
+              "old": 0.806,
+              "crossed": 0.667,
+              "changed": 0.778,
+              "count": 0.25,
+              "recent": 0.917
+            },
+            "context-v1": {
+              "covered": 1.0,
+              "old": 1.0,
+              "crossed": 1.0,
+              "changed": 1.0,
+              "count": 1.0,
+              "recent": 1.0
+            }
+          }
+        }
+      }
+    }
+  }
+}

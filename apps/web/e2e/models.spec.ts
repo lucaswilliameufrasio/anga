@@ -14,6 +14,7 @@ interface Budget {
 
 interface Accounting {
 	run_id: string;
+	context_token_limit: number | null;
 	budget: Budget;
 	agents: Array<{
 		agent_id: string;
@@ -71,6 +72,31 @@ async function clearRunBudget(request: APIRequestContext, engine: Engine): Promi
 		data: { version: 1, run_id: runId, agent_id: null, call_limit: null, token_limit: null }
 	});
 	expect(response.status()).toBe(200);
+	const context = await request.post(`/api/engine/${engine}/runs/${runId}/models/context`, {
+		data: { version: 1, run_id: runId, token_limit: null }
+	});
+	expect(context.status()).toBe(200);
+}
+
+/** Limits the context of a reply through the panel, then removes the limit. */
+async function setAndClearContext(page: Page, engine: Engine, ptBR: boolean): Promise<void> {
+	const panel = page.getByTestId('model-panel');
+	const input = panel.getByTestId('model-context-limit');
+	await input.fill('999');
+	await panel.getByTestId('model-context-save').click();
+	await expect(panel.getByTestId('model-context-error')).toContainText('1000');
+	await input.fill('2000');
+	await panel.getByTestId('model-context-save').click();
+	await expect(panel.getByTestId('model-context-notice')).toHaveText(
+		ptBR ? 'Contexto limitado a 2000 tokens.' : 'Context limited to 2000 tokens.'
+	);
+	expect((await accounting(page.request, engine)).context_token_limit).toBe(2000);
+	await input.fill('');
+	await panel.getByTestId('model-context-save').click();
+	await expect(panel.getByTestId('model-context-notice')).toHaveText(
+		ptBR ? 'Contexto sem limite.' : 'Context without a limit.'
+	);
+	expect((await accounting(page.request, engine)).context_token_limit).toBeNull();
 }
 
 /** Sets run limits through the panel and checks both the panel and the engine. */
@@ -154,6 +180,7 @@ test('Models panel: run limits, per-resident policy and usage on both engines', 
 	await expect(panel.getByTestId('model-error')).toContainText('números inteiros');
 
 	await setAndClearRunLimits(page, 'python', true);
+	await setAndClearContext(page, 'python', true);
 
 	// A per-resident limit for the profiled resident, then cleared.
 	await panel.getByTestId('model-scope').selectOption('carlos');
@@ -180,6 +207,7 @@ test('Models panel: run limits, per-resident policy and usage on both engines', 
 	await openLab(page, state, '?engine=rust&run=fd-receipt-rs&lang=en');
 	await expect(panel.locator('.panel-title')).toHaveText('Models');
 	await setAndClearRunLimits(page, 'rust', false);
+	await setAndClearContext(page, 'rust', false);
 
 	expect(errors).toEqual([]);
 });

@@ -23,6 +23,7 @@ from psycopg.types.json import Jsonb
 from websockets.exceptions import ConnectionClosed
 
 import combined_checks
+import context_checks
 import embedding_checks
 import model_budget_checks
 import paired_checks
@@ -5675,6 +5676,7 @@ def main():
             auto_snapshots = verify_auto_reply_all(instances, fake_model)
             embedding_snapshots = embedding_checks.verify_all(instances, fake_model)
             budget_snapshots = model_budget_checks.verify_all(instances, fake_model)
+            context_checks.verify_all(instances, fake_model)
             combined_checks.verify_all(instances)
             verify_ws_all(instances)
             paired_snapshots = paired_checks.verify_paired_all(instances)

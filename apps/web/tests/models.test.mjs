@@ -27,6 +27,7 @@ function snapshotWithPolicy() {
 			budget: { call_limit: 5, token_limit: 100 },
 			agents: [{ agent_id: 'carlos', call_limit: 2, token_limit: null }]
 		},
+		model_context: { revision: 'context-v1', token_limit: 2000 },
 		events: [
 			{
 				seq: 1,
@@ -50,6 +51,7 @@ function snapshotWithPolicy() {
 test('participant snapshots drop the model policy and profiles', () => {
 	const filtered = filterSnapshot(snapshotWithPolicy(), 'maria');
 	assert.equal('model_policy' in filtered, false);
+	assert.equal('model_context' in filtered, false);
 	assert.deepEqual(filtered.model_profiles, []);
 });
 

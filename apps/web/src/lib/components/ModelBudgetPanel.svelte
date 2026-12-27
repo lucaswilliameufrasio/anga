@@ -4,8 +4,10 @@
 	import { EngineError } from '#lib/engine/client';
 	import {
 		loadModelAccounting,
+		parseContextLimit,
 		parseLimit,
 		setModelBudget,
+		setModelContext,
 		type ModelAccounting,
 		type ModelBudget
 	} from '#lib/engine/models';
@@ -36,6 +38,9 @@
 	let saving = $state(false);
 	let formError = $state('');
 	let notice = $state('');
+	let contextInput = $state('');
+	let contextError = $state('');
+	let contextNotice = $state('');
 	let requestSeq = 0;
 
 	const profiled = $derived(
@@ -65,7 +70,10 @@
 				scope = '';
 				refill = true;
 			}
-			if (refill) fillInputs(data, scope);
+			if (refill) {
+				fillInputs(data, scope);
+				contextInput = data.context_token_limit === null ? '' : String(data.context_token_limit);
+			}
 		} catch (error) {
 			if (seq !== requestSeq) return;
 			accounting = null;
@@ -83,6 +91,8 @@
 		if (changedRun) {
 			formError = '';
 			notice = '';
+			contextError = '';
+			contextNotice = '';
 		}
 		void reload(engine, runId, changedRun);
 	});
@@ -132,6 +142,29 @@
 			await reload(targetEngine, targetRun, true);
 		} catch (error) {
 			formError = errorMessage(error);
+		} finally {
+			saving = false;
+		}
+	}
+
+	async function submitContext() {
+		contextError = '';
+		contextNotice = '';
+		const limit = parseContextLimit(contextInput);
+		if (limit === undefined) {
+			contextError = t('modelsContextInvalid');
+			return;
+		}
+		saving = true;
+		const targetEngine = engine;
+		const targetRun = runId;
+		try {
+			await setModelContext(targetEngine, targetRun, limit);
+			contextNotice =
+				limit === null ? t('modelsContextCleared') : t('modelsContextSaved', { limit });
+			await reload(targetEngine, targetRun, false);
+		} catch (error) {
+			contextError = errorMessage(error);
 		} finally {
 			saving = false;
 		}
@@ -283,6 +316,48 @@
 						<p class="models-error" role="alert" data-testid="model-error">{formError}</p>
 					{:else if notice}
 						<p class="models-notice" role="status" data-testid="model-notice">{notice}</p>
+					{/if}
+				</form>
+
+				<form
+					class="models-box models-form"
+					data-testid="model-context-form"
+					onsubmit={(event) => {
+						event.preventDefault();
+						void submitContext();
+					}}
+				>
+					<header class="box-head"><h3>{t('modelsContextTitle')}</h3></header>
+					<label class="field">
+						<span class="mini-label">{t('modelsContextLimit')}</span>
+						<input
+							data-testid="model-context-limit"
+							type="text"
+							inputmode="numeric"
+							autocomplete="off"
+							placeholder={t('modelsNoLimit')}
+							bind:value={contextInput}
+						/>
+					</label>
+					<p class="models-copy">{t('modelsContextHint')}</p>
+					<div class="form-actions">
+						<button
+							type="submit"
+							class="primary-btn"
+							data-testid="model-context-save"
+							disabled={saving}
+						>
+							{t('modelsContextSave')}
+						</button>
+					</div>
+					{#if contextError}
+						<p class="models-error" role="alert" data-testid="model-context-error">
+							{contextError}
+						</p>
+					{:else if contextNotice}
+						<p class="models-notice" role="status" data-testid="model-context-notice">
+							{contextNotice}
+						</p>
 					{/if}
 				</form>
 			</div>

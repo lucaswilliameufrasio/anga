@@ -159,7 +159,7 @@ pub fn request_digest(config: &EmbeddingConfig, text: &str) -> String {
         .collect()
 }
 
-fn integer_literal(values: &[i32]) -> String {
+pub fn integer_literal(values: &[i32]) -> String {
     let parts: Vec<String> = values.iter().map(|value| value.to_string()).collect();
     format!("[{}]", parts.join(","))
 }

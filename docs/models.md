@@ -86,7 +86,8 @@ owner's data only:
   `affection`, `attraction` toward `subject_id`, or null;
 - `memories`: active memories of the agent at `tick` (created no later than
   `tick`, not retired at `tick`) sorted by `memory_id`, each with `memory_id`,
-  `kind`, `source`, `text`, `evidence`, `created_tick`, `pinned`.
+  `kind`, `source`, `text`, `evidence`, `created_tick`, `pinned`. A run can
+  limit them: see [Context budget](#context-budget).
 
 The shared system message is:
 
@@ -523,6 +524,62 @@ known, so they are not counted.
 
 Remaining work: model-generated mutations beyond dialogue replies, budgets for
 embedding calls, and a second prompt/schema revision.
+
+## Context budget
+
+By default a reply sends every active memory of the resident, so its cost
+grows with the resident's life and ends above the model's context window. A
+run can set a limit instead. It is off by default, and a run that never sets
+one keeps its requests, digests and snapshots byte for byte.
+
+`POST /runs/{run_id}/models/context` with `{version, run_id, token_limit}`
+sets it (integer `1000..1000000`) or, with null, removes it. It returns the
+same fields. Missing run `404`, path/body mismatch `409`, invalid body `422`.
+`/models/accounting` reports it as `context_token_limit`, and the Lab's Models
+panel has a field for it.
+
+**Size.** Providers do not share a tokenizer, so the limit counts estimated
+tokens: UTF-8 bytes of the system and user messages, divided by two. On 300
+short memories, the `bge-m3` tokenizer counted 23,849 tokens where this
+estimate gives about 24,200. Leave room for the reply and for a tokenizer that
+splits text more.
+
+**Choice.** `context_budget.py` and `context_budget.rs`, checked against
+`packages/fixtures/context-budget.json`, fill the space in this order:
+
+1. the memory behind the current `loan_belief`, always sent;
+2. pinned memories;
+3. the rest by `similarity + 0.05 × 2^(-age_days / 3)`, where similarity to the
+   question comes from the run's embedding model. Importance and emotion do
+   not count: in the measurements they pushed the answer out.
+
+Repeats of one text (same kind and source) take one place: the best-scored one
+is sent with `times` and `first_tick`. A memory that does not fit is skipped
+and smaller ones may still enter. Memories go to the model oldest first, and
+the context gains `memories_omitted`, so the model can know it does not see
+everything. Nothing is deleted or changed in the database.
+
+The response of `/respond` and `/reply` gains `context`:
+`{token_limit, estimated_tokens, memories_sent, memories_omitted}`, where
+omitted memories are those neither sent nor counted in a `times`. Only the
+question and the belief's memory can take `estimated_tokens` above the limit.
+
+**Checkpoints.** A run with a limit has `model_context`
+`{revision: "context-v1", token_limit}` in its snapshots; forks restore it and
+exports carry it (`run_context_limits`). Participants do not see it.
+
+**Does it work?** On synthetic lives with questions of known answer, a limit
+of 2,000 estimated tokens kept every needed memory with `bge-m3`, up to 5,000
+memories (about 401,000 tokens if all were sent). With the default
+`local-hash-v1` it kept them for only 14% to 31% of the questions, so **use a limit
+with a semantic run** ([embeddings.md](embeddings.md)). Method and tables are
+in [retrieval-eval](../retrieval-eval/README.md#context-budget-2026-12-27).
+
+Limits: the measurement checks that the needed memories are in the context,
+not that a chat model answers well. Grouping needs identical text; the same
+fact in other words takes two places. In a semantic run the question is
+embedded for every reply, which is not counted by the chat budgets; in
+`replay` it must be in the embedding cassette. Old memories are not summarized.
 
 ## Embedding models
 

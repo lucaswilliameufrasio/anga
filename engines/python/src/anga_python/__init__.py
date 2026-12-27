@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from . import (
     cognition_merge,
+    context_budget,
     embedding_models,
     missed_payments,
     model_budget,
@@ -650,6 +651,19 @@ class ModelBudgetSetRequest(BudgetLimits):
     @classmethod
     def validate_agent(cls, value: str | None) -> str | None:
         return check_id(value) if value is not None else None
+
+
+class ModelContextSetRequest(Strict):
+    version: int = Field(ge=1, le=1)
+    run_id: str
+    token_limit: int | None = Field(
+        default=None, ge=context_budget.MIN_LIMIT, le=context_budget.MAX_LIMIT
+    )
+
+    @field_validator("run_id")
+    @classmethod
+    def validate_run(cls, value: str) -> str:
+        return check_id(value)
 
 
 class ModelPrice(Strict):
@@ -2796,6 +2810,7 @@ async def build_snapshot(conn, run_row, tick: int) -> dict[str, Any]:
         snapshot["world"] = world_model.snapshot_view(world_state, tick)
     await subsystem_runtime.extend_snapshot(conn, run_id, snapshot)
     await model_budget.extend_snapshot(conn, run_id, snapshot)
+    await context_budget.extend_snapshot(conn, run_id, snapshot)
     return snapshot
 
 
@@ -5096,6 +5111,7 @@ async def create_fork_run(
             ),
         )
     await model_budget.restore_fork(conn, fork_run_id, snapshot)
+    await context_budget.restore_fork(conn, fork_run_id, snapshot)
     for item in snapshot["perceptions"]:
         await conn.execute(
             "INSERT INTO perceptions (run_id, agent_id, event_id, tick, "
@@ -5695,8 +5711,9 @@ def model_response_envelope(
     from_cassette: bool,
     output: dict[str, Any],
     usage: dict[str, Any],
+    context_use: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    return {
+    envelope = {
         "version": 1,
         "run_id": data.run_id,
         "agent_id": data.agent_id,
@@ -5713,6 +5730,9 @@ def model_response_envelope(
             "output_tokens": int(usage.get("output_tokens", 0)),
         },
     }
+    if context_use is not None:
+        envelope["context"] = context_use
+    return envelope
 
 
 def validate_model_configuration(
@@ -5805,6 +5825,7 @@ async def invoke_model_with_conn(
     ):
         raise HTTPException(404)
     context = await build_model_context(conn, data)
+    context_use = await context_budget.apply(conn, data, context, int(run_row[4]))
     allowed_memory_ids = {item["memory_id"] for item in context["memories"]}
     system_text, user_text = model_context_prompt(data, context)
     digest = state_digest(
@@ -5842,7 +5863,7 @@ async def invoke_model_with_conn(
             True,
             usage,
         )
-        return model_response_envelope(data, digest, True, output, usage)
+        return model_response_envelope(data, digest, True, output, usage, context_use)
     usage: dict[str, Any]
     if data.provider == "local-policy-v1":
         output = validate_generated_output(
@@ -5909,7 +5930,7 @@ async def invoke_model_with_conn(
         False,
         usage,
     )
-    return model_response_envelope(data, digest, False, output, usage)
+    return model_response_envelope(data, digest, False, output, usage, context_use)
 
 
 async def invoke_model_provider(
@@ -6163,6 +6184,19 @@ async def set_model_budget(run_id: str, request: Request):
     }
 
 
+@app.post("/runs/{run_id}/models/context")
+async def set_model_context(run_id: str, request: Request):
+    payload = await read_json(request)
+    data = parse_model(ModelContextSetRequest, payload)
+    if data.run_id != run_id:
+        raise HTTPException(409)
+    async with request.app.state.pool.connection() as conn, conn.transaction():
+        if await get_run_row(conn, run_id) is None:
+            raise HTTPException(404)
+        await context_budget.set_limit(conn, run_id, data.token_limit)
+    return {"version": 1, "run_id": run_id, "token_limit": data.token_limit}
+
+
 @app.post("/runs/{run_id}/models/accounting")
 async def query_model_accounting(run_id: str, request: Request):
     payload = await read_json(request)
@@ -6176,9 +6210,11 @@ async def query_model_accounting(run_id: str, request: Request):
         run_row = await get_run_row(conn, run_id)
         if run_row is None:
             raise HTTPException(404)
-        return await model_budget.accounting(
+        view = await model_budget.accounting(
             conn, run_id, run_row[6], [item.model_dump() for item in data.prices]
         )
+        view["context_token_limit"] = await context_budget.load_limit(conn, run_id)
+        return view
 
 
 def main() -> None:

@@ -45,6 +45,8 @@ export interface ModelAccounting {
 	usage: Array<ModelUsageTotals & { agent_id: string; provider: string; model: string }>;
 	models: Array<ModelUsageTotals & { provider: string; model: string }>;
 	total: ModelUsageTotals;
+	/** Largest estimated size of a reply's context; null sends every memory. */
+	context_token_limit: number | null;
 }
 
 export interface ModelBudgetResponse {
@@ -76,6 +78,28 @@ export function setModelBudget(
 		call_limit: callLimit,
 		token_limit: tokenLimit
 	});
+}
+
+export const MIN_CONTEXT_LIMIT = 1000;
+export const MAX_CONTEXT_LIMIT = 1_000_000;
+
+export function setModelContext(
+	engine: EngineId,
+	runId: string,
+	tokenLimit: number | null
+): Promise<{ version: number; run_id: string; token_limit: number | null }> {
+	return apiPost(engine, `runs/${encodeURIComponent(runId)}/models/context`, {
+		version: 1,
+		run_id: runId,
+		token_limit: tokenLimit
+	});
+}
+
+/** Same rules as `parseLimit`, within the range a context limit accepts. */
+export function parseContextLimit(raw: string): number | null | undefined {
+	const value = parseLimit(raw);
+	if (value === null || value === undefined) return value;
+	return value >= MIN_CONTEXT_LIMIT && value <= MAX_CONTEXT_LIMIT ? value : undefined;
 }
 
 /**

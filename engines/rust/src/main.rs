@@ -1,4 +1,5 @@
 mod cognition_merge;
+mod context_budget;
 mod embedding;
 mod embedding_models;
 mod missed_payments;
@@ -665,6 +666,15 @@ struct ModelBudgetSetRequest {
     call_limit: Option<i64>,
     #[serde(default)]
     token_limit: Option<i64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ModelContextSetRequest {
+    version: u8,
+    run_id: String,
+    #[serde(default)]
+    token_limit: Option<i32>,
 }
 
 #[derive(Deserialize)]
@@ -3726,6 +3736,7 @@ async fn build_snapshot(
     }
     subsystem_runtime::extend_snapshot(conn, run_id, &mut snapshot).await?;
     model_budget::extend_snapshot(conn, run_id, &mut snapshot).await?;
+    context_budget::extend_snapshot(conn, run_id, &mut snapshot).await?;
     Ok(snapshot)
 }
 
@@ -6508,6 +6519,7 @@ async fn create_fork_run(
         }
     }
     model_budget::restore_fork(&mut *conn, &data.fork_run_id, &snapshot).await?;
+    context_budget::restore_fork(&mut *conn, &data.fork_run_id, &snapshot).await?;
     if let Some(items) = snapshot.get("perceptions").and_then(Value::as_array) {
         for item in items {
             let speaker = val_opt_str(item, "speaker");
@@ -7583,7 +7595,8 @@ async fn invoke_model_with_conn(
     {
         return Err(StatusCode::NOT_FOUND);
     }
-    let context = build_model_context(&mut *conn, &data).await?;
+    let mut context = build_model_context(&mut *conn, &data).await?;
+    let context_use = context_budget::apply(&mut *conn, &data, &mut context, run_row.4).await?;
     let allowed_memory_ids: HashSet<String> = context["memories"]
         .as_array()
         .into_iter()
@@ -7627,7 +7640,10 @@ async fn invoke_model_with_conn(
             &usage,
         )
         .await?;
-        return Ok(model_response_envelope(&data, &digest, true, output, usage));
+        return Ok(context_budget::with_use(
+            model_response_envelope(&data, &digest, true, output, usage),
+            context_use,
+        ));
     }
     let (output, usage) = if data.provider == "local-policy-v1" {
         let raw = local_policy_output(&context);
@@ -7696,8 +7712,9 @@ async fn invoke_model_with_conn(
         &usage,
     )
     .await?;
-    Ok(model_response_envelope(
-        &data, &digest, false, output, usage,
+    Ok(context_budget::with_use(
+        model_response_envelope(&data, &digest, false, output, usage),
+        context_use,
     ))
 }
 
@@ -8083,6 +8100,39 @@ async fn set_model_budget(
     }))
 }
 
+async fn set_model_context(
+    State(db): State<PgPool>,
+    Path(run): Path<String>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Reply {
+    check_headers(&headers)?;
+    let data: ModelContextSetRequest =
+        serde_json::from_slice(&body).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
+    if data.version != 1
+        || !valid_id(&data.run_id)
+        || !context_budget::valid_limit(data.token_limit)
+    {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    if data.run_id != run {
+        return Err(StatusCode::CONFLICT);
+    }
+    let mut tx = db.begin().await.map_err(unavailable)?;
+    if get_run_row(&mut tx, &run)
+        .await
+        .map_err(unavailable)?
+        .is_none()
+    {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    context_budget::set_limit(&mut tx, &run, data.token_limit)
+        .await
+        .map_err(unavailable)?;
+    tx.commit().await.map_err(unavailable)?;
+    ok_json(&json!({"version": 1, "run_id": run, "token_limit": data.token_limit}))
+}
+
 async fn query_model_accounting(
     State(db): State<PgPool>,
     Path(run): Path<String>,
@@ -8120,7 +8170,12 @@ async fn query_model_accounting(
         .await
         .map_err(unavailable)?
         .ok_or(StatusCode::NOT_FOUND)?;
-    let view = model_budget::accounting(&mut conn, &run, run_row.6, &data.prices).await?;
+    let mut view = model_budget::accounting(&mut conn, &run, run_row.6, &data.prices).await?;
+    view["context_token_limit"] = json!(
+        context_budget::load_limit(&mut conn, &run)
+            .await
+            .map_err(unavailable)?
+    );
     ok_json(&view)
 }
 
@@ -8192,6 +8247,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .route("/runs/{run}/models/usage", post(query_model_usage))
         .route("/runs/{run}/models/budget", post(set_model_budget))
+        .route("/runs/{run}/models/context", post(set_model_context))
         .route(
             "/runs/{run}/models/accounting",
             post(query_model_accounting),

@@ -40,6 +40,8 @@ MODEL_STATE_TABLES = (
     "agent_model_budgets",
     "model_spend",
 )
+# Covered too, but only when a run has rows: older files' digests still hold.
+OPTIONAL_MODEL_STATE_TABLES = ("run_context_limits",)
 
 
 class PortableError(Exception):
@@ -140,6 +142,12 @@ def model_state_digest(conn, tables: dict[str, dict[str, Any]], run_id: str) -> 
         for table in MODEL_STATE_TABLES
         if table in tables
     }
+    for table in OPTIONAL_MODEL_STATE_TABLES:
+        if table not in tables:
+            continue
+        rows = select_rows(conn, table, tables[table], where, (run_id,))
+        if rows:
+            state[table] = rows
     return hashlib.sha256(canonical_bytes(state)).hexdigest()
 
 

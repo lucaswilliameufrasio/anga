@@ -462,6 +462,13 @@ Rules, examples and the exhaustion outcome are in [models.md](models.md).
   rows per agent/provider/model, `models` and `total`, with `cost_micros`
   from caller-supplied integer prices (micro-units per million tokens) or
   null.
+- `POST /runs/{run_id}/models/context` `{version,run_id,token_limit}` limits
+  the estimated size of a reply's context (`1000..1000000`, null removes the
+  limit). `404` missing run, `409` path mismatch, `422` invalid. Replies of a
+  limited run add `context`
+  `{token_limit,estimated_tokens,memories_sent,memories_omitted}`, its
+  snapshots add `model_context`, and `/models/accounting` always reports
+  `context_token_limit`.
 - Budgets are checked before every provider attempt (`live`/`record` with a
   non-local provider), retries included; offline policy and replays never
   count. Exhausted: `/respond` and `/reply` return `429`; an automatic tick

@@ -122,6 +122,7 @@ export function filterSnapshot(snapshot, agentId) {
 	const visible = { ...source };
 	delete visible.subsystems;
 	delete visible.model_policy;
+	delete visible.model_context;
 	return {
 		...visible,
 		agents: ownRows(source.agents, agentId),
