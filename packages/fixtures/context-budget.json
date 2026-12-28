@@ -812,5 +812,173 @@
         "omitted": 0
       }
     }
+  ],
+  "prepare": [
+    {
+      "memories": [
+        {
+          "memory_id": "a",
+          "kind": "social",
+          "source": "direct",
+          "text": "Ada mora no porto.",
+          "evidence": [
+            "ev-a"
+          ],
+          "created_tick": 23,
+          "pinned": false
+        },
+        {
+          "memory_id": "b",
+          "kind": "social",
+          "source": "direct",
+          "text": "Onde Ada mora hoje?",
+          "evidence": [
+            "ev-b"
+          ],
+          "created_tick": 24,
+          "pinned": false
+        },
+        {
+          "memory_id": "c",
+          "kind": "social",
+          "source": "direct",
+          "text": "  Onde Ada mora hoje?\n",
+          "evidence": [
+            "ev-c"
+          ],
+          "created_tick": 40,
+          "pinned": false
+        },
+        {
+          "memory_id": "d",
+          "kind": "social",
+          "source": "direct",
+          "text": "Onde Ada mora hoje?",
+          "evidence": [
+            "ev-d"
+          ],
+          "created_tick": 10,
+          "pinned": false
+        },
+        {
+          "memory_id": "e",
+          "kind": "social",
+          "source": "direct",
+          "text": "Onde Ada mora hoje?",
+          "evidence": [
+            "ev-e"
+          ],
+          "created_tick": 11,
+          "pinned": false
+        },
+        {
+          "memory_id": "f",
+          "kind": "social",
+          "source": "direct",
+          "text": "Unranked.",
+          "evidence": [
+            "ev-f"
+          ],
+          "created_tick": 48,
+          "pinned": false
+        }
+      ],
+      "ranked": {
+        "a": [
+          0.9,
+          false
+        ],
+        "b": [
+          1.0,
+          false
+        ],
+        "c": [
+          1.0,
+          false
+        ],
+        "d": [
+          1.0,
+          true
+        ],
+        "e": [
+          1.0,
+          false
+        ]
+      },
+      "evidence": "e",
+      "prompt": "Onde Ada mora hoje? ",
+      "tick": 48,
+      "ticks_per_day": 24,
+      "expected": [
+        {
+          "memory": {
+            "memory_id": "a",
+            "kind": "social",
+            "source": "direct",
+            "text": "Ada mora no porto.",
+            "evidence": [
+              "ev-a"
+            ],
+            "created_tick": 23,
+            "pinned": false,
+            "days_ago": 2
+          },
+          "score": 0.9,
+          "pinned": false,
+          "required": false
+        },
+        {
+          "memory": {
+            "memory_id": "d",
+            "kind": "social",
+            "source": "direct",
+            "text": "Onde Ada mora hoje?",
+            "evidence": [
+              "ev-d"
+            ],
+            "created_tick": 10,
+            "pinned": false,
+            "days_ago": 2
+          },
+          "score": 1.0,
+          "pinned": true,
+          "required": false
+        },
+        {
+          "memory": {
+            "memory_id": "e",
+            "kind": "social",
+            "source": "direct",
+            "text": "Onde Ada mora hoje?",
+            "evidence": [
+              "ev-e"
+            ],
+            "created_tick": 11,
+            "pinned": false,
+            "days_ago": 2
+          },
+          "score": 1.0,
+          "pinned": false,
+          "required": true
+        },
+        {
+          "memory": {
+            "memory_id": "f",
+            "kind": "social",
+            "source": "direct",
+            "text": "Unranked.",
+            "evidence": [
+              "ev-f"
+            ],
+            "created_tick": 48,
+            "pinned": false,
+            "days_ago": 0
+          },
+          "score": 0.0,
+          "pinned": false,
+          "required": false
+        }
+      ]
+    }
   ]
 }

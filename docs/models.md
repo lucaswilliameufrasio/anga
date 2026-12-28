@@ -96,6 +96,9 @@ The shared system message is:
 > is say or wait; loan_belief is unknown, open, overdue or paid;
 > evidence_memory_ids must be IDs from the provided memories.
 
+A run with a [context budget](#context-budget) sends a longer system message
+instead, `LIMITED_SYSTEM_TEXT`, which explains how to read the memories.
+
 The user message is:
 
 ```text
@@ -553,11 +556,17 @@ splits text more.
    question comes from the run's embedding model. Importance and emotion do
    not count: in the measurements they pushed the answer out.
 
+A memory with the text of the question is the question itself, asked now or
+before. It always ranked first and answers nothing, so it is left out unless
+pinned or required.
+
 Repeats of one text (same kind and source) take one place: the best-scored one
 is sent with `times` and `first_tick`. A memory that does not fit is skipped
 and smaller ones may still enter. Memories go to the model oldest first, and
 the context gains `memories_omitted`, so the model can know it does not see
-everything. Nothing is deleted or changed in the database.
+everything. Each memory also gains `days_ago`, in calendar days of the run, and
+the system message says how to read `days_ago`, `times` and memories that
+disagree. Nothing is deleted or changed in the database.
 
 The response of `/respond` and `/reply` gains `context`:
 `{token_limit, estimated_tokens, memories_sent, memories_omitted}`, where
@@ -565,8 +574,11 @@ omitted memories are those neither sent nor counted in a `times`. Only the
 question and the belief's memory can take `estimated_tokens` above the limit.
 
 **Checkpoints.** A run with a limit has `model_context`
-`{revision: "context-v1", token_limit}` in its snapshots; forks restore it and
-exports carry it (`run_context_limits`). Participants do not see it.
+`{revision: "context-v2", token_limit}` in its snapshots; forks restore it and
+exports carry it (`run_context_limits`). Participants do not see it. A
+checkpoint made with `context-v1` restores its limit and continues with
+`context-v2`; `replay` of cassettes recorded with `context-v1` in a run with a
+limit is a miss, because the prompt changed.
 
 **Does it work?** On synthetic lives with questions of known answer, a limit
 of 2,000 estimated tokens kept every needed memory with `bge-m3`, up to 5,000
@@ -575,13 +587,15 @@ memories (about 401,000 tokens if all were sent). With the default
 with a semantic run** ([embeddings.md](embeddings.md)). Method and tables are
 in [retrieval-eval](../retrieval-eval/README.md#context-budget-2026-12-27).
 
-With a local 9B chat model and 300 memories, 94% of the answers were right
-with this limit, against 79% when everything was sent, using 13 times fewer
-tokens; with 5,000 memories, 81%
+With a local 9B chat model, 91% to 94% of the answers were right with this
+limit, from 300 to 5,000 memories. In an earlier run with 300 memories,
+`context-v1` got 94% where sending everything got 79% with 13 times more tokens
 ([answers](../retrieval-eval/README.md#answers-of-a-chat-model-2026-12-28)).
 
-Limits: one small model and synthetic lives were measured. Grouping needs identical text; the same
-fact in other words takes two places. In a semantic run the question is
+Limits: one small model and synthetic lives were measured. For a fact that
+changed (home, job, debt) that model still gave an old value or missed it in
+about one answer in four. Grouping needs identical text; the same fact in
+other words takes two places. In a semantic run the question is
 embedded for every reply, which is not counted by the chat budgets; in
 `replay` it must be in the embedding cassette. Old memories are not summarized.
 

@@ -30,6 +30,7 @@ from model_budget_checks import (
 
 ROOT = Path(__file__).resolve().parents[2]
 QUESTION = "Did Joao repay you?"
+REPEATED = "Joao said he would repay me."
 
 
 def verify_fixture():
@@ -39,6 +40,17 @@ def verify_fixture():
             case["distance"], case["age_ticks"], case["ticks_per_day"]
         )
         require(value == case["expected"], f"context score {case}")
+    for case in fixture["prepare"]:
+        ranked = {key: tuple(item) for key, item in case["ranked"].items()}
+        candidates = context_budget.prepare(
+            case["memories"],
+            ranked,
+            case["evidence"],
+            case["prompt"],
+            case["tick"],
+            case["ticks_per_day"],
+        )
+        require(candidates == case["expected"], "context prepare")
     for case in fixture["select"]:
         sent, omitted = context_budget.select(case["candidates"], case["available"])
         require(
@@ -107,6 +119,7 @@ def verify_engine(url, db, fake_model):
         remember(url, "cx-life", f"walk{index:02d}", text, 1 + index % 9)
     for index in range(12):
         remember(url, "cx-life", f"asked{index:02d}", QUESTION, 1 + index % 9)
+        remember(url, "cx-life", f"late{index:02d}", REPEATED, 1 + index % 9)
 
     before = respond(url, "cx-life", **FAKE_MODEL)
     size, context = last_request(fake_model)
@@ -115,7 +128,7 @@ def verify_engine(url, db, fake_model):
         "context" not in before and "memories_omitted" not in context,
         "a run without a limit changed",
     )
-    require(size > 4000 and len(everything) >= 72, "expected every memory")
+    require(size > 4000 and len(everything) >= 84, "expected every memory")
 
     limit(url, "cx-life", 2000)
     require(accounting(url, "cx-life")["context_token_limit"] == 2000, "limit view")
@@ -138,10 +151,18 @@ def verify_engine(url, db, fake_model):
     )
     evidence = context["loan_belief"]["evidence_memory_id"]
     require(evidence in {item["memory_id"] for item in sent}, "evidence left out")
-    asked = [item for item in sent if item["text"] == QUESTION]
+    late = [item for item in sent if item["text"] == REPEATED]
     require(
-        len(asked) == 1 and asked[0]["times"] == 12 and asked[0]["first_tick"] == 1,
-        f"repeated question not grouped: {asked!r}",
+        len(late) == 1 and late[0]["times"] == 12 and late[0]["first_tick"] == 1,
+        f"repeated memory not grouped: {late!r}",
+    )
+    require(
+        all(item["text"] != QUESTION for item in sent),
+        "the question came back as a memory",
+    )
+    require(
+        all(item["days_ago"] == 10 - item["created_tick"] for item in sent),
+        "days_ago wrong",
     )
     order = [(item["created_tick"], item["memory_id"]) for item in sent]
     require(order == sorted(order), "memories are not in time order")
@@ -205,7 +226,7 @@ def verify_engine(url, db, fake_model):
     parent, child = (checkpoint(url, run_id, 10) for run_id in ("cx-tick", "cx-fork"))
     require(
         parent["snapshot"]["model_context"]
-        == {"revision": "context-v1", "token_limit": 1000}
+        == {"revision": "context-v2", "token_limit": 1000}
         and parent["state_digest"] == child["state_digest"],
         "limit missing from the checkpoint or fork differs",
     )

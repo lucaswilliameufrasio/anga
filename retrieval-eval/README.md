@@ -175,7 +175,42 @@ Limits: one small model, one seed and template sentences. The rows compare
 ways to fill the context; they do not grade Angá. All answers are in
 [results/answers-qwen3.5-9b.jsonl](results/answers-qwen3.5-9b.jsonl).
 
-To repeat it, with the `bge-m3` server above and
+### Presenting the memories better: `context-v2`
+
+`context-v2` chooses memories the same way and changes how they are read: each
+one says `days_ago`, copies of the question are left out, and the system
+message explains `days_ago`, `times`, memories that disagree and when to fill
+`loan_belief`. The text was tuned on seed 21 only. Seeds 31, 32 and 33 were
+then answered once by each version, 156 questions per row:
+
+| Memories | `context-v1` | `context-v2` | Only v1 right | Only v2 right | p (exact sign test) |
+|---|---|---|---|---|---|
+| 300 | 94% | 91% | 7 | 3 | 0.34 |
+| 1,000 | 76% | 93% | 5 | 31 | 0.00001 |
+| 5,000 | 79% | 94% | 7 | 29 | 0.0003 |
+
+| Question | `context-v1` | `context-v2` |
+|---|---|---|
+| old fact | 105/108 | 104/108 |
+| asked in the other language | 106/108 | 106/108 |
+| fact that changed | 85/108 | 82/108 |
+| how many times | 45/72 | 72/72 |
+| yesterday | 48/72 | 69/72 |
+
+- The gain is all in counts and dates. **Facts that changed did not improve**:
+  the model still often answers with an old home, job or debt, although it is
+  told that the smaller `days_ago` is true now. With 300 memories there is no
+  gain, and the small drop is within chance.
+- A loan nobody asked about fell from 138 to 10 of 432 unrelated answers.
+- Answers the engine would refuse fell from 16 to 4 of 468.
+- The input did not grow: 1,245 to 1,280 tokens on average.
+
+All answers are in
+[results/answers-qwen3.5-9b-v2.jsonl](results/answers-qwen3.5-9b-v2.jsonl).
+
+### Repeating it
+
+With the `bge-m3` server above and
 `Qwen3.5-9B-Q4_K_M.gguf` from `unsloth/Qwen3.5-9B-GGUF` (SHA-256
 `03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8`):
 
@@ -183,9 +218,11 @@ To repeat it, with the `bge-m3` server above and
 llama-server -m Qwen3.5-9B-Q4_K_M.gguf --port 18182 -c 32768 -np 1 --reasoning-budget 0
 uv run --project engines/python python retrieval-eval/answers.py \
   --chat-url http://127.0.0.1:18182/v1 --embeddings-url http://127.0.0.1:18181/v1 \
-  --cells 300:none 300:recent 300:context-v1 300:everything 5000:context-v1 \
+  --cells 300:context-v2 1000:context-v2 5000:context-v2 --seeds 31 32 33 \
   --out answers.jsonl
 ```
+
+The `context-v1` rows and the first table need the code of commit `626f225`.
 
 ## Result with the fake provider
 

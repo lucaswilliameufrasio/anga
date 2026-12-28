@@ -77,28 +77,33 @@ def prompt(question: dict, now: int, memories: list[dict], omitted: int | None):
 
 
 def choose(way: str, life: dict, question: dict, vectors: dict, limit: int):
+    known = ("none", "recent", "everything", context_budget.REVISION)
+    if way not in known:
+        raise SystemExit(f"unknown way {way!r}; use one of {known}")
     views = [coverage.view(item) for item in life["memories"]]
     if way == "none":
         return prompt(question, life["now"], [], None), []
     if way == "everything":
         views.sort(key=lambda item: item["memory_id"])
         return prompt(question, life["now"], views, None), views
-    candidates = []
-    for item, memory in zip(life["memories"], views, strict=True):
+    ranked = {}
+    for item in life["memories"]:
         score = float(item["tick"])
-        if way == "context-v1":
+        if way == context_budget.REVISION:
             asked = vectors[question["text"]]
             distance = 1.0 - math.sumprod(asked, vectors[item["text"]])
             age = life["now"] - item["tick"]
             score = context_budget.score(distance, age, TICKS_PER_DAY)
-        candidates.append(
-            {"memory": memory, "score": score, "pinned": False, "required": False}
-        )
-    system, user = prompt(question, life["now"], [], len(candidates))
+        ranked[item["id"]] = (score, False)
+    system, user = prompt(question, life["now"], [], len(views))
+    candidates = context_budget.prepare(
+        views, ranked, None, question["text"], life["now"], TICKS_PER_DAY
+    )
     fixed = len(system.encode()) + len(user.encode())
     sent, omitted = context_budget.select(
         candidates, limit * context_budget.BYTES_PER_TOKEN - fixed
     )
+    omitted += len(views) - len(candidates)
     return prompt(question, life["now"], sent, omitted), sent
 
 
@@ -193,7 +198,7 @@ def main() -> None:
         for seed in args.seeds:
             life = build(int(size), seed)
             vectors = {}
-            if way == "context-v1":
+            if way == context_budget.REVISION:
                 texts = [item["text"] for item in life["memories"] + life["questions"]]
                 vectors = coverage.semantic(texts, args.embeddings_url, "bge-m3", 1024)
             for index, question in enumerate(life["questions"]):

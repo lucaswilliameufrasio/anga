@@ -15,7 +15,7 @@ use sqlx::postgres::PgConnection;
 use crate::embedding::{embed, vector_literal};
 use crate::{ModelRespondRequest, embedding_models, model_context_prompt, round6, unavailable};
 
-pub const REVISION: &str = "context-v1";
+pub const REVISION: &str = "context-v2";
 const MIN_LIMIT: i32 = 1000;
 const MAX_LIMIT: i32 = 1_000_000;
 /// No tokenizer is shared by every provider, so size is estimated from UTF-8
@@ -60,6 +60,42 @@ fn text<'a>(memory: &'a Value, key: &str) -> &'a str {
 
 fn created(memory: &Value) -> i64 {
     memory["created_tick"].as_i64().unwrap_or(0)
+}
+
+/// Candidates for `select`: dated, without echoes of the question. A memory
+/// with the text of the question is the question itself, asked now or before:
+/// it always ranks first and answers nothing, so it is left out unless it is
+/// pinned or required. `days_ago` counts calendar days.
+fn prepare(
+    memories: Vec<Value>,
+    ranked: &HashMap<String, (f64, bool)>,
+    evidence: &Value,
+    prompt: &str,
+    tick: i32,
+    ticks_per_day: i32,
+) -> Vec<Candidate> {
+    let question = prompt.trim();
+    let per_day = i64::from(ticks_per_day);
+    let today = i64::from(tick) / per_day;
+    let mut candidates = Vec::new();
+    for mut memory in memories {
+        let (score, pinned) = ranked
+            .get(text(&memory, "memory_id"))
+            .copied()
+            .unwrap_or((0.0, false));
+        let required = memory["memory_id"] == *evidence;
+        if text(&memory, "text").trim() == question && !pinned && !required {
+            continue;
+        }
+        memory["days_ago"] = json!(today - created(&memory) / per_day);
+        candidates.push(Candidate {
+            memory,
+            score,
+            pinned,
+            required,
+        });
+    }
+    candidates
 }
 
 /// Memories to send, oldest first, and how many were left out. Required
@@ -245,22 +281,18 @@ pub async fn apply(
     context["memories"] = json!([]);
     context["memories_omitted"] = json!(memories.len());
     let fixed = prompt_size(data, context)?;
-    let candidates = memories
-        .into_iter()
-        .map(|memory| {
-            let (score, pinned) = ranked
-                .get(text(&memory, "memory_id"))
-                .copied()
-                .unwrap_or((0.0, false));
-            Candidate {
-                required: memory["memory_id"] == evidence,
-                memory,
-                score,
-                pinned,
-            }
-        })
-        .collect();
+    let total = memories.len();
+    let candidates = prepare(
+        memories,
+        &ranked,
+        &evidence,
+        &data.prompt,
+        data.tick,
+        ticks_per_day,
+    );
+    let echoes = (total - candidates.len()) as i64;
     let (sent, omitted) = select(candidates, i64::from(limit) * BYTES_PER_TOKEN - fixed);
+    let omitted = omitted + echoes;
     let count = sent.len();
     context["memories"] = Value::Array(sent);
     context["memories_omitted"] = json!(omitted);
@@ -296,6 +328,34 @@ mod tests {
                 case["ticks_per_day"].as_i64().unwrap() as i32,
             );
             assert_eq!(value, case["expected"].as_f64().unwrap(), "{case}");
+        }
+        for case in fixture["prepare"].as_array().unwrap() {
+            let ranked = case["ranked"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .map(|(key, item)| {
+                    let score = item[0].as_f64().unwrap();
+                    (key.clone(), (score, item[1] == json!(true)))
+                })
+                .collect();
+            let candidates: Vec<Value> = prepare(
+                case["memories"].as_array().unwrap().clone(),
+                &ranked,
+                &case["evidence"],
+                case["prompt"].as_str().unwrap(),
+                case["tick"].as_i64().unwrap() as i32,
+                case["ticks_per_day"].as_i64().unwrap() as i32,
+            )
+            .into_iter()
+            .map(|item| {
+                json!({
+                    "memory": item.memory, "score": item.score,
+                    "pinned": item.pinned, "required": item.required,
+                })
+            })
+            .collect();
+            assert_eq!(json!(candidates), case["expected"]);
         }
         for case in fixture["select"].as_array().unwrap() {
             let candidates = case["candidates"]

@@ -19,7 +19,7 @@ import anga_python as core
 from . import embedding_models
 from .embedding import embed, vector_literal
 
-REVISION = "context-v1"
+REVISION = "context-v2"
 MIN_LIMIT = 1000
 MAX_LIMIT = 1_000_000
 # No tokenizer is shared by every provider, so size is estimated from UTF-8
@@ -45,6 +45,40 @@ def score(distance: float | None, age_ticks: int, ticks_per_day: int) -> float:
     similarity = 0.0 if distance is None else max(0.0, min(1.0, 1.0 - distance / 2.0))
     recency = 2.0 ** (-(age_ticks / float(ticks_per_day)) / 3.0)
     return math.floor((similarity + RECENCY_WEIGHT * recency) * 1e6 + 0.5) / 1e6
+
+
+def prepare(
+    memories: list[dict[str, Any]],
+    ranked: dict[str, tuple[float, bool]],
+    evidence: str | None,
+    prompt: str,
+    tick: int,
+    ticks_per_day: int,
+) -> list[dict[str, Any]]:
+    """Candidates for `select`: dated, without echoes of the question.
+
+    A memory with the text of the question is the question itself, asked now
+    or before. It always ranks first and answers nothing, so it is left out
+    unless it is pinned or required. `days_ago` counts calendar days.
+    """
+    question = prompt.strip()
+    today = tick // ticks_per_day
+    candidates = []
+    for memory in memories:
+        value, pinned = ranked.get(memory["memory_id"], (0.0, False))
+        required = memory["memory_id"] == evidence
+        if memory["text"].strip() == question and not (pinned or required):
+            continue
+        days_ago = today - memory["created_tick"] // ticks_per_day
+        candidates.append(
+            {
+                "memory": {**memory, "days_ago": days_ago},
+                "score": value,
+                "pinned": pinned,
+                "required": required,
+            }
+        )
+    return candidates
 
 
 def select(
@@ -208,14 +242,11 @@ async def apply(
     context["memories_omitted"] = len(memories)
     system_text, user_text = core.model_context_prompt(data, context)
     fixed = len(system_text.encode("utf-8")) + len(user_text.encode("utf-8"))
-    candidates = []
-    for memory in memories:
-        value, pinned = ranked.get(memory["memory_id"], (0.0, False))
-        required = memory["memory_id"] == evidence
-        candidates.append(
-            {"memory": memory, "score": value, "pinned": pinned, "required": required}
-        )
+    candidates = prepare(
+        memories, ranked, evidence, data.prompt, data.tick, ticks_per_day
+    )
     sent, omitted = select(candidates, limit * BYTES_PER_TOKEN - fixed)
+    omitted += len(memories) - len(candidates)
     context["memories"] = sent
     context["memories_omitted"] = omitted
     system_text, user_text = core.model_context_prompt(data, context)
