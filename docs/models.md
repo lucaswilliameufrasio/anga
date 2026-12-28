@@ -575,8 +575,12 @@ memories (about 401,000 tokens if all were sent). With the default
 with a semantic run** ([embeddings.md](embeddings.md)). Method and tables are
 in [retrieval-eval](../retrieval-eval/README.md#context-budget-2026-12-27).
 
-Limits: the measurement checks that the needed memories are in the context,
-not that a chat model answers well. Grouping needs identical text; the same
+With a local 9B chat model and 300 memories, 94% of the answers were right
+with this limit, against 79% when everything was sent, using 13 times fewer
+tokens; with 5,000 memories, 81%
+([answers](../retrieval-eval/README.md#answers-of-a-chat-model-2026-12-28)).
+
+Limits: one small model and synthetic lives were measured. Grouping needs identical text; the same
 fact in other words takes two places. In a semantic run the question is
 embedded for every reply, which is not counted by the chat budgets; in
 `replay` it must be in the embedding cassette. Old memories are not summarized.

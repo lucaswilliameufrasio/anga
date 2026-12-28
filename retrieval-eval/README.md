@@ -133,12 +133,58 @@ Seeds 1 and 2 were used to choose the weights; the table uses seeds 11, 12 and
 [results/context-budget.json](results/context-budget.json).
 
 Limits: texts come from templates by one author, so real lives will be harder.
-Coverage is not answer quality: no chat model was called.
+Coverage is not answer quality: see the next section.
 
 ```sh
 # with the bge-m3 server above
 uv run --project engines/python python retrieval-eval/context_budget.py \
   --embeddings-url http://127.0.0.1:18181/v1
+```
+
+## Answers of a chat model (2026-12-28)
+
+Having the right memories is not answering right. `answers.py` sends the
+prompt the engines build to a local model and grades each answer with
+expressions written before any run. Qwen3.5-9B (Apache-2.0, Q4_K_M, reasoning
+off, temperature 0), seed 11, 52 questions per row, limit of 2,000 estimated
+tokens:
+
+| Memories | Context | Right | Outdated | Wrong | "I don't know" | Mean input tokens |
+|---|---|---|---|---|---|---|
+| 300 | none | 0% | 0% | 0% | 100% | 155 |
+| 300 | newest first | 23% | 2% | 23% | 52% | 1,291 |
+| 300 | everything | 79% | 8% | 13% | 0% | 17,002 |
+| 300 | **`context-v1`** | **94%** | 2% | 4% | 0% | 1,283 |
+| 5,000 | `context-v1` | 81% | 6% | 12% | 2% | 1,322 |
+
+- With 300 memories, `context-v1` was right in 9 questions where sending
+  everything was not, and the opposite happened once (exact sign test,
+  p = 0.02). Four of the nine are "how often" questions, where `times` gives
+  the count and the full list leaves the model to count.
+- Coverage at this limit was complete in the measurement above, so what is
+  left looks like reading errors: an older version of a fact, the wrong day
+  for "yesterday", or, with 5,000 memories, "20 times", which is the count of
+  the repeated question and not of the event.
+- The model often filled `loan_belief` with a loan nobody asked about: in 22
+  of 48 unrelated questions with `context-v1`, 10 with everything and 3 with
+  the newest. The engine records that field in the dialogue and does not turn
+  it into a belief.
+- 2 of the 260 answers would be refused by the engine as invalid.
+
+Limits: one small model, one seed and template sentences. The rows compare
+ways to fill the context; they do not grade Angá. All answers are in
+[results/answers-qwen3.5-9b.jsonl](results/answers-qwen3.5-9b.jsonl).
+
+To repeat it, with the `bge-m3` server above and
+`Qwen3.5-9B-Q4_K_M.gguf` from `unsloth/Qwen3.5-9B-GGUF` (SHA-256
+`03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8`):
+
+```sh
+llama-server -m Qwen3.5-9B-Q4_K_M.gguf --port 18182 -c 32768 -np 1 --reasoning-budget 0
+uv run --project engines/python python retrieval-eval/answers.py \
+  --chat-url http://127.0.0.1:18182/v1 --embeddings-url http://127.0.0.1:18181/v1 \
+  --cells 300:none 300:recent 300:context-v1 300:everything 5000:context-v1 \
+  --out answers.jsonl
 ```
 
 ## Result with the fake provider

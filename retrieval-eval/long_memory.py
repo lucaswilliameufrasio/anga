@@ -188,6 +188,45 @@ ROUTINE = [
     ),
     ("I slept badly.", "Dormi mal."),
 ]
+# What a right answer says, as regular expressions in both languages. Written
+# before any model was run; answers.py grades with them.
+FACT_ANSWERS = [
+    r"\barm\b|braço",
+    r"\bpot\b|vaso",
+    r"shrimp|camar",
+    r"chapel|capela",
+    r"fired|dismissed|shipyard|demitid|estaleiro",
+    r"novel|romance|\bbook\b|livro",
+    r"island|ilha|electric|elétrica|sem luz",
+    r"thunder|trov",
+    r"\bl(ied|ies|ying|iar)\b|ment(iu|ir|iroso)",
+    r"child|criança",
+]
+RECENT_ANSWERS = [r"soup|sopa", r"nois|barulho|argu|discuti"]
+NUMBERS = {
+    1: "one|uma?",
+    2: "two|dois|duas",
+    3: "three|três",
+    4: "four|quatro",
+    5: "five|cinco",
+    6: "six|seis",
+    10: "ten|dez",
+    30: "thirty|trinta",
+    60: "sixty|sessenta",
+}
+
+
+def number(value: int) -> str:
+    return rf"\b({value}|{NUMBERS[value]})\b"
+
+
+def value_answer(value: tuple[str, str]) -> str:
+    for amount, words in NUMBERS.items():
+        if value[0] in words.split("|"):
+            return number(amount)
+    return rf"\b({value[0]}|{value[1].split()[-1]})\b"
+
+
 TICKS_PER_DAY = 24
 PER_DAY = 10
 
@@ -213,10 +252,22 @@ def build(size: int, seed: int) -> dict:
         return key
 
     def ask(
-        kind: str, text: str, needed: list[str], stale: list[str] | None = None
+        kind: str,
+        person: str,
+        text: str,
+        needed: list[str],
+        answer: str,
+        outdated: list[str] | None = None,
     ) -> None:
         questions.append(
-            {"kind": kind, "text": text, "needed": needed, "stale": stale or []}
+            {
+                "kind": kind,
+                "person": person,
+                "text": text,
+                "needed": needed,
+                "answer": answer,
+                "outdated": outdated or [],
+            }
         )
 
     def weight() -> tuple[float, float]:
@@ -234,7 +285,13 @@ def build(size: int, seed: int) -> dict:
         if index < 24:
             crossed = index % 2
             question = fact[2 + (language ^ crossed)].format(p=person)
-            ask("crossed" if crossed else "old", question, [key])
+            ask(
+                "crossed" if crossed else "old",
+                person,
+                question,
+                [key],
+                FACT_ANSWERS[FACTS.index(fact)],
+            )
     pairs = [(fact, person) for fact in CHANGING for person in PEOPLE]
     rng.shuffle(pairs)
     for index, (fact, person) in enumerate(pairs[:24]):
@@ -248,7 +305,14 @@ def build(size: int, seed: int) -> dict:
             for value, tick in zip(values, ticks, strict=True)
         ]
         if index < 12:
-            ask("changed", fact[2 + language].format(p=person), keys[-1:], keys[:-1])
+            ask(
+                "changed",
+                person,
+                fact[2 + language].format(p=person),
+                keys[-1:],
+                value_answer(values[-1]),
+                [value_answer(value) for value in values[:-1]],
+            )
     pairs = [(fact, person) for fact in COUNTED for person in PEOPLE]
     rng.shuffle(pairs)
     for index, (fact, person) in enumerate(pairs[:16]):
@@ -258,7 +322,13 @@ def build(size: int, seed: int) -> dict:
             for _ in range(rng.randint(3, 6))
         ]
         if index < 8:
-            ask("count", fact[2 + language].format(p=person), keys)
+            ask(
+                "count",
+                person,
+                fact[2 + language].format(p=person),
+                keys,
+                number(len(keys)),
+            )
     pairs = [(fact, person) for fact in RECENT for person in PEOPLE]
     rng.shuffle(pairs)
     for index, (fact, person) in enumerate(pairs[:40]):
@@ -269,7 +339,13 @@ def build(size: int, seed: int) -> dict:
         )
         key = remember(fact[language].format(p=person), tick, *weight())
         if yesterday:
-            ask("recent", fact[2 + language].format(p=person), [key])
+            ask(
+                "recent",
+                person,
+                fact[2 + language].format(p=person),
+                [key],
+                RECENT_ANSWERS[RECENT.index(fact)],
+            )
     # The resident also remembers being asked the same thing before.
     for question in questions:
         for _ in range(size // 250):
