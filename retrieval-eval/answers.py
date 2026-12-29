@@ -2,14 +2,14 @@
 
 Asks a local chat model the questions of long_memory.py with the prompt the
 engines send, under four ways to fill the context: `none`, `recent`,
-the engine's current rule (`context-v3`) and `everything`. Answers are graded by the expressions written
+the engine's current rule (`context-v2`) and `everything`. Answers are graded by the expressions written
 in long_memory.py. Each answer is appended to `--out`, so an interrupted run
 continues where it stopped. Usage, with OpenAI-compatible local servers:
 
     uv run --project engines/python python retrieval-eval/answers.py \
         --chat-url http://127.0.0.1:18182/v1 \
         --embeddings-url http://127.0.0.1:18181/v1 \
-        --cells 300:none 300:recent 300:context-v3 300:everything \
+        --cells 300:none 300:recent 300:context-v2 300:everything \
         --out answers.jsonl
 
 See retrieval-eval/README.md.
@@ -103,7 +103,6 @@ def choose(way: str, life: dict, question: dict, vectors: dict, limit: int):
         question["text"],
         life["now"],
         TICKS_PER_DAY,
-        set(life["replaced"]) if way == context_budget.REVISION else set(),
     )
     fixed = len(system.encode()) + len(user.encode())
     sent, omitted = context_budget.select(

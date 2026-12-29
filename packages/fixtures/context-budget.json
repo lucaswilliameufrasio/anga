@@ -811,92 +811,6 @@
         "sent": [],
         "omitted": 0
       }
-    },
-    {
-      "name": "a marked memory is not a repeat of a current one",
-      "available": 10000,
-      "candidates": [
-        {
-          "memory": {
-            "memory_id": "a",
-            "kind": "social",
-            "source": "direct",
-            "text": "Ada moved.",
-            "evidence": [
-              "ev-a"
-            ],
-            "created_tick": 1,
-            "pinned": false,
-            "outdated": true
-          },
-          "score": 0.5,
-          "pinned": false,
-          "required": false
-        },
-        {
-          "memory": {
-            "memory_id": "b",
-            "kind": "social",
-            "source": "direct",
-            "text": "Ada moved.",
-            "evidence": [
-              "ev-b"
-            ],
-            "created_tick": 2,
-            "pinned": false,
-            "outdated": true
-          },
-          "score": 0.5,
-          "pinned": false,
-          "required": false
-        },
-        {
-          "memory": {
-            "memory_id": "c",
-            "kind": "social",
-            "source": "direct",
-            "text": "Ada moved.",
-            "evidence": [
-              "ev-c"
-            ],
-            "created_tick": 3,
-            "pinned": false
-          },
-          "score": 0.5,
-          "pinned": false,
-          "required": false
-        }
-      ],
-      "expected": {
-        "sent": [
-          {
-            "memory_id": "a",
-            "kind": "social",
-            "source": "direct",
-            "text": "Ada moved.",
-            "evidence": [
-              "ev-a"
-            ],
-            "created_tick": 1,
-            "pinned": false,
-            "outdated": true,
-            "times": 2,
-            "first_tick": 1
-          },
-          {
-            "memory_id": "c",
-            "kind": "social",
-            "source": "direct",
-            "text": "Ada moved.",
-            "evidence": [
-              "ev-c"
-            ],
-            "created_tick": 3,
-            "pinned": false
-          }
-        ],
-        "omitted": 0
-      }
     }
   ],
   "prepare": [
@@ -1007,8 +921,7 @@
             ],
             "created_tick": 23,
             "pinned": false,
-            "days_ago": 2,
-            "outdated": true
+            "days_ago": 2
           },
           "score": 0.9,
           "pinned": false,
@@ -1025,8 +938,7 @@
             ],
             "created_tick": 10,
             "pinned": false,
-            "days_ago": 2,
-            "outdated": true
+            "days_ago": 2
           },
           "score": 1.0,
           "pinned": true,
@@ -1066,11 +978,6 @@
           "pinned": false,
           "required": false
         }
-      ],
-      "outdated": [
-        "a",
-        "d",
-        "missing"
       ]
     }
   ]

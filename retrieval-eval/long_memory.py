@@ -252,7 +252,6 @@ def build(size: int, seed: int) -> dict:
     last = days * TICKS_PER_DAY
     memories: list[dict] = []
     questions: list[dict] = []
-    replaced: list[str] = []
     past: list[dict] = []
 
     def remember(text: str, tick: int, importance: float, affect: float) -> str:
@@ -321,7 +320,6 @@ def build(size: int, seed: int) -> dict:
             )
             for value, tick in zip(values, ticks, strict=True)
         ]
-        replaced += keys[:-1]
         if index < 12:
             ask(
                 "changed",
@@ -383,12 +381,10 @@ def build(size: int, seed: int) -> dict:
         text = rng.choice(ROUTINE)[rng.randrange(2)].format(p=rng.choice(PEOPLE))
         remember(text, rng.randint(1, last), rng.choice((0.2, 0.3, 0.5)), 0.1)
     memories.sort(key=lambda item: (item["tick"], item["id"]))
-    # `replaced` are the memories a revised belief would mark as outdated.
     # `past` stays apart so that earlier results keep their question numbers.
     return {
         "now": last,
         "memories": memories,
         "questions": questions,
-        "replaced": replaced,
         "past": past,
     }

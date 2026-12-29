@@ -208,6 +208,13 @@ then answered once by each version, 156 questions per row:
 All answers are in
 [results/answers-qwen3.5-9b-v2.jsonl](results/answers-qwen3.5-9b-v2.jsonl).
 
+Marking replaced memories with `outdated: true` was tried next, on seeds 41 to
+43, and **did not help**: 85 of 108 right about facts that changed, against 87
+without it. It was not adopted
+([superseded-facts.md](../docs/superseded-facts.md)). On those lives
+`context-v2` was right in 442 of the 468 questions of the kinds above (94%),
+and in 34 of 108 new questions about the value just before the current one.
+
 ### Repeating it
 
 With the `bge-m3` server above and

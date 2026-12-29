@@ -1,6 +1,38 @@
 # Memories that stopped being true
 
-Status: **proposal, not implemented** (2026-12-28).
+Status: **tried and not adopted** (2026-12-28). The engines keep `context-v2`.
+
+## Result
+
+Step 1 below was implemented in both engines (commit `26308ff`) and measured on
+seeds 41 to 43, which nobody had used, with the same model and limit. The mark
+followed the generator's replaced facts; the rule over real beliefs was checked
+separately in both engines. Right answers:
+
+| Question | `context-v2` | with `outdated: true` |
+|---|---|---|
+| **fact that changed, about now** | **87/108** | **85/108** |
+| value just before the current one | 34/108 | 28/108 |
+| old fact | 108/108 | 108/108 |
+| asked in the other language | 105/108 | 104/108 |
+| how many times | 72/72 | 72/72 |
+| yesterday | 70/72 | 69/72 |
+
+- For the present, 13 answers were gained and 15 lost (exact sign test,
+  p = 0.85). The gain of the first experiment, reported below, **did not
+  repeat**.
+- With the old values discredited, the model often took another memory of the
+  same person as the answer: "sold fish at the market" for a job, "said money
+  is tight this month" for a debt.
+- In the reference experiments the rule would mark 30 of 1,104 memories, in 5
+  of 28 runs: illnesses that ended and rumors that were corrected.
+
+The condition for keeping it was an improvement about the present, so the code
+was removed. It is worth trying again only with a larger chat model or if real
+runs show residents answering with old facts. All answers are in
+[answers-qwen3.5-9b-outdated.jsonl](../retrieval-eval/results/answers-qwen3.5-9b-outdated.jsonl)
+(`context-v3` is the marked version). The rest of this page is the proposal as
+it was written before that measurement.
 
 ## Problem
 

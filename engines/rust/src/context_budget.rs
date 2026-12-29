@@ -6,7 +6,7 @@
 //! budget".
 
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
@@ -15,7 +15,7 @@ use sqlx::postgres::PgConnection;
 use crate::embedding::{embed, vector_literal};
 use crate::{ModelRespondRequest, embedding_models, model_context_prompt, round6, unavailable};
 
-pub const REVISION: &str = "context-v3";
+pub const REVISION: &str = "context-v2";
 const MIN_LIMIT: i32 = 1000;
 const MAX_LIMIT: i32 = 1_000_000;
 /// No tokenizer is shared by every provider, so size is estimated from UTF-8
@@ -65,8 +65,7 @@ fn created(memory: &Value) -> i64 {
 /// Candidates for `select`: dated, without echoes of the question. A memory
 /// with the text of the question is the question itself, asked now or before:
 /// it always ranks first and answers nothing, so it is left out unless it is
-/// pinned or required. `days_ago` counts calendar days, and `outdated` marks
-/// a memory whose fact was replaced.
+/// pinned or required. `days_ago` counts calendar days.
 fn prepare(
     memories: Vec<Value>,
     ranked: &HashMap<String, (f64, bool)>,
@@ -74,7 +73,6 @@ fn prepare(
     prompt: &str,
     tick: i32,
     ticks_per_day: i32,
-    outdated: &HashSet<String>,
 ) -> Vec<Candidate> {
     let question = prompt.trim();
     let per_day = i64::from(ticks_per_day);
@@ -90,9 +88,6 @@ fn prepare(
             continue;
         }
         memory["days_ago"] = json!(today - created(&memory) / per_day);
-        if outdated.contains(text(&memory, "memory_id")) {
-            memory["outdated"] = json!(true);
-        }
         candidates.push(Candidate {
             memory,
             score,
@@ -105,8 +100,8 @@ fn prepare(
 
 /// Memories to send, oldest first, and how many were left out. Required
 /// memories are always sent, even above `available` bytes; pinned ones come
-/// next, then the rest by score. Repeats of one text (same kind, source
-/// and mark) take one place, with `times` and `first_tick`. An entry that does not fit
+/// next, then the rest by score. Repeats of one text (same kind and source)
+/// take one place, with `times` and `first_tick`. An entry that does not fit
 /// is skipped, and smaller ones after it may still enter.
 fn select(mut candidates: Vec<Candidate>, mut available: i64) -> (Vec<Value>, i64) {
     let total = candidates.len() as i64;
@@ -124,7 +119,7 @@ fn select(mut candidates: Vec<Candidate>, mut available: i64) -> (Vec<Value>, i6
             .then_with(|| text(&left.memory, "memory_id").cmp(text(&right.memory, "memory_id")))
     });
     let mut entries: Vec<Entry> = Vec::new();
-    let mut repeats: HashMap<(String, String, String, bool), usize> = HashMap::new();
+    let mut repeats: HashMap<(String, String, String), usize> = HashMap::new();
     for item in candidates {
         let tick = created(&item.memory);
         if !item.required && !item.pinned {
@@ -132,7 +127,6 @@ fn select(mut candidates: Vec<Candidate>, mut available: i64) -> (Vec<Value>, i6
                 text(&item.memory, "kind").to_string(),
                 text(&item.memory, "source").to_string(),
                 text(&item.memory, "text").to_string(),
-                item.memory.get("outdated").is_some(),
             );
             if let Some(index) = repeats.get(&key) {
                 let entry = &mut entries[*index];
@@ -264,25 +258,6 @@ async fn rank(
         .collect())
 }
 
-/// Memories behind beliefs that are no longer held with that value. One belief
-/// still held with the same value keeps its memory current. Loan memories tell
-/// what happened, which stays true whatever the loan's status.
-async fn outdated_memories(
-    conn: &mut PgConnection,
-    data: &ModelRespondRequest,
-) -> Result<HashSet<String>, StatusCode> {
-    let rows: Vec<String> = sqlx::query_scalar(
-        "SELECT b.evidence_memory_id FROM beliefs AS b LEFT JOIN beliefs AS h ON h.run_id=b.run_id AND h.agent_id=b.agent_id AND h.subject_id=b.subject_id AND h.predicate=b.predicate AND h.value=b.value AND h.valid_from_tick <= $3 AND (h.valid_until_tick IS NULL OR h.valid_until_tick > $3) WHERE b.run_id=$1 AND b.agent_id=$2 AND b.valid_from_tick <= $3 AND b.predicate <> 'loan_status' GROUP BY b.evidence_memory_id HAVING count(h.value) = 0",
-    )
-    .bind(&data.run_id)
-    .bind(&data.agent_id)
-    .bind(data.tick)
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(unavailable)?;
-    Ok(rows.into_iter().collect())
-}
-
 fn prompt_size(data: &ModelRespondRequest, context: &Value) -> Result<i64, StatusCode> {
     let (system_text, user_text) = model_context_prompt(data, context)?;
     Ok((system_text.len() + user_text.len()) as i64)
@@ -299,7 +274,6 @@ pub async fn apply(
         return Ok(None);
     };
     let ranked = rank(conn, data, ticks_per_day).await?;
-    let outdated = outdated_memories(conn, data).await?;
     let evidence = context["loan_belief"]["evidence_memory_id"].clone();
     let Value::Array(memories) = context["memories"].take() else {
         return Err(StatusCode::INTERNAL_SERVER_ERROR);
@@ -315,7 +289,6 @@ pub async fn apply(
         &data.prompt,
         data.tick,
         ticks_per_day,
-        &outdated,
     );
     let echoes = (total - candidates.len()) as i64;
     let (sent, omitted) = select(candidates, i64::from(limit) * BYTES_PER_TOKEN - fixed);
@@ -373,7 +346,6 @@ mod tests {
                 case["prompt"].as_str().unwrap(),
                 case["tick"].as_i64().unwrap() as i32,
                 case["ticks_per_day"].as_i64().unwrap() as i32,
-                &serde_json::from_value(case["outdated"].clone()).unwrap(),
             )
             .into_iter()
             .map(|item| {

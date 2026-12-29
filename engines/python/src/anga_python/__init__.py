@@ -5488,8 +5488,7 @@ LIMITED_SYSTEM_TEXT = (
     "evidence_memory_ids. action is say or wait; loan_belief is open, overdue or "
     "paid only when the question is about a loan or debt, otherwise unknown; "
     "evidence_memory_ids lists only the memories that support your answer, by "
-    "their IDs. outdated true means that a later memory replaced it: it is no "
-    "longer true now, so use it only when asked about the past."
+    "their IDs."
 )
 
 
