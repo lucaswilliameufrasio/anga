@@ -55,6 +55,10 @@ from the generator of the synthetic lives. Same model, same lives (seeds 31 to
 | sent with `outdated: true` | 94/108 | 24/108 |
 | left out | 99/108 | 6/108 |
 
+The answers are in
+[outdated-first-experiment.jsonl](../retrieval-eval/results/outdated-first-experiment.jsonl)
+(`now`, `mark` and `drop` are the three rows).
+
 "Before" asks for the value just before the current one ("Where did Olga live
 before the current home?").
 
