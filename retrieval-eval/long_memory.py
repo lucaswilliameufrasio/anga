@@ -107,6 +107,21 @@ FACTS = [
         "Que ato de coragem {p} teve?",
     ),
 ]
+# Asked about the value just before the current one, in the order of CHANGING.
+BEFORE = [
+    (
+        "Where did {p} live before the current home?",
+        "Onde {p} morava antes da casa atual?",
+    ),
+    (
+        "What was the job of {p} before the current one?",
+        "Qual era o emprego de {p} antes do atual?",
+    ),
+    (
+        "How much was the debt of {p} to me before the current amount?",
+        "De quanto era a dívida de {p} comigo antes do valor atual?",
+    ),
+]
 CHANGING = [
     (
         "{p} now lives in the {v} house.",
@@ -237,6 +252,8 @@ def build(size: int, seed: int) -> dict:
     last = days * TICKS_PER_DAY
     memories: list[dict] = []
     questions: list[dict] = []
+    replaced: list[str] = []
+    past: list[dict] = []
 
     def remember(text: str, tick: int, importance: float, affect: float) -> str:
         key = f"m{len(memories):05d}"
@@ -304,6 +321,7 @@ def build(size: int, seed: int) -> dict:
             )
             for value, tick in zip(values, ticks, strict=True)
         ]
+        replaced += keys[:-1]
         if index < 12:
             ask(
                 "changed",
@@ -312,6 +330,17 @@ def build(size: int, seed: int) -> dict:
                 keys[-1:],
                 value_answer(values[-1]),
                 [value_answer(value) for value in values[:-1]],
+            )
+            before = BEFORE[CHANGING.index(fact)][language]
+            past.append(
+                {
+                    "kind": "previous",
+                    "person": person,
+                    "text": before.format(p=person),
+                    "needed": keys[-2:],
+                    "answer": value_answer(values[-2]),
+                    "outdated": [value_answer(value) for value in values[:-2]],
+                }
             )
     pairs = [(fact, person) for fact in COUNTED for person in PEOPLE]
     rng.shuffle(pairs)
@@ -354,4 +383,12 @@ def build(size: int, seed: int) -> dict:
         text = rng.choice(ROUTINE)[rng.randrange(2)].format(p=rng.choice(PEOPLE))
         remember(text, rng.randint(1, last), rng.choice((0.2, 0.3, 0.5)), 0.1)
     memories.sort(key=lambda item: (item["tick"], item["id"]))
-    return {"now": last, "memories": memories, "questions": questions}
+    # `replaced` are the memories a revised belief would mark as outdated.
+    # `past` stays apart so that earlier results keep their question numbers.
+    return {
+        "now": last,
+        "memories": memories,
+        "questions": questions,
+        "replaced": replaced,
+        "past": past,
+    }

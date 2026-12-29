@@ -2,14 +2,14 @@
 
 Asks a local chat model the questions of long_memory.py with the prompt the
 engines send, under four ways to fill the context: `none`, `recent`,
-`context-v1` and `everything`. Answers are graded by the expressions written
+the engine's current rule (`context-v3`) and `everything`. Answers are graded by the expressions written
 in long_memory.py. Each answer is appended to `--out`, so an interrupted run
 continues where it stopped. Usage, with OpenAI-compatible local servers:
 
     uv run --project engines/python python retrieval-eval/answers.py \
         --chat-url http://127.0.0.1:18182/v1 \
         --embeddings-url http://127.0.0.1:18181/v1 \
-        --cells 300:none 300:recent 300:context-v1 300:everything \
+        --cells 300:none 300:recent 300:context-v3 300:everything \
         --out answers.jsonl
 
 See retrieval-eval/README.md.
@@ -97,7 +97,13 @@ def choose(way: str, life: dict, question: dict, vectors: dict, limit: int):
         ranked[item["id"]] = (score, False)
     system, user = prompt(question, life["now"], [], len(views))
     candidates = context_budget.prepare(
-        views, ranked, None, question["text"], life["now"], TICKS_PER_DAY
+        views,
+        ranked,
+        None,
+        question["text"],
+        life["now"],
+        TICKS_PER_DAY,
+        set(life["replaced"]) if way == context_budget.REVISION else set(),
     )
     fixed = len(system.encode()) + len(user.encode())
     sent, omitted = context_budget.select(
@@ -197,11 +203,12 @@ def main() -> None:
         size, way = cell.split(":")
         for seed in args.seeds:
             life = build(int(size), seed)
+            questions = life["questions"] + life["past"]
             vectors = {}
             if way == context_budget.REVISION:
-                texts = [item["text"] for item in life["memories"] + life["questions"]]
+                texts = [item["text"] for item in life["memories"] + questions]
                 vectors = coverage.semantic(texts, args.embeddings_url, "bge-m3", 1024)
-            for index, question in enumerate(life["questions"]):
+            for index, question in enumerate(questions):
                 if (cell, seed, index) in done:
                     continue
                 messages, sent = choose(way, life, question, vectors, args.limit)
@@ -228,7 +235,7 @@ def main() -> None:
     for row in rows:  # grade again, so a corrected rule needs no new model call
         life = build(int(row["cell"].split(":")[0]), row["seed"])
         answer, _ = parse(row["content"], set())
-        row["grade"] = grade(life["questions"][row["index"]], answer)
+        row["grade"] = grade((life["questions"] + life["past"])[row["index"]], answer)
     json.dump(summarize(rows), sys.stdout, indent=2)
     sys.stdout.write("\n")
 

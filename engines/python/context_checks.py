@@ -49,6 +49,7 @@ def verify_fixture():
             case["prompt"],
             case["tick"],
             case["ticks_per_day"],
+            set(case["outdated"]),
         )
         require(candidates == case["expected"], "context prepare")
     for case in fixture["select"]:
@@ -68,8 +69,8 @@ def limit(url, run_id, value, expected=200):
     )
 
 
-def respond(url, run_id, prompt=QUESTION, expected=200, **options):
-    payload = {**respond_payload(run_id, **options), "prompt": prompt}
+def respond(url, run_id, prompt=QUESTION, expected=200, tick=10, **options):
+    payload = {**respond_payload(run_id, **options), "prompt": prompt, "tick": tick}
     return call(url, f"/runs/{run_id}/agents/carlos/respond", payload, expected)[1]
 
 
@@ -226,15 +227,76 @@ def verify_engine(url, db, fake_model):
     parent, child = (checkpoint(url, run_id, 10) for run_id in ("cx-tick", "cx-fork"))
     require(
         parent["snapshot"]["model_context"]
-        == {"revision": "context-v2", "token_limit": 1000}
+        == {"revision": "context-v3", "token_limit": 1000}
         and parent["state_digest"] == child["state_digest"],
         "limit missing from the checkpoint or fork differs",
     )
     dialogue = event(parent["snapshot"], "reply_question_carlos")
     require(dialogue["loan_belief"] == "paid", f"limited reply wrong: {dialogue!r}")
     result["tick"] = parent
+    result["outdated"] = verify_outdated(url, fake_model)
     verify_portable(db)
     return result
+
+
+def verify_outdated(url, fake_model):
+    """Memories of replaced facts are marked, and only those."""
+    run_id = "cx-facts"
+    create(url, run_id, 10)
+
+    def believe(subject, predicate, value, memory_id, tick):
+        body = {
+            "version": 1,
+            "run_id": run_id,
+            "agent_id": "carlos",
+            "subject_id": subject,
+            "predicate": predicate,
+            "value": value,
+            "confidence": 1.0,
+            "evidence_memory_id": memory_id,
+            "tick": tick,
+        }
+        found = post(url, f"/runs/{run_id}/beliefs/revise", body)
+        require(found["changed"] is True, f"belief not revised: {found!r}")
+
+    def marked(tick):
+        found = respond(url, run_id, tick=tick, **FAKE_MODEL)
+        _, context = last_request(fake_model)
+        require(context["memories_omitted"] == 0, "expected every memory")
+        marks = {
+            item["memory_id"]: item["outdated"]
+            for item in context["memories"]
+            if "outdated" in item
+        }
+        require(set(marks.values()) <= {True}, f"wrong mark {marks!r}")
+        return sorted(marks), found
+
+    for memory_id, text, tick in (
+        ("olga1", "Olga moved to the blue house.", 2),
+        ("olga2", "Olga moved to the stone house.", 6),
+        ("rui1", "Rui moved to the blue house.", 2),
+        ("rui2", "Rui moved to the stone house.", 4),
+        ("rui3", "Rui went back to the blue house.", 6),
+        ("vera1", "Vera moved to the harbor to work there.", 2),
+        ("vera2", "Vera now works at the school.", 6),
+    ):
+        remember(url, run_id, memory_id, text, tick)
+    believe("olga", "home", "blue", "olga1", 2)
+    believe("olga", "home", "stone", "olga2", 6)
+    believe("rui", "home", "blue", "rui1", 2)
+    believe("rui", "home", "stone", "rui2", 4)
+    believe("rui", "home", "blue", "rui3", 6)
+    # One memory behind two facts stays current while one of them holds.
+    believe("vera", "home", "harbor", "vera1", 2)
+    believe("vera", "job", "harbor", "vera1", 2)
+    believe("vera", "job", "school", "vera2", 6)
+    limit(url, run_id, 100_000)
+    now, found = marked(10)
+    # The loan was opened, overdue and paid: its memories are never marked.
+    require(now == ["olga1", "rui2"], f"wrong memories marked: {now!r}")
+    past, _ = marked(5)
+    require(past == ["rui1"], f"wrong memories marked in the past: {past!r}")
+    return found
 
 
 def verify_portable(db):
