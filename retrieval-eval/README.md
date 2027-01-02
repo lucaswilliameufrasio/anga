@@ -231,6 +231,45 @@ uv run --project engines/python python retrieval-eval/answers.py \
 
 The `context-v1` rows and the first table need the code of commit `626f225`.
 
+## A long life in a real run (2027-01-02)
+
+The lives above are written straight into the prompt, with the same sentences
+every time. `long_run.py` lets a 60-day town pass in the Python engine instead:
+loans, hires, sales, moves, rumors and 19 conversations whose answers become
+memories. Noemi ends with about 410 memories and answers 44 questions (22 in
+two languages) on the last day. Same chat and embedding models, seeds 1 to 3,
+132 questions per row:
+
+| Limit | Speaker in the text | Right | Saw or did it | Was told | Refused | Memories sent |
+|---|---|---|---|---|---|---|
+| 2,000 | no (engine today) | 92 | 88/96 | **4/36** | 0 | 12 |
+| 4,000 | no | 94 | 85/96 | 9/36 | 2 | 33 |
+| 8,000 | no | 88 | 78/96 | 10/36 | 4 | 73 |
+| 2,000 | yes | 108 | 90/96 | 18/36 | 1 | 12 |
+| 4,000 | yes | **112** | 86/96 | **26/36** | 2 | 33 |
+| 8,000 | yes | 97 | 76/96 | 21/36 | 7 | 72 |
+
+- **A resident does not know who said what.** A message becomes a memory with
+  its text only: "They took me on at the ferry", from nobody. Writing "Tomas
+  told me:" in front gained 16 answers at 2,000 and lost none
+  (exact sign test, p = 0.00003).
+- **4,000 is not proven better than 2,000** once the speaker is named, and
+  8,000 is worse (2 gained, 17 lost): this model gets lost in the longer list.
+- **Valid answers are refused for their wrapping.** With every memory (seed 1,
+  23,500 tokens, about 25 s per answer), 23 of 44 answers were refused, 14 were
+  right and 7 wrong. In another run without a limit, 13 of 15
+  answers looked at came inside a Markdown code block, which the engine rejects
+  with `502`; in an automatic conversation that rolls the whole tick back.
+- **Her own earlier answers did no measurable harm**: 92 right with the 19
+  conversations and 93 without them. She does repeat an old "I don't know".
+- Loan memories say "on day 185" for tick 185, which was day 46.
+
+Limits: one town, one resident, one small model, the Python engine only. The
+story is the same in every seed; the routine around it and the early questions
+change. Answers are graded by expressions, and a sample was read by hand. All
+rows are in [results/long-run-qwen3.5-9b.jsonl](results/long-run-qwen3.5-9b.jsonl).
+The command is at the top of `long_run.py`.
+
 ## Result with the fake provider
 
 `make test` runs the script against both engines with the suite's fake
